@@ -30,13 +30,30 @@ CREATE TABLE token_blacklist (
     invalidated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
--- 5. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
+-- 5. Sessions (NF-06) and failed-login lockout (NF-05), SCRUM-281/282/303.
+-- The backend also creates both tables on start (src/auth/session-security.ts), so a database
+-- loaded before this change needs no manual step. Keep the two definitions identical.
+CREATE TABLE IF NOT EXISTS user_sessions (
+    session_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    last_activity_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS user_sessions_user_id_idx ON user_sessions (user_id);
+
+CREATE TABLE IF NOT EXISTS login_lockouts (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    failed_attempts INTEGER NOT NULL DEFAULT 0,
+    locked_until TIMESTAMP WITH TIME ZONE
+);
+
+-- 6. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
 INSERT INTO users (username, password_hash, role) 
 VALUES 
     ('admin@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
     ('client@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'consultation user');
 
--- 6. Assign sample scope to the consultation user
+-- 7. Assign sample scope to the consultation user
 -- entity_id is the numeric id for zone, substation and circuit, and the node name for node.
 -- Never a circuit name: 'CTO 1' exists twice (circuit ids 1 and 3), so only the id is unambiguous.
 INSERT INTO user_scopes (user_id, entity_type, entity_id) 

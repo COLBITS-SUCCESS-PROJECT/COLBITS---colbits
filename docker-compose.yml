@@ -55,7 +55,10 @@ services:
       CORS_ORIGIN: http://localhost:47173
       # Local development only: set your own JWT_SECRET in .env for anything shared.
       JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me}
-      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES:-15}
+      LOGIN_MAX_FAILED_ATTEMPTS: ${LOGIN_MAX_FAILED_ATTEMPTS:-5}
+      LOGIN_LOCKOUT_MINUTES: ${LOGIN_LOCKOUT_MINUTES:-15}
       FALCON_INACTIVITY_HOURS: ${FALCON_INACTIVITY_HOURS:-9}
       SMAC_INACTIVITY_HOURS: ${SMAC_INACTIVITY_HOURS:-3}
       #CORRECTION TD-04 (2026-11-09): new setting (decisions doc, section 7.2).

@@ -34,7 +34,10 @@ services:
       DB_NAME: colbits
       PORT: 3000
       JWT_SECRET: ${JWT_SECRET}
-      JWT_EXPIRES_IN: 15m
+      JWT_EXPIRES_IN: 8h
+      SESSION_IDLE_MINUTES: 15
+      LOGIN_MAX_FAILED_ATTEMPTS: 5
+      LOGIN_LOCKOUT_MINUTES: 15
       CORS_ORIGIN: https://dev.colbits.com.co
       FALCON_INACTIVITY_HOURS: 9
       SMAC_INACTIVITY_HOURS: 3

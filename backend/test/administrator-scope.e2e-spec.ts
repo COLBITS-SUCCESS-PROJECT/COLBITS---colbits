@@ -587,7 +587,7 @@ describe('F-04: the administrator sees the entire network (e2e)', () => {
   });
 
   describe('T4: a deactivated administrator', () => {
-    it('is refused at login, and a token issued before the deactivation gets no network data', async () => {
+    it('is refused at login, and a token issued before the deactivation is rejected (SCRUM-303)', async () => {
       const before = await getNodes(tokens.deactivated);
       expect(before.count).toBeGreaterThan(0); // the account was a working administrator
 
@@ -600,20 +600,15 @@ describe('F-04: the administrator sees the entire network (e2e)', () => {
       const refused = await login(USERS.deactivated);
       expect(refused.status).toBe(401);
       expect(refused.body.access_token).toBeUndefined();
-      // The token from before still passes the signature check (the guard does not read the
-      // account), but the scope is read from the account on every request: nothing is returned.
-      expect(await getNodes(tokens.deactivated)).toEqual({
-        count: 0,
-        nodes: [],
-      });
-      const faults = await getFaults(tokens.deactivated);
-      expect(faults.count).toBe(0);
-      expect(faults.faults).toEqual([]);
-      for (const path of ['detail', 'fuse-sets']) {
-        await get(
-          `/nodes/${FIXTURE_NODES[0]}/${path}`,
-          tokens.deactivated,
-        ).expect(404);
+      // The token from before still has a valid signature, but the guard checks the account on
+      // every request: every route answers 401.
+      for (const path of [
+        '/nodes',
+        '/faults',
+        `/nodes/${FIXTURE_NODES[0]}/detail`,
+        `/nodes/${FIXTURE_NODES[0]}/fuse-sets`,
+      ]) {
+        await get(path, tokens.deactivated).expect(401);
       }
     });
   });
