@@ -162,7 +162,11 @@ export function MapCanvas({
               <Marker
                 key={item.marker.node.id}
                 position={item.marker.position}
-                icon={createMarkerIcon(item.marker.variant, describeNode(item.marker.node))}
+                icon={createMarkerIcon(
+                  item.marker.variant,
+                  describeNode(item.marker.node),
+                  item.marker.node.id === focusRequest?.nodeId
+                )}
                 interactive={onSelectNode !== undefined}
                 keyboard={onSelectNode !== undefined}
                 title={

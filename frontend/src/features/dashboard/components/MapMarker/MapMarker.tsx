@@ -15,6 +15,8 @@ export type MapMarkerVariant =
 export type MapMarkerProps = MapMarkerVariant & {
   /** Accessible description, e.g. "Nodo ND04821A07, fusible: Fusible abierto". */
   label: string
+  /** F-35: draws a halo around the marker, for the node the map was centered on. */
+  highlighted?: boolean
   /** When given, the marker is a button (opens the node detail). */
   onClick?: () => void
   className?: string
@@ -70,8 +72,28 @@ function MarkerBody(props: MapMarkerVariant) {
   }
 }
 
-export function MapMarker({ label, onClick, className, style, ...variant }: MapMarkerProps) {
-  const body = <MarkerBody {...(variant as MapMarkerVariant)} />
+export function MapMarker({
+  label,
+  highlighted = false,
+  onClick,
+  className,
+  style,
+  ...variant
+}: MapMarkerProps) {
+  const body = (
+    <span className="relative inline-flex" data-highlighted={highlighted || undefined}>
+      {highlighted && (
+        <span
+          aria-hidden="true"
+          data-testid="marker-halo"
+          className="pointer-events-none absolute -inset-2 rounded-full border-2 border-border-focus bg-border-focus/25"
+        />
+      )}
+      <span className="relative inline-flex">
+        <MarkerBody {...(variant as MapMarkerVariant)} />
+      </span>
+    </span>
+  )
 
   if (onClick) {
     return (
