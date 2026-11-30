@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { User } from '../auth/user.entity';
 import { UserScope } from '../scope/user-scope.entity';
 import {
@@ -26,6 +26,43 @@ const BCRYPT_ROUNDS = 10;
  * user created through the API is a consultation user, and no user's role can be changed.
  */
 const CONSULTATION_ROLE: UserRole = 'consultation user';
+
+/**
+ * SCRUM-301: the scope assignments, among the given ones, whose entity does not exist, in the
+ * order they were given. Each level is matched the way applyNodeScope matches it, so only an
+ * assignment the scope can resolve is accepted: a zone, substation or circuit by id, a node by
+ * name, and a device by the custom_id or current_hw_id of a fuse or a transformer.
+ */
+const MISSING_SCOPE_ENTITIES_SQL = `
+  SELECT t.entity_type, t.entity_id
+  FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS t(entity_type, entity_id, position)
+  WHERE NOT CASE t.entity_type
+    WHEN 'zone' THEN EXISTS (
+      SELECT 1 FROM public.zones z WHERE z.id::text = t.entity_id)
+    WHEN 'substation' THEN EXISTS (
+      SELECT 1 FROM public.substations s WHERE s.id::text = t.entity_id)
+    WHEN 'circuit' THEN EXISTS (
+      SELECT 1 FROM public.circuits c WHERE c.id::text = t.entity_id)
+    WHEN 'node' THEN EXISTS (
+      SELECT 1 FROM public.nodes n WHERE n.name = t.entity_id)
+    WHEN 'device' THEN (
+      EXISTS (
+        SELECT 1 FROM public.fuses f
+        WHERE f.custom_id = t.entity_id OR f.current_hw_id = t.entity_id)
+      OR EXISTS (
+        SELECT 1 FROM public.trafos tr
+        WHERE tr.custom_id = t.entity_id OR tr.current_hw_id = t.entity_id))
+    ELSE FALSE
+  END
+  ORDER BY t.position
+`;
+
+/** What one unit of work reads and writes through: a transaction's manager and repositories. */
+interface UsersTx {
+  manager: EntityManager;
+  users: Repository<User>;
+  scopes: Repository<UserScope>;
+}
 
 /**
  * Whether the raw request body carries its own `role` key. The request DTOs no longer declare
@@ -74,8 +111,9 @@ export class UsersService {
   }
 
   async findOne(id: number): Promise<UserResponseDto> {
-    const user = await this.requireUser(id);
-    const scopes = await this.scopesOf(user.id);
+    const tx = this.defaultTx();
+    const user = await this.requireUser(tx, id);
+    const scopes = await this.scopesOf(tx, user.id);
     return this.toResponseDto(user, scopes);
   }
 
@@ -85,130 +123,193 @@ export class UsersService {
     this.rejectCreateRole(dto);
     const normalizedScopes = this.validateScopes(dto.scopes ?? []);
 
-    const existing = await this.usersRepository.findOne({
-      where: { username },
-    });
-    if (existing) {
-      throw new ConflictException('Username already exists');
-    }
+    // SCRUM-301: the user and its scopes are written together, or not at all.
+    return this.inTransaction(async (tx) => {
+      const existing = await tx.users.findOne({
+        where: { username },
+      });
+      if (existing) {
+        throw new ConflictException('Username already exists');
+      }
+      await this.ensureScopeEntitiesExist(tx, normalizedScopes);
 
-    const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const created = this.usersRepository.create({
-      username,
-      password_hash,
-      role: CONSULTATION_ROLE,
-      is_active: true,
-    });
-    const saved = await this.usersRepository.save(created);
+      const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      const created = tx.users.create({
+        username,
+        password_hash,
+        role: CONSULTATION_ROLE,
+        is_active: true,
+      });
+      const saved = await tx.users.save(created);
 
-    const savedScopes = await this.replaceScopesInternal(
-      saved.id,
-      normalizedScopes,
-    );
-    return this.toResponseDto(saved, savedScopes);
+      const savedScopes = await this.replaceScopesInternal(
+        tx,
+        saved.id,
+        normalizedScopes,
+      );
+      return this.toResponseDto(saved, savedScopes);
+    });
   }
 
   async update(id: number, dto: UpdateUserDto): Promise<UserResponseDto> {
-    const user = await this.requireUser(id);
+    // SCRUM-301: the account changes and the scope replacement are written together, or not at all.
+    return this.inTransaction(async (tx) => {
+      const user = await this.requireUser(tx, id);
 
-    // F-03: no role change, not even to the current role. Checked before any write.
-    if (submittedRole(dto)) {
-      throw new BadRequestException(
-        'role cannot be changed: the platform has a single Colbits administrator (F-03)',
-      );
-    }
-
-    const nextActive =
-      dto.is_active !== undefined
-        ? this.validateBoolean(dto.is_active, 'is_active')
-        : user.is_active;
-
-    // CU-06 flow 2a: prevent deactivating the last active Colbits administrator
-    if (
-      user.role === 'Colbits administrator' &&
-      user.is_active &&
-      !nextActive
-    ) {
-      await this.ensureNotLastActiveAdmin();
-    }
-
-    if (dto.username !== undefined) {
-      const username = this.validateUsername(dto.username);
-      if (username !== user.username) {
-        const collision = await this.usersRepository.findOne({
-          where: { username },
-        });
-        if (collision && collision.id !== user.id) {
-          throw new ConflictException('Username already exists');
-        }
-        user.username = username;
+      // F-03: no role change, not even to the current role. Checked before any write.
+      if (submittedRole(dto)) {
+        throw new BadRequestException(
+          'role cannot be changed: the platform has a single Colbits administrator (F-03)',
+        );
       }
-    }
 
-    if (dto.password !== undefined) {
-      const password = this.validatePassword(dto.password);
-      user.password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    }
+      const isAdmin = user.role === 'Colbits administrator';
+      const nextActive =
+        dto.is_active !== undefined
+          ? this.validateBoolean(dto.is_active, 'is_active')
+          : user.is_active;
+      // Validated before any write. An administrator never keeps scope assignments, so the
+      // scopes submitted for one are not read.
+      const nextScopes =
+        !isAdmin && dto.scopes !== undefined
+          ? this.validateScopes(dto.scopes)
+          : undefined;
 
-    user.is_active = nextActive;
+      // CU-06 flow 2a: prevent deactivating the last active Colbits administrator
+      if (isAdmin && user.is_active && !nextActive) {
+        await this.ensureNotLastActiveAdmin(tx);
+      }
 
-    const saved = await this.usersRepository.save(user);
+      if (dto.username !== undefined) {
+        const username = this.validateUsername(dto.username);
+        if (username !== user.username) {
+          const collision = await tx.users.findOne({
+            where: { username },
+          });
+          if (collision && collision.id !== user.id) {
+            throw new ConflictException('Username already exists');
+          }
+          user.username = username;
+        }
+      }
 
-    let scopes: ScopeAssignmentDto[];
-    if (user.role === 'Colbits administrator') {
-      scopes = await this.replaceScopesInternal(saved.id, []);
-    } else if (dto.scopes !== undefined) {
-      const normalized = this.validateScopes(dto.scopes);
-      scopes = await this.replaceScopesInternal(saved.id, normalized);
-    } else {
-      scopes = await this.scopesOf(saved.id);
-    }
+      if (dto.password !== undefined) {
+        const password = this.validatePassword(dto.password);
+        user.password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+      }
 
-    return this.toResponseDto(saved, scopes);
+      if (nextScopes) {
+        await this.ensureScopeEntitiesExist(tx, nextScopes);
+      }
+
+      user.is_active = nextActive;
+
+      const saved = await tx.users.save(user);
+
+      let scopes: ScopeAssignmentDto[];
+      if (isAdmin) {
+        scopes = await this.replaceScopesInternal(tx, saved.id, []);
+      } else if (nextScopes) {
+        scopes = await this.replaceScopesInternal(tx, saved.id, nextScopes);
+      } else {
+        scopes = await this.scopesOf(tx, saved.id);
+      }
+
+      return this.toResponseDto(saved, scopes);
+    });
   }
 
   async deactivate(id: number): Promise<UserResponseDto> {
-    const user = await this.requireUser(id);
+    const tx = this.defaultTx();
+    const user = await this.requireUser(tx, id);
 
     if (user.role === 'Colbits administrator' && user.is_active) {
-      await this.ensureNotLastActiveAdmin();
+      await this.ensureNotLastActiveAdmin(tx);
     }
 
     user.is_active = false;
-    const saved = await this.usersRepository.save(user);
-    const scopes = await this.scopesOf(saved.id);
+    const saved = await tx.users.save(user);
+    const scopes = await this.scopesOf(tx, saved.id);
     return this.toResponseDto(saved, scopes);
   }
 
-  async assignScopes(
-    id: number,
-    scopes: unknown,
-  ): Promise<UserResponseDto> {
-    const user = await this.requireUser(id);
-    if (user.role === 'Colbits administrator') {
-      throw new BadRequestException(
-        'Colbits administrators have unrestricted access and do not use scope assignments',
-      );
-    }
+  async assignScopes(id: number, scopes: unknown): Promise<UserResponseDto> {
+    // SCRUM-301: the old assignments are deleted and the new ones inserted together, or not at all.
+    return this.inTransaction(async (tx) => {
+      const user = await this.requireUser(tx, id);
+      if (user.role === 'Colbits administrator') {
+        throw new BadRequestException(
+          'Colbits administrators have unrestricted access and do not use scope assignments',
+        );
+      }
 
-    const normalized = this.validateScopes(scopes);
-    const savedScopes = await this.replaceScopesInternal(user.id, normalized);
-    return this.toResponseDto(user, savedScopes);
+      const normalized = this.validateScopes(scopes);
+      await this.ensureScopeEntitiesExist(tx, normalized);
+      const savedScopes = await this.replaceScopesInternal(
+        tx,
+        user.id,
+        normalized,
+      );
+      return this.toResponseDto(user, savedScopes);
+    });
   }
 
-  private async requireUser(id: number): Promise<User> {
+  /** Runs `work` in one database transaction: an error thrown inside it rolls every write back. */
+  private inTransaction<T>(work: (tx: UsersTx) => Promise<T>): Promise<T> {
+    return this.usersRepository.manager.transaction((manager) =>
+      work({
+        manager,
+        users: manager.getRepository(User),
+        scopes: manager.getRepository(UserScope),
+      }),
+    );
+  }
+
+  /** The injected repositories, for the operations that read or write a single row. */
+  private defaultTx(): UsersTx {
+    return {
+      manager: this.usersRepository.manager,
+      users: this.usersRepository,
+      scopes: this.userScopesRepository,
+    };
+  }
+
+  /**
+   * SCRUM-301: rejects with 400 the assignments whose zone, substation, circuit, node or device
+   * does not exist, naming every one of them.
+   */
+  private async ensureScopeEntitiesExist(
+    tx: UsersTx,
+    scopes: ScopeAssignmentDto[],
+  ): Promise<void> {
+    if (scopes.length === 0) return;
+    const missing: Array<{ entity_type: string; entity_id: string }> =
+      await tx.manager.query(MISSING_SCOPE_ENTITIES_SQL, [
+        scopes.map((scope) => scope.entity_type),
+        scopes.map((scope) => scope.entity_id),
+      ]);
+    if (missing.length > 0) {
+      throw new BadRequestException(
+        `Scope entities not found: ${missing
+          .map((row) => `${row.entity_type} ${row.entity_id}`)
+          .join(', ')}`,
+      );
+    }
+  }
+
+  private async requireUser(tx: UsersTx, id: number): Promise<User> {
     if (!Number.isSafeInteger(id) || id <= 0) {
       throw new BadRequestException('Invalid user id');
     }
-    const user = await this.usersRepository.findOne({ where: { id } });
+    const user = await tx.users.findOne({ where: { id } });
     if (!user) {
       throw new NotFoundException('User not found');
     }
     return user;
   }
 
-  private async ensureNotLastActiveAdmin(): Promise<void> {
-    const activeAdmins = await this.usersRepository.count({
+  private async ensureNotLastActiveAdmin(tx: UsersTx): Promise<void> {
+    const activeAdmins = await tx.users.count({
       where: { role: 'Colbits administrator', is_active: true },
     });
     if (activeAdmins <= 1) {
@@ -218,8 +319,11 @@ export class UsersService {
     }
   }
 
-  private async scopesOf(userId: number): Promise<ScopeAssignmentDto[]> {
-    const rows = await this.userScopesRepository.find({
+  private async scopesOf(
+    tx: UsersTx,
+    userId: number,
+  ): Promise<ScopeAssignmentDto[]> {
+    const rows = await tx.scopes.find({
       where: { user_id: userId },
       order: { id: 'ASC' },
     });
@@ -230,21 +334,22 @@ export class UsersService {
   }
 
   private async replaceScopesInternal(
+    tx: UsersTx,
     userId: number,
     scopes: ScopeAssignmentDto[],
   ): Promise<ScopeAssignmentDto[]> {
-    await this.userScopesRepository.delete({ user_id: userId });
+    await tx.scopes.delete({ user_id: userId });
     if (scopes.length === 0) {
       return [];
     }
     const entities = scopes.map((scope) =>
-      this.userScopesRepository.create({
+      tx.scopes.create({
         user_id: userId,
         entity_type: scope.entity_type,
         entity_id: scope.entity_id,
       }),
     );
-    await this.userScopesRepository.save(entities);
+    await tx.scopes.save(entities);
     return scopes;
   }
 

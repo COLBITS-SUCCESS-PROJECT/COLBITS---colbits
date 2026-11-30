@@ -22,18 +22,33 @@ function makeFixture() {
     count: jest.fn(),
     create: jest.fn((x) => ({ id: 10, ...x })),
     save: jest.fn((x) => Promise.resolve(x)),
-  };
+  } as Record<string, jest.Mock> & { manager?: unknown };
   const scopes = {
     find: jest.fn().mockResolvedValue([]),
     delete: jest.fn().mockResolvedValue(undefined),
     create: jest.fn((x) => x),
     save: jest.fn((x) => Promise.resolve(x)),
   };
+  // The transaction's manager: the same repository mocks, and the scope entity existence query
+  // (no missing entity unless a test says otherwise).
+  const tx = {
+    getRepository: jest.fn((entity: unknown) =>
+      entity === User ? users : scopes,
+    ),
+    query: jest.fn().mockResolvedValue([]),
+  };
+  const manager = {
+    transaction: jest.fn((work: (m: typeof tx) => Promise<unknown>) =>
+      work(tx),
+    ),
+    query: tx.query,
+  };
+  users.manager = manager;
   const service = new UsersService(
     users as unknown as Repository<User>,
     scopes as unknown as Repository<UserScope>,
   );
-  return { service, users, scopes };
+  return { service, users, scopes, manager, tx };
 }
 
 describe('UsersService (US19 · F-05, F-07, F-08, F-09)', () => {
@@ -484,5 +499,171 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
     expect(users.save).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'consultation user', is_active: false }),
     );
+  });
+});
+
+describe('UsersService · scope changes (SCRUM-301)', () => {
+  const CONSULTATION = {
+    id: 2,
+    username: 'client@colbits.com',
+    role: 'consultation user',
+    is_active: true,
+  };
+  const ASSIGNMENTS = [
+    { entity_type: 'zone' as const, entity_id: '1' },
+    { entity_type: 'device' as const, entity_id: '1301000001' },
+  ];
+
+  describe('create, update and assignScopes run in one transaction', () => {
+    it('create writes the user and its scopes inside the transaction', async () => {
+      const { service, users, scopes, manager } = makeFixture();
+      users.findOne.mockResolvedValue(null);
+      users.save.mockImplementation((x) => {
+        expect(manager.transaction).toHaveBeenCalledTimes(1);
+        return Promise.resolve(x);
+      });
+
+      await service.create({
+        username: 'new@colbits.com',
+        password: 'secretPassword',
+        scopes: ASSIGNMENTS,
+      });
+
+      expect(manager.transaction).toHaveBeenCalledTimes(1);
+      expect(scopes.delete).toHaveBeenCalledWith({ user_id: 10 });
+      expect(scopes.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('create propagates a failed scope insert, so the transaction rolls the new user back', async () => {
+      const { service, users, scopes, manager } = makeFixture();
+      users.findOne.mockResolvedValue(null);
+      scopes.save.mockRejectedValue(new Error('insert failed'));
+
+      await expect(
+        service.create({
+          username: 'new@colbits.com',
+          password: 'secretPassword',
+          scopes: ASSIGNMENTS,
+        }),
+      ).rejects.toThrow('insert failed');
+      // The user row was saved inside the transaction whose callback rejected.
+      expect(manager.transaction).toHaveBeenCalledTimes(1);
+      expect(users.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('update writes the account and the scope replacement inside one transaction', async () => {
+      const { service, users, scopes, manager } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+
+      await service.update(2, { is_active: false, scopes: ASSIGNMENTS });
+
+      expect(manager.transaction).toHaveBeenCalledTimes(1);
+      expect(users.save).toHaveBeenCalledTimes(1);
+      expect(scopes.delete).toHaveBeenCalledWith({ user_id: 2 });
+      expect(scopes.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('assignScopes deletes and inserts inside one transaction, and a failed insert rejects it', async () => {
+      const { service, users, scopes, manager } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+      scopes.save.mockRejectedValue(new Error('insert failed'));
+
+      await expect(service.assignScopes(2, ASSIGNMENTS)).rejects.toThrow(
+        'insert failed',
+      );
+      expect(manager.transaction).toHaveBeenCalledTimes(1);
+      expect(scopes.delete).toHaveBeenCalledWith({ user_id: 2 });
+    });
+  });
+
+  describe('assigned scope entities must exist', () => {
+    const MISSING = [
+      { entity_type: 'circuit', entity_id: '999' },
+      { entity_type: 'node', entity_id: 'NOPE' },
+    ];
+    const MESSAGE = 'Scope entities not found: circuit 999, node NOPE';
+
+    it('checks every normalized assignment, by level and id, in the transaction', async () => {
+      const { service, users, tx } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+
+      await service.assignScopes(2, [
+        { entity_type: 'zone', entity_id: ' 1 ' },
+        { entity_type: 'zone', entity_id: '1' },
+        { entity_type: 'device', entity_id: '1301000001' },
+      ]);
+
+      expect(tx.query).toHaveBeenCalledTimes(1);
+      expect(tx.query.mock.calls[0][1]).toEqual([
+        ['zone', 'device'],
+        ['1', '1301000001'],
+      ]);
+    });
+
+    it('create rejects missing entities with 400, naming them, and writes nothing', async () => {
+      const { service, users, scopes, tx } = makeFixture();
+      users.findOne.mockResolvedValue(null);
+      tx.query.mockResolvedValue(MISSING);
+
+      await expect(
+        service.create({
+          username: 'new@colbits.com',
+          password: 'secretPassword',
+          scopes: [...ASSIGNMENTS, ...MISSING] as never,
+        }),
+      ).rejects.toThrow(new BadRequestException(MESSAGE));
+      expect(users.save).not.toHaveBeenCalled();
+      expect(scopes.delete).not.toHaveBeenCalled();
+      expect(scopes.save).not.toHaveBeenCalled();
+    });
+
+    it('update rejects missing entities with 400 and writes neither the account nor the scopes', async () => {
+      const { service, users, scopes, tx } = makeFixture();
+      const stored = { ...CONSULTATION };
+      users.findOne.mockResolvedValue(stored);
+      tx.query.mockResolvedValue(MISSING);
+
+      await expect(
+        service.update(2, { is_active: false, scopes: MISSING as never }),
+      ).rejects.toThrow(MESSAGE);
+      expect(users.save).not.toHaveBeenCalled();
+      expect(scopes.delete).not.toHaveBeenCalled();
+      expect(scopes.save).not.toHaveBeenCalled();
+    });
+
+    it('assignScopes rejects missing entities with 400 and keeps the current scopes', async () => {
+      const { service, users, scopes, tx } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+      tx.query.mockResolvedValue(MISSING);
+
+      await expect(service.assignScopes(2, MISSING)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(scopes.delete).not.toHaveBeenCalled();
+      expect(scopes.save).not.toHaveBeenCalled();
+    });
+
+    it('does not query when there is nothing to check', async () => {
+      const { service, users, tx } = makeFixture();
+      users.findOne.mockImplementation(({ where }) =>
+        Promise.resolve(
+          where.id === 1
+            ? {
+                id: 1,
+                username: 'admin@colbits.com',
+                role: 'Colbits administrator',
+                is_active: true,
+              }
+            : { ...CONSULTATION },
+        ),
+      );
+
+      await service.assignScopes(2, []);
+      await service.update(2, { is_active: true });
+      // An administrator's submitted scopes are ignored, so they are not checked either.
+      await service.update(1, { scopes: MISSING as never });
+
+      expect(tx.query).not.toHaveBeenCalled();
+    });
   });
 });
