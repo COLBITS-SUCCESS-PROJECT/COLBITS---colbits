@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next'
 import { Button, Skeleton, ToggleChip } from '@/design-system/atoms'
 import { ApiError } from '@/services/http/httpClient'
 import { formatDateTime } from '@/utils/formatDateTime'
-import { useFalconTelemetryQuery } from '../../hooks/useFalconTelemetryQuery'
+import { useNodeTelemetryQuery } from '../../hooks/useNodeTelemetryQuery'
 import { chartRows, hasRecords, replacementsOf } from '../../model/nodeTelemetry.rules'
 import {
   DEFAULT_TIME_WINDOW,
   TIME_WINDOWS,
   type FalconMetric,
-  type FalconTelemetry,
+  type NodeTelemetry,
   type FuseSeries,
   type TimeWindow,
 } from '../../model/nodeTelemetry.types'
@@ -46,7 +46,7 @@ function currentDevice(fuse: FuseSeries): string | null {
 export function NodeTimeSeries({ nodeId }: NodeTimeSeriesProps) {
   const { t } = useTranslation('dashboard')
   const [window, setWindow] = useState<TimeWindow>(DEFAULT_TIME_WINDOW)
-  const telemetry = useFalconTelemetryQuery(nodeId, window)
+  const telemetry = useNodeTelemetryQuery(nodeId, window)
   const isNotFound = telemetry.error instanceof ApiError && telemetry.error.isNotFound()
 
   return (
@@ -88,7 +88,7 @@ export function NodeTimeSeries({ nodeId }: NodeTimeSeriesProps) {
   )
 }
 
-function FuseCharts({ telemetry }: { telemetry: FalconTelemetry }) {
+function FuseCharts({ telemetry }: { telemetry: NodeTelemetry }) {
   const { t, i18n } = useTranslation('dashboard')
   const [chosenId, setChosenId] = useState<string | null>(null)
   const multipleSets = telemetry.fuseSets.length > 1

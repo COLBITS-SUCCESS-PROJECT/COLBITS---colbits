@@ -1,4 +1,4 @@
-/** Domain types of the node view's Falcon telemetry history (F-28, F-72). */
+/** Domain types of the node view telemetry history (F-28, F-72, F-75). */
 import type { FuseState } from './nodeDetail.types'
 
 /** One Falcon record. `deviceId` is the Falcon that sent it: it changes when the device is replaced. */
@@ -32,7 +32,7 @@ export interface FuseSetSeries {
   fuses: FuseSeries[]
 }
 
-export interface FalconTelemetry {
+export interface NodeTelemetry {
   nodeId: string
   from: Date
   to: Date

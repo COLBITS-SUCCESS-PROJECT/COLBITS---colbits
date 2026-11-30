@@ -1,16 +1,23 @@
 /**
- * PROVISIONAL Falcon history for the mock API, same shape as GET /nodes/:name/telemetry/falcon.
+ * Node telemetry for the mock API, same shape as GET /nodes/:name/telemetry (backend NodeTelemetryResponseDto).
  * The series are built from the node detail fixture, so every fuse of the detail has a history.
  * Fuse ND04821A07-A-R changes Falcon half way (FAL-00331 → FAL-00409): its line stays continuous (F-72).
  */
 import type {
-  FalconFuseSeriesDto,
-  FalconPointDto,
-  FalconTelemetryResponseDto,
+  FalconReadingDto,
+  FuseTelemetryDto,
+  NodeTelemetryResponseDto,
 } from '@/features/dashboard/api/nodeTelemetry.dto'
 import type { NodeDetailResponseDto } from '@/features/dashboard/api/nodeDetail.dto'
 
 const STEP_MS = 3_600_000 * 2
+/** Same values as FALCON_TELEMETRY_UNITS in the backend. */
+const FALCON_UNITS = {
+  internal_temperature: '°C',
+  supercaps_per: '%',
+  solar_panel: 'V',
+  angle_incl: '°',
+}
 /** Fuse whose Falcon is replaced half way through the window. */
 const REPLACED_FUSE = 'ND04821A07-A-R'
 const REPLACED_DEVICE = 'FAL-00331'
@@ -23,7 +30,7 @@ function point(
   total: number,
   deviceId: string,
   opens: boolean
-): FalconPointDto {
+): FalconReadingDto {
   const isOpen = opens && index >= total - 4
   const wave = Math.sin(index / 3)
   return {
@@ -43,34 +50,36 @@ function seriesOf(
   phase: string,
   deviceId: string,
   range: { from: number; to: number }
-): FalconFuseSeriesDto {
+): FuseTelemetryDto {
   const total = Math.max(1, Math.floor((range.to - range.from) / STEP_MS))
-  const points = Array.from({ length: total + 1 }, (_, index) => {
+  const readings = Array.from({ length: total + 1 }, (_, index) => {
     const at = range.from + index * STEP_MS
     const device = fuseId === REPLACED_FUSE && index < total / 2 ? REPLACED_DEVICE : deviceId
     return point(at, index, total + 1, device, fuseId === OPENING_FUSE)
   })
-  return { id: fuseId, phase, points }
+  return { id: fuseId, phase, readings }
 }
 
-export function falconTelemetryFixture(
+export function nodeTelemetryFixture(
   detail: NodeDetailResponseDto,
   range: { from: Date; to: Date }
-): FalconTelemetryResponseDto {
+): NodeTelemetryResponseDto {
   const window = { from: range.from.getTime(), to: range.to.getTime() }
   return {
     node: detail.node,
     from: range.from.toISOString(),
     to: range.to.toISOString(),
+    units: { falcon: FALCON_UNITS, smac: {} },
     fuse_sets: detail.fuse_sets.map((set) => ({
       id: set.id,
       set_id: set.set_id,
       // A Falcon that never reported has no history.
       fuses: set.fuses.map((fuse) =>
         fuse.recorded_at === null
-          ? { id: fuse.id, phase: fuse.phase, points: [] }
+          ? { id: fuse.id, phase: fuse.phase, readings: [] }
           : seriesOf(fuse.id, fuse.phase, fuse.hw_id ?? 'FAL-00000', window)
       ),
     })),
+    transformers: [],
   }
 }

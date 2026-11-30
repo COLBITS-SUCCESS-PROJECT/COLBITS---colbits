@@ -1,7 +1,7 @@
 /** MSW handlers for the node service — returns only the nodes in the caller's scope, like the real API (F-10). */
 import { http, HttpResponse } from 'msw'
 import { NODES_ENDPOINT } from '@/features/dashboard/api/nodes.api'
-import { falconTelemetryFixture } from '../data/falconTelemetry.fixtures'
+import { nodeTelemetryFixture } from '../data/nodeTelemetry.fixtures'
 import { nodeDetailFixture } from '../data/nodeDetail.fixtures'
 import { MOCK_SCOPES, NODE_FIXTURES } from '../data/nodes.fixtures'
 import { isTokenRevoked } from '../data/revokedTokens'
@@ -9,6 +9,8 @@ import { bearerToken } from './bearerToken'
 
 const UNAUTHORIZED = 401
 const NOT_FOUND = 404
+/** Same limit as MAX_NODE_TELEMETRY_RANGE_DAYS in the backend. */
+const MAX_TELEMETRY_RANGE_MS = 31 * 24 * 3_600_000
 
 const unauthorized = () =>
   HttpResponse.json(
@@ -46,8 +48,8 @@ export const nodesHandlers = [
     return HttpResponse.json(nodeDetailFixture(node))
   }),
 
-  // F-28, F-72: Falcon history of the node, same scope rule as the detail (404 outside it, F-10).
-  http.get(`*${NODES_ENDPOINT}/:name/telemetry/falcon`, ({ request, params }) => {
+  // F-28, F-72, F-75: telemetry history of the node, same scope rule as the detail (404 outside it, F-10).
+  http.get(`*${NODES_ENDPOINT}/:name/telemetry`, ({ request, params }) => {
     const token = bearerToken(request)
     if (!(token in MOCK_SCOPES) || isTokenRevoked(token)) return unauthorized()
 
@@ -63,12 +65,17 @@ export const nodesHandlers = [
     const url = new URL(request.url)
     const from = new Date(url.searchParams.get('from') ?? '')
     const to = new Date(url.searchParams.get('to') ?? '')
-    if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
+    if (
+      Number.isNaN(from.getTime()) ||
+      Number.isNaN(to.getTime()) ||
+      from >= to ||
+      to.getTime() - from.getTime() > MAX_TELEMETRY_RANGE_MS
+    ) {
       return HttpResponse.json(
         { title: 'Bad Request', detail: 'from and to must be a valid range', status: 400 },
         { status: 400 }
       )
     }
-    return HttpResponse.json(falconTelemetryFixture(nodeDetailFixture(node), { from, to }))
+    return HttpResponse.json(nodeTelemetryFixture(nodeDetailFixture(node), { from, to }))
   }),
 ]

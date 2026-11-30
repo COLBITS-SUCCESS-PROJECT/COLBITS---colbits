@@ -105,7 +105,7 @@ describe('NodeTimeSeries', () => {
   it('asks for another period when the user changes it', async () => {
     const requested: string[] = []
     server.use(
-      http.get('*/nodes/:name/telemetry/falcon', ({ request }) => {
+      http.get('*/nodes/:name/telemetry', ({ request }) => {
         const url = new URL(request.url)
         requested.push(
           String(
@@ -118,7 +118,9 @@ describe('NodeTimeSeries', () => {
           node: NODE,
           from: url.searchParams.get('from'),
           to: url.searchParams.get('to'),
+          units: { falcon: {}, smac: {} },
           fuse_sets: [],
+          transformers: [],
         })
       })
     )
@@ -129,7 +131,11 @@ describe('NodeTimeSeries', () => {
     await user.click(screen.getByRole('button', { name: '24 h' }))
     await screen.findByText('No hay registros Falcon en este periodo.')
 
-    expect(requested).toEqual(['168', '24'])
+    await user.click(screen.getByRole('button', { name: '30 días' }))
+    await screen.findByText('No hay registros Falcon en este periodo.')
+
+    // 30 days stays inside the 31-day limit of the backend.
+    expect(requested).toEqual(['168', '24', '720'])
   })
 
   it('shows that the node is not available when it is outside the scope', async () => {
@@ -140,7 +146,7 @@ describe('NodeTimeSeries', () => {
 
   it('offers a retry when the history cannot be loaded', async () => {
     server.use(
-      http.get('*/nodes/:name/telemetry/falcon', () =>
+      http.get('*/nodes/:name/telemetry', () =>
         HttpResponse.json(
           { title: 'Error', detail: 'x', status: SERVER_ERROR },
           { status: SERVER_ERROR }
