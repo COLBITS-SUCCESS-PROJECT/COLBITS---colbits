@@ -32,6 +32,8 @@ export interface MapCanvasProps {
   onRetry: () => void
   /** Opens the node detail (F-27). Without it, node markers are not interactive. */
   onSelectNode?: (nodeId: string) => void
+  /** F-35: the node whose detail is open, from a marker or an alarm card; it gets a halo. */
+  selectedNodeId?: string | null
   /** Centers the map on this node (F-34). A new `requestId` centers it again, even on the same node. */
   focusRequest?: FocusRequest | null
   /** Overlay at the bottom-left corner (the legend). */
@@ -62,6 +64,7 @@ export function MapCanvas({
   isError,
   onRetry,
   onSelectNode,
+  selectedNodeId = null,
   focusRequest = null,
   children,
   topOverlay,
@@ -165,7 +168,7 @@ export function MapCanvas({
                 icon={createMarkerIcon(
                   item.marker.variant,
                   describeNode(item.marker.node),
-                  item.marker.node.id === focusRequest?.nodeId
+                  item.marker.node.id === selectedNodeId
                 )}
                 interactive={onSelectNode !== undefined}
                 keyboard={onSelectNode !== undefined}

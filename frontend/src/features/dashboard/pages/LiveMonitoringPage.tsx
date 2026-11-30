@@ -158,6 +158,7 @@ export function LiveMonitoringPage() {
           isError={nodesQuery.isLoadingError}
           onRetry={retryMap}
           onSelectNode={setSelectedNodeId}
+          selectedNodeId={selectedNodeId}
           topOverlay={<MapRefreshStatus onRetry={retryMap} />}
           focusRequest={focusRequest}
         >
