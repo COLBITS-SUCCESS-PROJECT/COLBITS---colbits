@@ -11,6 +11,7 @@ import { MOCK_LOGIN_TOKENS } from '@/mocks/data/auth.fixtures'
 import { useAuthStore } from '@/stores/auth.store'
 import { ROUTES } from '@/app/router/routes'
 import { LOGIN_ENDPOINT } from '../api/auth.api'
+import { LOGIN_LOCKOUT_STORAGE_KEY } from '../model/loginLockout'
 import { LoginPage } from './LoginPage'
 
 const SERVER_ERROR = 500
@@ -43,7 +44,10 @@ function expectStillOnLoginPage() {
 
 describe('LoginPage', () => {
   beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
-  beforeEach(() => useAuthStore.getState().clearAuth())
+  beforeEach(() => {
+    useAuthStore.getState().clearAuth()
+    localStorage.removeItem(LOGIN_LOCKOUT_STORAGE_KEY)
+  })
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())
 
@@ -107,6 +111,67 @@ describe('LoginPage', () => {
       'No pudimos iniciar sesión. Intenta de nuevo.'
     )
     expectStillOnLoginPage()
+  })
+
+  describe('account lockout (NF-05, US33)', () => {
+    const LOCKED_MESSAGE = /bloqueada.*5 intentos fallidos.*15 min/
+
+    async function tryPassword(password: string) {
+      await userEvent.clear(screen.getByLabelText('Contraseña'))
+      await userEvent.type(screen.getByLabelText('Contraseña'), password)
+      await userEvent.click(screen.getByRole('button', { name: 'Ingresar' }))
+    }
+
+    async function failFiveTimes() {
+      await userEvent.type(screen.getByLabelText('Usuario'), 'client@colbits.com')
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await tryPassword('wrong-password')
+        await screen.findByRole('alert')
+      }
+    }
+
+    it('shows the wrong-password message while the account is not locked yet', async () => {
+      renderLoginPage()
+
+      await logInAs('client@colbits.com', 'wrong-password')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Usuario o contraseña incorrectos')
+    })
+
+    it('shows the lock message after 5 wrong passwords in a row', async () => {
+      renderLoginPage()
+
+      await failFiveTimes()
+
+      expect(screen.getByRole('alert')).toHaveTextContent(LOCKED_MESSAGE)
+    })
+
+    it('refuses even the right password while locked, without calling the API', async () => {
+      renderLoginPage()
+      await failFiveTimes()
+      let loginRequests = 0
+      server.events.on('request:start', ({ request }) => {
+        if (request.url.includes(LOGIN_ENDPOINT)) loginRequests += 1
+      })
+
+      await tryPassword('adminpassword')
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(LOCKED_MESSAGE)
+      expect(loginRequests).toBe(0)
+      expectStillOnLoginPage()
+      server.events.removeAllListeners()
+    })
+
+    it('a correct login clears the failures counted before', async () => {
+      renderLoginPage()
+      await logInAs('admin@colbits.com', 'wrong-password')
+      await screen.findByRole('alert')
+
+      await tryPassword('adminpassword')
+
+      expect(await screen.findByText('map-page')).toBeInTheDocument()
+      expect(JSON.parse(localStorage.getItem(LOGIN_LOCKOUT_STORAGE_KEY) ?? '{}')).toEqual({})
+    })
   })
 
   describe('after the API ended the session (F-02, SCRUM-145)', () => {
