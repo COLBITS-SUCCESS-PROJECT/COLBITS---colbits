@@ -76,7 +76,7 @@ describe('NodeDetailPanel', () => {
 
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Series de tiempo' }))
 
-    expect(await screen.findByRole('button', { name: 'A · R · FAL-00409' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Fusibles · Falcon' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Conjunto · Rama A' })).not.toBeInTheDocument()
   })
 
