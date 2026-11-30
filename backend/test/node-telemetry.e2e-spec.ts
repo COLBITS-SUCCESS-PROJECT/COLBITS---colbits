@@ -548,6 +548,31 @@ describe('GET /nodes/:name/telemetry (SCRUM-307 · F-72, F-75)', () => {
       expect(first.load_percent).toBe(20.5);
       expect(transformer.pf[0].phase_a_power_factor).toBe(0.75);
     });
+
+    // SCRUM-311 (F-73, F-75): the aligned series is continuous over the month, and a point never
+    // joins the reading of the old SMAC with the reading of the new one, even at the same instant.
+    it('aligns one point per reading of each SMAC, never mixing the old and the new device', async () => {
+      const body = await getOk(pathOf(N1), tokens.admin);
+      const [transformer] = body.transformers;
+
+      expect(
+        transformer.aligned.map((point) => ({
+          at: point.recorded_at,
+          hw: point.hw_id,
+          values: [
+            point.va,
+            point.phase_a_active_power,
+            point.phase_c_apparent_power,
+          ],
+        })),
+      ).toEqual(
+        EXPECTED_SMAC.map(({ at, hw, n }) => ({
+          at,
+          hw,
+          values: [100 + n, 1000 + n, 3000 + n],
+        })),
+      );
+    });
   });
 
   describe('the fuse of a node continues across a Falcon replacement', () => {
