@@ -449,6 +449,91 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
     });
   });
 
+  describe('scope entities must exist (SCRUM-301)', () => {
+    const MISSING = [
+      { entity_type: 'circuit', entity_id: '987654321' },
+      { entity_type: 'device', entity_id: 'users-e2e-no-such-device' },
+    ];
+    const MISSING_MESSAGE =
+      'Scope entities not found: circuit 987654321, device users-e2e-no-such-device';
+
+    /** One existing element of every level, read from the seed with plain SQL. */
+    const existingScopes = async () => {
+      const [row] = (await dataSource().query(
+        `SELECT
+           (SELECT id::text FROM zones ORDER BY id LIMIT 1) AS zone,
+           (SELECT id::text FROM substations ORDER BY id LIMIT 1) AS substation,
+           (SELECT name FROM nodes ORDER BY name LIMIT 1) AS node,
+           (SELECT custom_id FROM fuses ORDER BY custom_id LIMIT 1) AS fuse,
+           (SELECT current_hw_id FROM fuses WHERE current_hw_id IS NOT NULL
+              ORDER BY current_hw_id LIMIT 1) AS fuse_hw,
+           (SELECT custom_id FROM trafos ORDER BY custom_id LIMIT 1) AS trafo`,
+      )) as Array<Record<string, string>>;
+      return [
+        { entity_type: 'zone', entity_id: row.zone },
+        { entity_type: 'substation', entity_id: row.substation },
+        { entity_type: 'circuit', entity_id: '1' },
+        { entity_type: 'node', entity_id: row.node },
+        { entity_type: 'device', entity_id: row.fuse },
+        { entity_type: 'device', entity_id: row.fuse_hw },
+        { entity_type: 'device', entity_id: row.trafo },
+      ];
+    };
+
+    it('accepts an existing element of every level, and a device by custom_id or current_hw_id', async () => {
+      const scopes = await existingScopes();
+
+      const response = await post({
+        username: username('every-level'),
+        password: PASSWORD,
+        scopes,
+      }).expect(201);
+
+      expect(await scopesOf((response.body as UserBody).id)).toEqual(scopes);
+    });
+
+    it('POST /users rejects missing entities with 400 and creates no user', async () => {
+      const name = username('missing-scope');
+
+      const response = await post({
+        username: name,
+        password: PASSWORD,
+        scopes: [...SCOPES, ...MISSING],
+      }).expect(400);
+
+      expect(response.body.message).toBe(MISSING_MESSAGE);
+      expect(await rowOf(name)).toBeUndefined();
+    });
+
+    it('PATCH /users/:id and PUT /users/:id/scopes reject missing entities with 400 and write nothing', async () => {
+      const name = username('keeps-scopes');
+      const id = (
+        (await post({ username: name, password: PASSWORD, scopes: SCOPES })
+          .expect(201)
+          .then((r) => r.body)) as UserBody
+      ).id;
+
+      await patch(id, {
+        username: username('renamed-scopes'),
+        is_active: false,
+        scopes: MISSING,
+      }).expect(400);
+      expect(await rowById(id)).toMatchObject({
+        username: name,
+        is_active: true,
+      });
+      expect(await scopesOf(id)).toEqual(SCOPES);
+
+      const response = await request(server())
+        .put(`/users/${id}/scopes`)
+        .set('Authorization', auth(tokens.admin))
+        .send({ scopes: [SCOPES[0], ...MISSING] })
+        .expect(400);
+      expect(response.body.message).toBe(MISSING_MESSAGE);
+      expect(await scopesOf(id)).toEqual(SCOPES);
+    });
+  });
+
   describe('last active administrator (CU-06 flow 2a)', () => {
     it('cannot be deactivated through PATCH /users/:id or PATCH /users/:id/deactivate', async () => {
       try {
