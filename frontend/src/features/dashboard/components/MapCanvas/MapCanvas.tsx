@@ -54,6 +54,9 @@ export interface FocusRequest {
 /** Keys that activate a focused cluster, as on any button. */
 const ACTIVATION_KEYS = ['Enter', ' ']
 
+/** Draws the selected node's marker above any cluster that sits next to it. */
+const SELECTED_Z_OFFSET = 1000
+
 const ZOOM_BUTTON =
   'touch-target flex px-3 py-1.5 text-action-secondary transition-colors hover:bg-bg-surface-alt focus-visible:outline-2 focus-visible:outline-border-focus'
 
@@ -75,7 +78,14 @@ export function MapCanvas({
   const handledFocus = useRef<number | null>(null)
   const markers = useMemo(() => buildNodeMarkers(nodes, layers), [nodes, layers])
   const zoom = useMapZoom(map, MAP_DEFAULT_ZOOM)
-  const items = useMemo(() => clusterMarkers(markers, zoom), [markers, zoom])
+  // F-35: the selected node is never grouped into a cluster, so its halo is always visible. The
+  // other nodes cluster as usual, without it.
+  const items = useMemo(() => {
+    const selected = markers.find((marker) => marker.node.id === selectedNodeId)
+    if (!selected) return clusterMarkers(markers, zoom)
+    const others = markers.filter((marker) => marker !== selected)
+    return [...clusterMarkers(others, zoom), { type: 'node' as const, marker: selected }]
+  }, [markers, zoom, selectedNodeId])
 
   // Frame all nodes once per node set — not on every refresh, so the user's pan / zoom is kept.
   useEffect(() => {
@@ -170,6 +180,7 @@ export function MapCanvas({
                   describeNode(item.marker.node),
                   item.marker.node.id === selectedNodeId
                 )}
+                zIndexOffset={item.marker.node.id === selectedNodeId ? SELECTED_Z_OFFSET : 0}
                 interactive={onSelectNode !== undefined}
                 keyboard={onSelectNode !== undefined}
                 title={
