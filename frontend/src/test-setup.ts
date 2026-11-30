@@ -10,3 +10,12 @@ globalThis.AbortSignal = nodeController.signal.constructor as typeof AbortSignal
 vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:8080')
 vi.stubEnv('VITE_APP_ENV', 'development')
 vi.stubEnv('VITE_ENABLE_MSW', 'false')
+
+// jsdom has no ResizeObserver; Recharts' ResponsiveContainer needs one (it never reports a size, so charts stay empty).
+if (!('ResizeObserver' in globalThis)) {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+}

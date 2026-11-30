@@ -204,7 +204,6 @@
     "openNode": "Ver detalle del nodo {{id}}",
     "location": "Circuito {{circuit}} · Subestación {{substation}}",
     "close": "Cerrar detalle del nodo",
-    "liveStatus": "Estado actual",
     "moveHint": "Arrastra para mover el panel; doble clic para volver a su lugar",
     "fuseSets": "Conjuntos de fusibles · Falcon",
     "fuseSetsSummary": "{{sets}} conj. · {{fuses}} fusibles",
@@ -252,7 +251,12 @@
     "error": "No se pudo cargar el detalle del nodo.",
     "retry": "Reintentar",
     "notFound": "Este nodo no está disponible.",
-    "volts": "{{value}} V"
+    "volts": "{{value}} V",
+    "tabsLabel": "Vistas del nodo",
+    "tab": {
+      "live": "Estado actual",
+      "series": "Series de tiempo"
+    }
   },
   "scenarios": {
     "title": "Escenarios de demo",
@@ -328,5 +332,33 @@
       "INVALID": "El equipo no acepta esta acción. Revisa el fusible o la fase.",
       "FAILED": "No se pudo lanzar el escenario. Intenta de nuevo."
     }
+  },
+  "nodeView": {
+    "loading": "Cargando el historial del nodo",
+    "error": "No se pudo cargar el historial del nodo.",
+    "notFound": "Este nodo no está disponible.",
+    "empty": "No hay registros Falcon en este periodo.",
+    "chartLabel": "Gráfica: {{title}}",
+    "window": {
+      "label": "Periodo",
+      "24h": "24 h",
+      "7d": "7 días",
+      "30d": "30 días"
+    },
+    "metric": {
+      "state": "Estado del fusible",
+      "voltage": "Presencia de tensión",
+      "temperature": "Temperatura interna",
+      "supercaps": "Supercondensador",
+      "solar": "Panel solar",
+      "inclination": "Inclinación"
+    },
+    "replacements": {
+      "title": "Dispositivos reemplazados",
+      "item": "{{previous}} reemplazado por {{next}} el {{date}}"
+    },
+    "fuses": "Fusibles",
+    "customId": "custom_id: {{id}} · el historial se conserva tras cambios de hardware",
+    "emptyFuse": "Este fusible no tiene registros Falcon en este periodo."
   }
 }

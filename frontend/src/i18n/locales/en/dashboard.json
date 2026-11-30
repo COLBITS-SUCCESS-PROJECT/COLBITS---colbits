@@ -204,7 +204,6 @@
     "openNode": "Show detail of node {{id}}",
     "location": "Circuit {{circuit}} · Substation {{substation}}",
     "close": "Close node detail",
-    "liveStatus": "Live status",
     "moveHint": "Drag to move the panel; double click to put it back",
     "fuseSets": "Fuse groups · Falcon",
     "fuseSetsSummary": "{{sets}} groups · {{fuses}} fuses",
@@ -252,7 +251,12 @@
     "error": "The node detail could not be loaded.",
     "retry": "Retry",
     "notFound": "This node is not available.",
-    "volts": "{{value}} V"
+    "volts": "{{value}} V",
+    "tabsLabel": "Node views",
+    "tab": {
+      "live": "Live status",
+      "series": "Time series"
+    }
   },
   "scenarios": {
     "title": "Demo scenarios",
@@ -328,5 +332,33 @@
       "INVALID": "The device does not accept this action. Check the fuse or the phase.",
       "FAILED": "The scenario could not be run. Try again."
     }
+  },
+  "nodeView": {
+    "loading": "Loading the node history",
+    "error": "The node history could not be loaded.",
+    "notFound": "This node is not available.",
+    "empty": "No Falcon records in this period.",
+    "chartLabel": "Chart: {{title}}",
+    "window": {
+      "label": "Period",
+      "24h": "24 h",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "metric": {
+      "state": "Fuse state",
+      "voltage": "Voltage presence",
+      "temperature": "Internal temperature",
+      "supercaps": "Supercapacitor",
+      "solar": "Solar panel",
+      "inclination": "Tilt"
+    },
+    "replacements": {
+      "title": "Replaced devices",
+      "item": "{{previous}} replaced by {{next}} on {{date}}"
+    },
+    "fuses": "Fuses",
+    "customId": "custom_id: {{id}} · history kept after hardware swaps",
+    "emptyFuse": "This fuse has no Falcon records in this period."
   }
 }
