@@ -63,6 +63,39 @@ export function alignSmacReadings(
   pf: readonly SmacPfReadingDto[],
   toleranceSeconds: number = DEFAULT_SMAC_ALIGNMENT_TOLERANCE_SECONDS,
 ): SmacAlignedReadingDto[] {
+  // SCRUM-311 (F-75): after a device replacement the old and the new SMAC share the custom_id, and
+  // their uplinks can fall inside the same tolerance. Each device is aligned on its own, so a point
+  // never joins a reading of one SMAC with a reading of the other.
+  const hwIds = new Set([...vc, ...pw, ...pf].map((record) => record.hw_id));
+  if (hwIds.size <= 1) {
+    return alignOneDevice(vc, pw, pf, toleranceSeconds);
+  }
+  const ofDevice = <T extends { hw_id: string }>(
+    records: readonly T[],
+    hwId: string,
+  ) => records.filter((record) => record.hw_id === hwId);
+  return [...hwIds]
+    .flatMap((hwId) =>
+      alignOneDevice(
+        ofDevice(vc, hwId),
+        ofDevice(pw, hwId),
+        ofDevice(pf, hwId),
+        toleranceSeconds,
+      ),
+    )
+    .sort(
+      (a, b) =>
+        parseTimestamp(a.recorded_at) - parseTimestamp(b.recorded_at) ||
+        (a.hw_id < b.hw_id ? -1 : a.hw_id > b.hw_id ? 1 : 0),
+    );
+}
+
+function alignOneDevice(
+  vc: readonly SmacVcReadingDto[],
+  pw: readonly SmacPwReadingDto[],
+  pf: readonly SmacPfReadingDto[],
+  toleranceSeconds: number,
+): SmacAlignedReadingDto[] {
   const toleranceMs = Math.max(0, toleranceSeconds) * 1000;
 
   const tagged: TaggedRecord[] = [
