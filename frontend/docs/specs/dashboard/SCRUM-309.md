@@ -22,12 +22,15 @@ Feature: [FEATURE.md](./FEATURE.md)
 - The history follows the **fuse position** (`fuses.custom_id`), not the device. When the Falcon of a fuse is replaced (`hw_id` changes), the line stays continuous, a dashed vertical line marks the change and the list "Dispositivos reemplazados" says which device replaced which.
 - SMAC variables (second half of F-72) are **out of this story**.
 
-## 2. Backend contract (PROVISIONAL)
-The backend has no telemetry history endpoint yet. The frontend is built against this proposal and an MSW mock (`mocks/handlers/nodes.handlers.ts`):
+## 2. Backend contract
+Connected to the backend endpoint of SCRUM-307 (`backend/src/nodes/nodes.controller.ts`, `NodeTelemetryResponseDto`); the MSW mock (`mocks/handlers/nodes.handlers.ts`) returns the same shape:
 
-`GET /nodes/:name/telemetry/falcon?from=<ISO>&to=<ISO>` → `{ node, from, to, fuse_sets: [{ id, set_id, fuses: [{ id, phase, points: [{ recorded_at, hw_id, fuse_state, is_voltage_present, internal_temperature, supercaps_per, solar_panel, angle_incl }] }] }] }`
+`GET /nodes/:name/telemetry?from=<ISO>&to=<ISO>` → `{ node, from, to, units: { falcon, smac }, fuse_sets: [{ id, set_id, fuses: [{ id, phase, readings: [{ recorded_at, hw_id, fuse_state, is_voltage_present, internal_temperature, supercaps_per, solar_panel, angle_incl }] }] }], transformers: [{ id, vc, pw, pf, aligned }] }`
 
-Same scope rule as `/nodes/:name/detail`: 404 for a node that does not exist or is outside the user scope (F-10). Points come from `falcon_values` grouped by `custom_id` (not `hw_id`), which is what keeps the series continuous. Connecting it means removing the mock-only assumption and confirming the names.
+- The range is half-open `[from, to)` and at most 31 days (400 beyond it); the 30-day window fits.
+- Same scope rule as `/nodes/:name/detail`: 404 for a node that does not exist or is outside the user scope (F-10).
+- Readings come from `falcon_values` by `custom_id` (not `hw_id`), which keeps the series continuous across a replacement (F-75).
+- `transformers` (SMAC) is not drawn by this story.
 
 ## 3. Acceptance criteria
 

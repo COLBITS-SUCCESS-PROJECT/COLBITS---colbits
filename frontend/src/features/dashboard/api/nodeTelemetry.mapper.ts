@@ -1,9 +1,9 @@
-/** Falcon telemetry DTO → domain model. The only place that knows the backend field names of the history. */
-import type { FalconTelemetry, TelemetryPoint } from '../model/nodeTelemetry.types'
-import type { FalconPointDto, FalconTelemetryResponseDto } from './nodeTelemetry.dto'
+/** Node telemetry DTO → domain model. The only place that knows the backend field names of the history. */
+import type { NodeTelemetry, TelemetryPoint } from '../model/nodeTelemetry.types'
+import type { FalconReadingDto, NodeTelemetryResponseDto } from './nodeTelemetry.dto'
 import { toFuseState } from './nodeDetail.mapper'
 
-function toPoint(dto: FalconPointDto): TelemetryPoint {
+function toPoint(dto: FalconReadingDto): TelemetryPoint {
   return {
     at: new Date(dto.recorded_at),
     deviceId: dto.hw_id,
@@ -16,7 +16,7 @@ function toPoint(dto: FalconPointDto): TelemetryPoint {
   }
 }
 
-export function toFalconTelemetry(dto: FalconTelemetryResponseDto): FalconTelemetry {
+export function toNodeTelemetry(dto: NodeTelemetryResponseDto): NodeTelemetry {
   return {
     nodeId: dto.node,
     from: new Date(dto.from),
@@ -28,7 +28,7 @@ export function toFalconTelemetry(dto: FalconTelemetryResponseDto): FalconTeleme
         id: fuse.id,
         phase: fuse.phase,
         // Oldest first, whatever order the API sends.
-        points: fuse.points.map(toPoint).sort((a, b) => a.at.getTime() - b.at.getTime()),
+        points: fuse.readings.map(toPoint).sort((a, b) => a.at.getTime() - b.at.getTime()),
       })),
     })),
   }
