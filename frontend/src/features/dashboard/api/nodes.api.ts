@@ -15,7 +15,10 @@ export const NODES_ENDPOINT = '/nodes'
 
 /** Nodes within the authenticated user's scope. The backend applies the scope (F-10). */
 export async function fetchNodes(signal?: AbortSignal): Promise<NetworkNode[]> {
-  const response = await httpClient<NodesResponseDto>(NODES_ENDPOINT, { signal })
+  const response = await httpClient<NodesResponseDto>(NODES_ENDPOINT, {
+    signal,
+    background: true,
+  })
   return toNetworkNodes(response)
 }
 
@@ -23,7 +26,7 @@ export async function fetchNodes(signal?: AbortSignal): Promise<NetworkNode[]> {
 export async function fetchNodeDetail(nodeId: string, signal?: AbortSignal): Promise<NodeDetail> {
   const response = await httpClient<NodeDetailResponseDto>(
     `${NODES_ENDPOINT}/${encodeURIComponent(nodeId)}/detail`,
-    { signal }
+    { signal, background: true }
   )
   return toNodeDetail(response)
 }
