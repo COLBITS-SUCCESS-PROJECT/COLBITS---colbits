@@ -1,13 +1,15 @@
 /** NodeDetailPanel organism — live status of the selected node over the map, limited to what F-27 lists (Figma: Node Detail Panel, M4–M6). */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Icon, IconButton, Skeleton } from '@/design-system/atoms'
 import { ApiError } from '@/services/http/httpClient'
+import { Tabs, getTabId, getTabPanelId } from '@/design-system/molecules'
 import { cn } from '@/utils/cn'
 import { useDraggablePanel } from '../../hooks/useDraggablePanel'
 import { useNodeDetailQuery } from '../../hooks/useNodeDetailQuery'
 import type { NodeDetail } from '../../model/nodeDetail.types'
 import { DemoScenarioPanel } from '../DemoScenarioPanel/DemoScenarioPanel'
+import { NodeTimeSeries } from '../NodeTimeSeries/NodeTimeSeries'
 import { FuseSetCard } from '../FuseSetCard/FuseSetCard'
 import { TransformerCard } from '../TransformerCard/TransformerCard'
 
@@ -18,6 +20,10 @@ export interface NodeDetailPanelProps {
 }
 
 const SKELETON_ROWS = 4
+const ID_PREFIX = 'node-detail'
+/** F-28: the history lives in the node view tabs, never on the map itself. */
+const TABS = ['live', 'series'] as const
+type NodeTab = (typeof TABS)[number]
 
 /** Over the map: bottom sheet on phones, a side panel from md, left of the fault panel on xl (360 px). */
 const PLACEMENT =
@@ -28,6 +34,7 @@ export function NodeDetailPanel({ nodeId, onClose, className }: NodeDetailPanelP
   const query = useNodeDetailQuery(nodeId)
   const panelRef = useRef<HTMLElement>(null)
   const drag = useDraggablePanel(panelRef)
+  const [tab, setTab] = useState<NodeTab>('live')
 
   // Focus moves to the panel itself (not to a button, so the Enter that opened it cannot press it),
   // when it opens or shows another node; screen readers then announce the node.
@@ -76,32 +83,55 @@ export function NodeDetailPanel({ nodeId, onClose, className }: NodeDetailPanelP
         <IconButton icon="close" label={t('nodeDetail.close')} onClick={onClose} />
       </header>
 
-      <h3 className="border-b-2 border-action-primary pb-1 text-sm font-semibold text-text-heading">
-        {t('nodeDetail.liveStatus')}
-      </h3>
+      <Tabs
+        idPrefix={ID_PREFIX}
+        label={t('nodeDetail.tabsLabel')}
+        items={TABS.map((id) => ({ id, label: t(`nodeDetail.tab.${id}`) }))}
+        activeId={tab}
+        onChange={setTab}
+      />
 
-      {query.isPending && (
-        <div role="status" aria-label={t('nodeDetail.loading')} className="flex flex-col gap-2">
-          {Array.from({ length: SKELETON_ROWS }, (_, row) => (
-            <Skeleton key={row} shape="rect" className="h-10 w-full" />
-          ))}
-        </div>
-      )}
+      <div
+        role="tabpanel"
+        id={getTabPanelId(ID_PREFIX, tab)}
+        aria-labelledby={getTabId(ID_PREFIX, tab)}
+        className="flex flex-col gap-3"
+      >
+        {tab === 'series' && <NodeTimeSeries nodeId={nodeId} />}
+        {tab === 'live' && (
+          <>
+            {query.isPending && (
+              <div
+                role="status"
+                aria-label={t('nodeDetail.loading')}
+                className="flex flex-col gap-2"
+              >
+                {Array.from({ length: SKELETON_ROWS }, (_, row) => (
+                  <Skeleton key={row} shape="rect" className="h-10 w-full" />
+                ))}
+              </div>
+            )}
 
-      {query.isError && (
-        <div role="alert" className="flex flex-col items-start gap-2 text-sm text-text-primary">
-          <p>{t(isNotFound ? 'nodeDetail.notFound' : 'nodeDetail.error')}</p>
-          {!isNotFound && (
-            <Button
-              label={t('nodeDetail.retry')}
-              variant="outline"
-              onClick={() => void query.refetch()}
-            />
-          )}
-        </div>
-      )}
+            {query.isError && (
+              <div
+                role="alert"
+                className="flex flex-col items-start gap-2 text-sm text-text-primary"
+              >
+                <p>{t(isNotFound ? 'nodeDetail.notFound' : 'nodeDetail.error')}</p>
+                {!isNotFound && (
+                  <Button
+                    label={t('nodeDetail.retry')}
+                    variant="outline"
+                    onClick={() => void query.refetch()}
+                  />
+                )}
+              </div>
+            )}
 
-      {detail && <NodeDetailBody detail={detail} />}
+            {detail && <NodeDetailBody detail={detail} />}
+          </>
+        )}
+      </div>
     </aside>
   )
 }

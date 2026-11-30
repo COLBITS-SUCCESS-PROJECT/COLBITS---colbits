@@ -10,7 +10,7 @@ import type { FuseDetailDto, NodeDetailResponseDto, TransformerDetailDto } from 
 /** Value stored by Falcon devices for an open fuse (production data is in Spanish). */
 const FALCON_FUSE_OPEN = 'Abierto'
 
-function toFuseState(stored: string | null): FuseState {
+export function toFuseState(stored: string | null): FuseState {
   if (stored === null) return 'UNKNOWN'
   return stored === FALCON_FUSE_OPEN ? 'OPEN' : 'CLOSED'
 }

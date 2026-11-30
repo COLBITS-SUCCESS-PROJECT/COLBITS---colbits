@@ -69,6 +69,17 @@ describe('NodeDetailPanel', () => {
     expect(await screen.findByText('Circuito CR-12 · Subestación SE-Norte')).toBeInTheDocument()
   })
 
+  it('F-28: the history is in the Time series tab, not in the live status', async () => {
+    renderPanel('ND04821A07')
+    await screen.findByRole('region', { name: 'Conjunto · Rama A' })
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Series de tiempo' }))
+
+    expect(await screen.findByRole('button', { name: 'A · R · FAL-00409' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Conjunto · Rama A' })).not.toBeInTheDocument()
+  })
+
   it('closes with the close button and with Escape, and takes the focus when it opens', async () => {
     const user = userEvent.setup()
     const onClose = renderPanel('ND04821A07')

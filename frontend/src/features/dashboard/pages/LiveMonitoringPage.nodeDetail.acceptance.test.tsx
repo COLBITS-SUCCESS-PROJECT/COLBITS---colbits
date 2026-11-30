@@ -144,9 +144,14 @@ describe('SCRUM-179 · F-27 — node detail panel', () => {
       'aria-valuenow',
       '64'
     )
-    // No other telemetry: no load, no charts, no history tabs (F-27, F-28)
+    // No other telemetry in the live status: no load, no charts (F-27, F-28); the history has its own tab
     expect(within(panel).queryByText(/carga|load/i)).not.toBeInTheDocument()
-    expect(within(panel).queryByRole('tab')).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('figure')).not.toBeInTheDocument()
+    expect(
+      within(panel)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent)
+    ).toEqual(['Estado actual', 'Series de tiempo'])
   })
 
   it('AC8 — a node without a transformer shows no transformer section', async () => {
