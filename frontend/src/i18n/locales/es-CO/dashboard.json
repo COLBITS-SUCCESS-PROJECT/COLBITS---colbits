@@ -337,8 +337,9 @@
     "loading": "Cargando el historial del nodo",
     "error": "No se pudo cargar el historial del nodo.",
     "notFound": "Este nodo no está disponible.",
-    "empty": "No hay registros Falcon en este periodo.",
+    "empty": "No hay registros en este periodo.",
     "chartLabel": "Gráfica: {{title}}",
+    "legend": "Leyenda",
     "window": {
       "label": "Periodo",
       "24h": "24 h",
@@ -353,12 +354,37 @@
       "solar": "Panel solar",
       "inclination": "Inclinación"
     },
+    "smac": {
+      "voltage": "Tensiones por fase (V)",
+      "current": "Corrientes por fase (A)",
+      "power": "Potencia activa / reactiva / aparente",
+      "powerFactor": "Factor de potencia",
+      "load": "Carga y desbalance (%)"
+    },
+    "smacLine": {
+      "phaseA": "Fase A",
+      "phaseB": "Fase B",
+      "phaseC": "Fase C",
+      "neutral": "Neutro",
+      "active": "Activa (W)",
+      "reactive": "Reactiva (VAr)",
+      "apparent": "Aparente (VA)",
+      "load": "Carga",
+      "currentUnbalance": "Desbalance de corriente",
+      "voltageUnbalance": "Desbalance de tensión"
+    },
     "replacements": {
       "title": "Dispositivos reemplazados",
-      "item": "{{previous}} reemplazado por {{next}} el {{date}}"
+      "item": "{{element}}: {{previous}} reemplazado por {{next}} el {{date}}"
     },
-    "fuses": "Fusibles",
+    "devices": "Dispositivos",
+    "source": {
+      "falcon": "Fusibles · Falcon"
+    },
+    "set": "Conjunto {{set}}",
+    "falconCaption": "Cada fusible se sigue por su custom_id · el historial se conserva tras cambios de hardware",
     "customId": "custom_id: {{id}} · el historial se conserva tras cambios de hardware",
-    "emptyFuse": "Este fusible no tiene registros Falcon en este periodo."
+    "emptyLane": "Sin registros",
+    "emptyTransformer": "Este transformador no tiene registros SMAC en este periodo."
   }
 }

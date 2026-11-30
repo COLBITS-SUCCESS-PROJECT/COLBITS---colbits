@@ -1,6 +1,6 @@
 /**
- * Acceptance tests — [F-28, F-72] time series of the node with the Falcon telemetry history.
- * Runs the tab against the mocked node service (MSW).
+ * Acceptance tests — [F-28, F-72, F-75] time series of the node: Falcon telemetry of its fuses
+ * (SCRUM-309) and SMAC telemetry of its transformer (SCRUM-310). Runs against the mocked node service (MSW).
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
@@ -14,8 +14,12 @@ import { useAuthStore, type AuthUser } from '@/stores/auth.store'
 import { NodeTimeSeries } from './NodeTimeSeries'
 
 const USER: AuthUser = { id: 'u1', name: 'Consulta', email: 'c@colbits.test', role: 'VIEWER' }
-/** F-72 example in the mock: set A (R, S, T) and set B (R, S); fuse A-R had its Falcon replaced. */
+/**
+ * F-72 example in the mock: set A (R, S, T), set B (R, S) and one SMAC. Fuse A-R had its Falcon
+ * replaced (FAL-00331 → FAL-00409) and the transformer its SMAC (SMA-00117 → SMA-00218).
+ */
 const NODE = 'ND04821A07'
+const TRANSFORMER_CHIP = `SMA-00218 · ${NODE}-T1`
 const SERVER_ERROR = 500
 
 function openNodeView(nodeId = NODE) {
@@ -28,6 +32,18 @@ function openNodeView(nodeId = NODE) {
   )
 }
 
+const chartTitles = () =>
+  screen.getAllByRole('figure').map((figure) => figure.querySelector('figcaption')?.textContent)
+
+const emptyResponse = (url: URL) => ({
+  node: NODE,
+  from: url.searchParams.get('from'),
+  to: url.searchParams.get('to'),
+  units: { falcon: {}, smac: {} },
+  fuse_sets: [],
+  transformers: [],
+})
+
 describe('NodeTimeSeries', () => {
   beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
   beforeEach(async () => {
@@ -37,75 +53,174 @@ describe('NodeTimeSeries', () => {
   afterEach(() => server.resetHandlers())
   afterAll(() => server.close())
 
-  it('shows a loading state first, then the first fuse with its Falcon and custom_id', async () => {
+  it('shows a loading state first, then the Falcon charts of the fuses', async () => {
     openNodeView()
 
     expect(
       screen.getByRole('status', { name: 'Cargando el historial del nodo' })
     ).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'A · R · FAL-00409' })).toHaveAttribute(
+    expect(await screen.findByRole('button', { name: 'Fusibles · Falcon' })).toHaveAttribute(
       'aria-pressed',
       'true'
     )
+    expect(screen.getByRole('button', { name: TRANSFORMER_CHIP })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
     expect(
-      screen.getByText(`custom_id: ${NODE}-A-R · el historial se conserva tras cambios de hardware`)
+      screen.getByText(
+        'Cada fusible se sigue por su custom_id · el historial se conserva tras cambios de hardware'
+      )
     ).toBeInTheDocument()
   })
 
-  it('F-72: draws the six Falcon charts of the selected fuse, fuse state and voltage separate', async () => {
+  it('F-72 AC2: fuse state and voltage presence are separate charts, each broken down by fuse set', async () => {
     openNodeView()
-    await screen.findByRole('button', { name: 'A · R · FAL-00409' })
+    await screen.findByRole('button', { name: 'Fusibles · Falcon' })
 
-    const titles = screen
-      .getAllByRole('figure')
-      .map((figure) => figure.querySelector('figcaption')?.textContent)
-    expect(titles).toEqual([
-      'Estado del fusible · R · FAL-00409',
-      'Presencia de tensión · R · FAL-00409',
-      'Temperatura interna (°C) · R · FAL-00409',
-      'Supercondensador (%) · R · FAL-00409',
-      'Panel solar (V) · R · FAL-00409',
-      'Inclinación (°) · R · FAL-00409',
+    expect(chartTitles().slice(0, 4)).toEqual([
+      'Estado del fusible · Conjunto A',
+      'Estado del fusible · Conjunto B',
+      'Presencia de tensión · Conjunto A',
+      'Presencia de tensión · Conjunto B',
     ])
-  })
-
-  it('F-72: the user picks the fuse, across fuse sets', async () => {
-    const user = userEvent.setup()
-    openNodeView()
-
-    await user.click(await screen.findByRole('button', { name: 'B · R · FAL-00412' }))
-
-    expect(screen.getByRole('button', { name: 'B · R · FAL-00412' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
-    expect(screen.getAllByRole('figure')[0]).toHaveTextContent('Estado del fusible · R · FAL-00412')
-  })
-
-  it('says so when the selected fuse has no records', async () => {
-    const user = userEvent.setup()
-    openNodeView()
-
-    await user.click(await screen.findByRole('button', { name: 'B · S' }))
-
-    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+    const [stateA, stateB] = screen.getAllByRole('figure')
     expect(
-      screen.getByText('Este fusible no tiene registros Falcon en este periodo.')
-    ).toBeInTheDocument()
+      within(stateA)
+        .getAllByRole('listitem')
+        .map((lane) => lane.firstChild?.textContent)
+    ).toEqual(['R · FAL-00409', 'S · FAL-00410', 'T · FAL-00411'])
+    expect(
+      within(stateB)
+        .getAllByRole('listitem')
+        .map((lane) => lane.firstChild?.textContent)
+    ).toEqual(['R · FAL-00412', 'S'])
   })
 
-  it('keeps the history continuous when a Falcon was replaced, and tells which one', async () => {
+  it('F-72 AC3: temperature, supercapacitor, solar panel and tilt have a chart with one line per fuse', async () => {
+    openNodeView()
+    await screen.findByRole('button', { name: 'Fusibles · Falcon' })
+
+    expect(chartTitles().slice(4)).toEqual([
+      'Temperatura interna (°C)',
+      'Supercondensador (%)',
+      'Panel solar (V)',
+      'Inclinación (°)',
+    ])
+    const temperature = screen.getAllByRole('figure')[4]
+    expect(within(temperature).getByRole('list', { name: 'Leyenda' })).toHaveTextContent(
+      'A · R · FAL-00409A · S · FAL-00410A · T · FAL-00411B · R · FAL-00412B · S'
+    )
+  })
+
+  it('says so in the lane of a fuse without records', async () => {
+    openNodeView()
+    await screen.findByRole('button', { name: 'Fusibles · Falcon' })
+
+    const stateB = screen.getAllByRole('figure')[1]
+    expect(within(stateB).getAllByRole('listitem')[1]).toHaveTextContent('Sin registros')
+  })
+
+  it('F-75: keeps the Falcon history continuous when a Falcon was replaced, and tells which one', async () => {
     openNodeView()
 
     const section = await screen.findByRole('region', { name: 'Dispositivos reemplazados' })
     expect(within(section).getAllByRole('listitem')).toHaveLength(1)
-    expect(section).toHaveTextContent('FAL-00331 reemplazado por FAL-00409')
+    expect(section).toHaveTextContent(`${NODE}-A-R: FAL-00331 reemplazado por FAL-00409`)
+  })
+
+  it('F-72: the user opens the SMAC charts of the transformer, units in V and A', async () => {
+    const user = userEvent.setup()
+    openNodeView()
+
+    await user.click(await screen.findByRole('button', { name: TRANSFORMER_CHIP }))
+
+    expect(screen.getByRole('button', { name: TRANSFORMER_CHIP })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
+    expect(
+      screen.getByText(`custom_id: ${NODE}-T1 · el historial se conserva tras cambios de hardware`)
+    ).toBeInTheDocument()
+    expect(chartTitles()).toEqual([
+      'Tensiones por fase (V) · SMA-00218',
+      'Corrientes por fase (A) · SMA-00218',
+      'Potencia activa / reactiva / aparente · SMA-00218',
+      'Factor de potencia · SMA-00218',
+      'Carga y desbalance (%) · SMA-00218',
+    ])
+    const [voltages, currents, power, , load] = screen.getAllByRole('figure')
+    expect(within(voltages).getByRole('list', { name: 'Leyenda' })).toHaveTextContent(
+      'Fase AFase BFase C'
+    )
+    expect(within(currents).getByRole('list', { name: 'Leyenda' })).toHaveTextContent('Neutro')
+    expect(within(power).getByRole('list', { name: 'Leyenda' })).toHaveTextContent(
+      'Activa (W)Reactiva (VAr)Aparente (VA)'
+    )
+    expect(within(load).getByRole('list', { name: 'Leyenda' })).toHaveTextContent(
+      'CargaDesbalance de corrienteDesbalance de tensión'
+    )
+  })
+
+  it('F-75: the SMAC history stays continuous when the SMAC was replaced, and tells which one', async () => {
+    const user = userEvent.setup()
+    openNodeView()
+
+    await user.click(await screen.findByRole('button', { name: TRANSFORMER_CHIP }))
+
+    const section = screen.getByRole('region', { name: 'Dispositivos reemplazados' })
+    expect(within(section).getAllByRole('listitem')).toHaveLength(1)
+    expect(section).toHaveTextContent(`${NODE}-T1: SMA-00117 reemplazado por SMA-00218`)
+  })
+
+  it('says so when the transformer has no SMAC records in the period', async () => {
+    server.use(
+      http.get('*/nodes/:name/telemetry', ({ request }) =>
+        HttpResponse.json({
+          ...emptyResponse(new URL(request.url)),
+          fuse_sets: [
+            {
+              id: 1,
+              set_id: null,
+              fuses: [
+                {
+                  id: `${NODE}-A-R`,
+                  phase: 'R',
+                  readings: [
+                    {
+                      recorded_at: '2026-11-20T10:00:00.000Z',
+                      hw_id: 'FAL-1',
+                      fuse_state: 'Cerrado',
+                      is_voltage_present: true,
+                      internal_temperature: 30,
+                      supercaps_per: 90,
+                      solar_panel: 5,
+                      angle_incl: 1,
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+          transformers: [{ id: `${NODE}-T1`, vc: [], pw: [], pf: [], aligned: [] }],
+        })
+      )
+    )
+    const user = userEvent.setup()
+    openNodeView()
+
+    await user.click(await screen.findByRole('button', { name: `${NODE}-T1` }))
+
+    expect(screen.queryByRole('figure')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Este transformador no tiene registros SMAC en este periodo.')
+    ).toBeInTheDocument()
   })
 
   it('asks for another period when the user changes it', async () => {
     const requested: string[] = []
     server.use(
-      http.get('*/nodes/:name/telemetry/falcon', ({ request }) => {
+      http.get('*/nodes/:name/telemetry', ({ request }) => {
         const url = new URL(request.url)
         requested.push(
           String(
@@ -114,22 +229,20 @@ describe('NodeTimeSeries', () => {
               3_600_000
           )
         )
-        return HttpResponse.json({
-          node: NODE,
-          from: url.searchParams.get('from'),
-          to: url.searchParams.get('to'),
-          fuse_sets: [],
-        })
+        return HttpResponse.json(emptyResponse(url))
       })
     )
     const user = userEvent.setup()
     openNodeView()
-    await screen.findByText('No hay registros Falcon en este periodo.')
+    await screen.findByText('No hay registros en este periodo.')
 
     await user.click(screen.getByRole('button', { name: '24 h' }))
-    await screen.findByText('No hay registros Falcon en este periodo.')
+    await screen.findByText('No hay registros en este periodo.')
+    await user.click(screen.getByRole('button', { name: '30 días' }))
+    await screen.findByText('No hay registros en este periodo.')
 
-    expect(requested).toEqual(['168', '24'])
+    // 30 days stays inside the 31-day limit of the backend.
+    expect(requested).toEqual(['168', '24', '720'])
   })
 
   it('shows that the node is not available when it is outside the scope', async () => {
@@ -140,7 +253,7 @@ describe('NodeTimeSeries', () => {
 
   it('offers a retry when the history cannot be loaded', async () => {
     server.use(
-      http.get('*/nodes/:name/telemetry/falcon', () =>
+      http.get('*/nodes/:name/telemetry', () =>
         HttpResponse.json(
           { title: 'Error', detail: 'x', status: SERVER_ERROR },
           { status: SERVER_ERROR }

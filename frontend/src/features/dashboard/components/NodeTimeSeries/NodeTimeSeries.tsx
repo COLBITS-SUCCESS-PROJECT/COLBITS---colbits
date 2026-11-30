@@ -1,52 +1,92 @@
-/** NodeTimeSeries — Falcon history of one fuse of the node, in the Time series tab of the node panel (F-28, F-72). */
+/**
+ * NodeTimeSeries — telemetry history of the node in the Time series tab of the node panel
+ * (F-28, F-72, F-75): the Falcon charts of its fuses and the SMAC charts of each transformer.
+ */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Skeleton, ToggleChip } from '@/design-system/atoms'
 import { ApiError } from '@/services/http/httpClient'
 import { formatDateTime } from '@/utils/formatDateTime'
-import { useFalconTelemetryQuery } from '../../hooks/useFalconTelemetryQuery'
-import { chartRows, hasRecords, replacementsOf } from '../../model/nodeTelemetry.rules'
+import { useNodeTelemetryQuery } from '../../hooks/useNodeTelemetryQuery'
+import {
+  SMAC_LINES,
+  chartRows,
+  hasRecords,
+  replacementsOf,
+  smacRows,
+} from '../../model/nodeTelemetry.rules'
 import {
   DEFAULT_TIME_WINDOW,
   TIME_WINDOWS,
+  type DeviceReplacement,
   type FalconMetric,
-  type FalconTelemetry,
   type FuseSeries,
+  type NodeTelemetry,
+  type SmacMetric,
   type TimeWindow,
+  type TransformerSeries,
 } from '../../model/nodeTelemetry.types'
-import { TelemetryChart } from '../TelemetryChart/TelemetryChart'
+import { BinaryLanesChart, TelemetryChart } from '../TelemetryChart/TelemetryChart'
 
 export interface NodeTimeSeriesProps {
   nodeId: string
 }
 
 const SKELETON_CHARTS = 4
+const FALCON_SOURCE = 'falcon'
 
-/** The six Falcon charts of F-72, in the order of the design. */
-const CHARTS: Array<{ metric: FalconMetric; unit?: string; color: string }> = [
-  { metric: 'state', color: 'var(--color-red-500)' },
-  { metric: 'voltage', color: 'var(--color-blue-500)' },
-  { metric: 'temperature', unit: '°C', color: 'var(--color-yellow-500)' },
-  { metric: 'supercaps', unit: '%', color: 'var(--color-green-500)' },
-  { metric: 'solar', unit: 'V', color: 'var(--color-blue-500)' },
-  { metric: 'inclination', unit: '°', color: 'var(--color-slate-400)' },
+/** Binary Falcon variables: one chart per fuse set, one lane per fuse (F-72). */
+const BINARY_CHARTS: Array<{ metric: Extract<FalconMetric, 'state' | 'voltage'>; color: string }> =
+  [
+    { metric: 'state', color: 'var(--color-red-500)' },
+    { metric: 'voltage', color: 'var(--color-blue-500)' },
+  ]
+
+/** Measured Falcon variables: one chart each, one line per fuse. */
+const MEASURED_CHARTS: Array<{ metric: FalconMetric; unit: string }> = [
+  { metric: 'temperature', unit: '°C' },
+  { metric: 'supercaps', unit: '%' },
+  { metric: 'solar', unit: 'V' },
+  { metric: 'inclination', unit: '°' },
 ]
 
-interface FuseOption {
-  fuse: FuseSeries
-  /** Set letter when the node has more than one set, so equal phases can be told apart. */
-  branch: string | null
+/** Colour of each fuse line, by its position in the node. */
+const FUSE_COLORS = [
+  'var(--color-red-500)',
+  'var(--color-yellow-500)',
+  'var(--color-blue-500)',
+  'var(--color-green-500)',
+  'var(--color-navy-700)',
+  'var(--color-slate-400)',
+]
+
+/** The five SMAC charts of F-72, in the order of the design. Units as in the backend (V, A, %). */
+const SMAC_CHARTS: SmacMetric[] = ['voltage', 'current', 'power', 'powerFactor', 'load']
+
+const SMAC_LINE_COLORS: Record<string, string> = {
+  phaseA: 'var(--color-red-500)',
+  phaseB: 'var(--color-yellow-500)',
+  phaseC: 'var(--color-blue-500)',
+  neutral: 'var(--color-slate-400)',
+  active: 'var(--color-navy-700)',
+  reactive: 'var(--color-blue-500)',
+  apparent: 'var(--color-slate-400)',
+  load: 'var(--color-red-500)',
+  currentUnbalance: 'var(--color-yellow-500)',
+  voltageUnbalance: 'var(--color-blue-500)',
 }
 
-/** Falcon currently installed on a fuse: the one of its last record. */
-function currentDevice(fuse: FuseSeries): string | null {
-  return fuse.points[fuse.points.length - 1]?.deviceId ?? null
+/** Device currently installed on a fuse or transformer: the one of its last record. */
+function currentDevice(element: { points: Array<{ deviceId: string }> }): string | null {
+  return element.points[element.points.length - 1]?.deviceId ?? null
 }
+
+const label = (...parts: Array<string | null>) => parts.filter(Boolean).join(' · ')
 
 export function NodeTimeSeries({ nodeId }: NodeTimeSeriesProps) {
   const { t } = useTranslation('dashboard')
   const [window, setWindow] = useState<TimeWindow>(DEFAULT_TIME_WINDOW)
-  const telemetry = useFalconTelemetryQuery(nodeId, window)
+  const telemetry = useNodeTelemetryQuery(nodeId, window)
   const isNotFound = telemetry.error instanceof ApiError && telemetry.error.isNotFound()
 
   return (
@@ -83,98 +123,190 @@ export function NodeTimeSeries({ nodeId }: NodeTimeSeriesProps) {
         </div>
       )}
 
-      {telemetry.data && <FuseCharts telemetry={telemetry.data} />}
+      {telemetry.data && <DeviceCharts telemetry={telemetry.data} />}
     </div>
   )
 }
 
-function FuseCharts({ telemetry }: { telemetry: FalconTelemetry }) {
-  const { t, i18n } = useTranslation('dashboard')
-  const [chosenId, setChosenId] = useState<string | null>(null)
-  const multipleSets = telemetry.fuseSets.length > 1
-  const options: FuseOption[] = telemetry.fuseSets.flatMap((set) =>
-    set.fuses.map((fuse) => ({ fuse, branch: multipleSets ? set.branch : null }))
-  )
+/** Chooses between the Falcon charts of the fuses and the SMAC charts of one transformer. */
+function DeviceCharts({ telemetry }: { telemetry: NodeTelemetry }) {
+  const { t } = useTranslation('dashboard')
+  const [chosen, setChosen] = useState<string | null>(null)
+  const fuses = telemetry.fuseSets.flatMap((set) => set.fuses)
+  const { transformers } = telemetry
 
-  if (!hasRecords(options.map((option) => option.fuse))) {
+  if (!hasRecords(fuses) && !hasRecords(transformers)) {
     return <p className="text-sm text-text-secondary">{t('nodeView.empty')}</p>
   }
 
-  // The first fuse with records until the user picks one.
+  const sources = [
+    ...(fuses.length > 0 ? [FALCON_SOURCE] : []),
+    ...transformers.map((transformer) => transformer.id),
+  ]
+  // The Falcon charts first, unless only a transformer has records, until the user picks one.
   const selected =
-    options.find((option) => option.fuse.id === chosenId) ??
-    options.find((option) => option.fuse.points.length > 0) ??
-    options[0]
-  const fuse = selected.fuse
-  const replacements = replacementsOf(fuse)
-  const label = (option: FuseOption) =>
-    [option.branch, option.fuse.phase, currentDevice(option.fuse)].filter(Boolean).join(' · ')
-  const caption = (metric: FalconMetric, unit?: string) =>
-    [
-      unit ? `${t(`nodeView.metric.${metric}`)} (${unit})` : t(`nodeView.metric.${metric}`),
-      fuse.phase,
-      currentDevice(fuse),
-    ]
-      .filter(Boolean)
-      .join(' · ')
+    (chosen !== null && sources.includes(chosen) ? chosen : null) ??
+    (hasRecords(fuses)
+      ? FALCON_SOURCE
+      : (transformers.find((transformer) => transformer.points.length > 0)?.id ?? sources[0]))
+  const transformer = transformers.find((candidate) => candidate.id === selected)
 
   return (
     <>
-      <div role="group" aria-label={t('nodeView.fuses')} className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <ToggleChip
-            key={option.fuse.id}
-            label={label(option)}
-            isActive={option.fuse.id === fuse.id}
-            onClick={() => setChosenId(option.fuse.id)}
-          />
-        ))}
+      <div role="group" aria-label={t('nodeView.devices')} className="flex flex-wrap gap-2">
+        {sources.map((source) => {
+          const smac = transformers.find((candidate) => candidate.id === source)
+          return (
+            <ToggleChip
+              key={source}
+              label={smac ? label(currentDevice(smac), smac.id) : t('nodeView.source.falcon')}
+              isActive={source === selected}
+              onClick={() => setChosen(source)}
+            />
+          )
+        })}
       </div>
-      <p className="text-xs text-text-secondary">{t('nodeView.customId', { id: fuse.id })}</p>
 
-      {fuse.points.length === 0 ? (
-        <p className="text-sm text-text-secondary">{t('nodeView.emptyFuse')}</p>
+      {transformer ? (
+        <SmacCharts transformer={transformer} telemetry={telemetry} />
       ) : (
-        CHARTS.map(({ metric, unit, color }) => (
-          <TelemetryChart
-            key={metric}
-            title={caption(metric, unit)}
-            rows={chartRows([fuse], metric)}
-            dataKey={fuse.id}
+        <FalconCharts telemetry={telemetry} />
+      )}
+    </>
+  )
+}
+
+/** F-72: fuse state and voltage presence per fuse set, then the measured variables per fuse. */
+function FalconCharts({ telemetry }: { telemetry: NodeTelemetry }) {
+  const { t } = useTranslation('dashboard')
+  const domain: [number, number] = [telemetry.from.getTime(), telemetry.to.getTime()]
+  const multipleSets = telemetry.fuseSets.length > 1
+  const branchOf = (branch: string | null) =>
+    multipleSets && branch ? t('nodeView.set', { set: branch }) : null
+  const fuses = telemetry.fuseSets.flatMap((set) =>
+    set.fuses.map((fuse) => ({ fuse, branch: multipleSets ? set.branch : null }))
+  )
+  const fuseName = (fuse: FuseSeries, branch: string | null) =>
+    label(branch, fuse.phase, currentDevice(fuse))
+  const replacementTimes = (series: FuseSeries[]) =>
+    series.flatMap((fuse) => replacementsOf(fuse).map((r) => r.at.getTime()))
+  const levels = {
+    state: { high: t('nodeDetail.fuseState.CLOSED'), low: t('nodeDetail.fuseState.OPEN') },
+    voltage: { high: t('nodeDetail.voltage.present'), low: t('nodeDetail.voltage.absent') },
+  }
+
+  return (
+    <>
+      <p className="text-xs text-text-secondary">{t('nodeView.falconCaption')}</p>
+
+      {BINARY_CHARTS.map(({ metric, color }) =>
+        telemetry.fuseSets.map((set) => (
+          <BinaryLanesChart
+            key={`${metric}-${set.id}`}
+            title={label(t(`nodeView.metric.${metric}`), branchOf(set.branch))}
+            levels={levels[metric]}
             color={color}
-            replacementTimes={replacements.map((r) => r.at.getTime())}
-            levels={
-              metric === 'state'
-                ? { high: t('nodeDetail.fuseState.CLOSED'), low: t('nodeDetail.fuseState.OPEN') }
-                : metric === 'voltage'
-                  ? { high: t('nodeDetail.voltage.present'), low: t('nodeDetail.voltage.absent') }
-                  : undefined
-            }
+            domain={domain}
+            emptyLane={t('nodeView.emptyLane')}
+            lanes={set.fuses.map((fuse) => ({
+              key: fuse.id,
+              label: fuseName(fuse, null),
+              rows: chartRows([fuse], metric),
+              replacementTimes: replacementTimes([fuse]),
+            }))}
           />
         ))
       )}
 
-      {replacements.length > 0 && (
-        <section
-          aria-label={t('nodeView.replacements.title')}
-          className="rounded-lg border border-border-default bg-bg-surface-alt p-3"
-        >
-          <h3 className="text-sm font-semibold text-text-heading">
-            {t('nodeView.replacements.title')}
-          </h3>
-          <ul className="flex flex-col gap-1 text-sm text-text-primary">
-            {replacements.map((r) => (
-              <li key={r.at.getTime()}>
-                {t('nodeView.replacements.item', {
-                  previous: r.previousDeviceId,
-                  next: r.newDeviceId,
-                  date: formatDateTime(r.at, i18n.language),
-                })}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {MEASURED_CHARTS.map(({ metric, unit }) => (
+        <TelemetryChart
+          key={metric}
+          title={`${t(`nodeView.metric.${metric}`)} (${unit})`}
+          rows={chartRows(
+            fuses.map(({ fuse }) => fuse),
+            metric
+          )}
+          lines={fuses.map(({ fuse, branch }, index) => ({
+            dataKey: fuse.id,
+            name: fuseName(fuse, branch),
+            color: FUSE_COLORS[index % FUSE_COLORS.length],
+          }))}
+          replacementTimes={replacementTimes(fuses.map(({ fuse }) => fuse))}
+          domain={domain}
+        />
+      ))}
+
+      <Replacements replacements={fuses.flatMap(({ fuse }) => replacementsOf(fuse))} />
     </>
+  )
+}
+
+/** F-72: the SMAC variables of one transformer, from the series aligned by the backend (F-73). */
+function SmacCharts({
+  transformer,
+  telemetry,
+}: {
+  transformer: TransformerSeries
+  telemetry: NodeTelemetry
+}) {
+  const { t } = useTranslation('dashboard')
+  const replacements = replacementsOf(transformer)
+  const device = currentDevice(transformer)
+
+  return (
+    <>
+      <p className="text-xs text-text-secondary">
+        {t('nodeView.customId', { id: transformer.id })}
+      </p>
+
+      {transformer.points.length === 0 ? (
+        <p className="text-sm text-text-secondary">{t('nodeView.emptyTransformer')}</p>
+      ) : (
+        SMAC_CHARTS.map((metric) => (
+          <TelemetryChart
+            key={metric}
+            title={label(t(`nodeView.smac.${metric}`), device)}
+            rows={smacRows(transformer.points, metric)}
+            lines={SMAC_LINES[metric].map((line) => ({
+              dataKey: line.key,
+              name: t(`nodeView.smacLine.${line.key}`),
+              color: SMAC_LINE_COLORS[line.key],
+            }))}
+            replacementTimes={replacements.map((r) => r.at.getTime())}
+            domain={[telemetry.from.getTime(), telemetry.to.getTime()]}
+          />
+        ))
+      )}
+
+      <Replacements replacements={replacements} />
+    </>
+  )
+}
+
+/** Which device replaced which: the series above stay continuous across them (F-75). */
+function Replacements({ replacements }: { replacements: DeviceReplacement[] }) {
+  const { t, i18n } = useTranslation('dashboard')
+  if (replacements.length === 0) return null
+  return (
+    <section
+      aria-label={t('nodeView.replacements.title')}
+      className="rounded-lg border border-border-default bg-bg-surface-alt p-3"
+    >
+      <h3 className="text-sm font-semibold text-text-heading">
+        {t('nodeView.replacements.title')}
+      </h3>
+      <ul className="flex flex-col gap-1 text-sm text-text-primary">
+        {replacements.map((r) => (
+          <li key={`${r.elementId}-${r.at.getTime()}`}>
+            {t('nodeView.replacements.item', {
+              element: r.elementId,
+              previous: r.previousDeviceId,
+              next: r.newDeviceId,
+              date: formatDateTime(r.at, i18n.language),
+            })}
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

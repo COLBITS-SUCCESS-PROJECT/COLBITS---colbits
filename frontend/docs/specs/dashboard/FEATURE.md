@@ -26,7 +26,7 @@ Give grid operators a real-time view of the medium-voltage network on a map: whe
 - _Resolved_ tab: the alarms resolved in the last hour or day, newest first, each with its total duration; active alarms show the duration so far (F-59 to F-63) ✅ ([SCRUM-114](./SCRUM-114.md))
 - Device alerts in the _Active_ tab: free fall, solar-panel failure and transformer overload / unbalance (F-47), and low supercapacitor or battery energy with its level against the threshold (F-44, F-45) 🔲 ([SCRUM-116](./SCRUM-116.md))
 - _Inactive devices_ tab 🔲 (placeholder)
-- Node detail panel: live status (F-27, F-29) ✅ · time series and alarm history 🔲 (node view, F-28)
+- Node detail panel: live status (F-27, F-29) ✅ · time series: Falcon ([SCRUM-309](./SCRUM-309.md)) and SMAC ([SCRUM-310](./SCRUM-310.md)) 🔄 · alarm history 🔲 (node view, F-28)
 - Time of the last successful map refresh (F-32): in the top bar with the _Live_ / _Stale_ state (shared, in `AppShell`), on the map below 1024 px ✅ ([SCRUM-111](./SCRUM-111.md))
 - Warning when the map stops refreshing (F-31): banner on the map (M10) and red dot in the top bar ✅ ([SCRUM-111](./SCRUM-111.md))
 - Alarm selection → map focus: clicking a card of the _Active_, _Resolved_ or _Inactive devices_ tab centers the map on its node, like the search (F-34), and opens its detail (F-27) ✅
@@ -48,6 +48,8 @@ Give grid operators a real-time view of the medium-voltage network on a map: whe
 | [SCRUM-77](./SCRUM-77.md)   | [F-12] Node markers on a real map at recorded coordinates (US4)                                                                                                                            | Sofia                             | DONE        |
 | [SCRUM-63](./SCRUM-63.md)   | [F-13] Group overlapping node markers into one cluster (US4)                                                                                                                               | Paola                             | IN_REVIEW   |
 | [SCRUM-305](./SCRUM-305.md) | Cluster color: the most severe state of its nodes, red before yellow, gray and green (Colbits, 2026-11-20)                                                                                 | Paola                             | IN_REVIEW   |
+| [SCRUM-309](./SCRUM-309.md) | [F-28, F-72] Node view: Falcon telemetry history, state and voltage per fuse set (US23) | Monica | IN_REVIEW |
+| [SCRUM-310](./SCRUM-310.md) | [F-72] Node view: SMAC telemetry charts of the transformer (US23) | Monica | IN_PROGRESS |
 | [SCRUM-65](./SCRUM-65.md)   | US6 · Fuse layer node colors: red / yellow / gray / green from `GET /nodes` (F-15 to F-18)                                                                                                 | Sofia                             | DONE        |
 | [SCRUM-106](./SCRUM-106.md) | US8 · Layer toggles and dual-state nodes (F-14, F-24)                                                                                                                                      | Sofia                             | IN_REVIEW   |
 | [SCRUM-109](./SCRUM-109.md) | US11 · Node detail panel (M4–M6): `GET /nodes/:name/detail` + panel over the map (F-27, F-29)                                                                                              | Sofia                             | IN_REVIEW   |

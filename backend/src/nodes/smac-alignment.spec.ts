@@ -172,6 +172,35 @@ describe('SMAC telemetry alignment (SCRUM-308 · F-73, NF-12, CL-22)', () => {
       expect(aligned.map((point) => point.va)).toEqual([120, 125]);
     });
 
+    it('never joins the readings of two SMACs that share the custom_id after a replacement (SCRUM-311)', () => {
+      const at = '2026-06-15T15:00:00.000Z';
+      const vcOf = (hw_id: string, va: number) => vcAt(at, { hw_id, va });
+      const pwOf = (hw_id: string, power: number) =>
+        pwAt('2026-06-15T15:00:10.000Z', {
+          hw_id,
+          phase_a_active_power: power,
+        });
+
+      const aligned = alignSmacReadings(
+        [vcOf('SMAC-OLD', 104), vcOf('SMAC-NEW', 105)],
+        [pwOf('SMAC-OLD', 1004), pwOf('SMAC-NEW', 1005)],
+        [],
+        120,
+      );
+
+      expect(
+        aligned.map((point) => [
+          point.recorded_at,
+          point.hw_id,
+          point.va,
+          point.phase_a_active_power,
+        ]),
+      ).toEqual([
+        [at, 'SMAC-NEW', 105, 1005],
+        [at, 'SMAC-OLD', 104, 1004],
+      ]);
+    });
+
     it('throws RangeError when a record has an invalid timestamp', () => {
       const vc = [vcAt('not-a-date')];
 

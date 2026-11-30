@@ -2,11 +2,11 @@
 import { httpClient } from '@/services/http/httpClient'
 import type { NetworkNode } from '../model/liveMonitoring.types'
 import type { NodeDetail } from '../model/nodeDetail.types'
-import type { FalconTelemetry } from '../model/nodeTelemetry.types'
+import type { NodeTelemetry } from '../model/nodeTelemetry.types'
 import type { NodeDetailResponseDto } from './nodeDetail.dto'
 import { toNodeDetail } from './nodeDetail.mapper'
-import type { FalconTelemetryResponseDto } from './nodeTelemetry.dto'
-import { toFalconTelemetry } from './nodeTelemetry.mapper'
+import type { NodeTelemetryResponseDto } from './nodeTelemetry.dto'
+import { toNodeTelemetry } from './nodeTelemetry.mapper'
 import type { NodesResponseDto } from './nodes.dto'
 import { toNetworkNodes } from './nodes.mapper'
 
@@ -32,19 +32,19 @@ export async function fetchNodeDetail(nodeId: string, signal?: AbortSignal): Pro
 }
 
 /**
- * Falcon telemetry history of one node over [from, to], one series per fuse (F-28, F-72). The series
- * follows the fuse position, so it stays continuous when a Falcon was replaced.
+ * Telemetry history of one node over [from, to) (F-28, F-72, F-75). Elements are read by custom_id, so
+ * a series stays continuous when its device was replaced. 404 outside the user's scope (F-10); the
+ * backend rejects ranges longer than 31 days with a 400.
  */
-// PROVISIONAL — the backend does not expose this endpoint yet; agree the contract before connecting it.
-export async function fetchFalconTelemetry(
+export async function fetchNodeTelemetry(
   nodeId: string,
   range: { from: Date; to: Date },
   signal?: AbortSignal
-): Promise<FalconTelemetry> {
+): Promise<NodeTelemetry> {
   const query = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString() })
-  const response = await httpClient<FalconTelemetryResponseDto>(
-    `${NODES_ENDPOINT}/${encodeURIComponent(nodeId)}/telemetry/falcon?${query.toString()}`,
+  const response = await httpClient<NodeTelemetryResponseDto>(
+    `${NODES_ENDPOINT}/${encodeURIComponent(nodeId)}/telemetry?${query.toString()}`,
     { signal }
   )
-  return toFalconTelemetry(response)
+  return toNodeTelemetry(response)
 }

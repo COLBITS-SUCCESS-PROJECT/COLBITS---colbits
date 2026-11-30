@@ -1,4 +1,4 @@
-/** Domain types of the node view's Falcon telemetry history (F-28, F-72). */
+/** Domain types of the node view telemetry history (F-28, F-72, F-75). */
 import type { FuseState } from './nodeDetail.types'
 
 /** One Falcon record. `deviceId` is the Falcon that sent it: it changes when the device is replaced. */
@@ -32,16 +32,59 @@ export interface FuseSetSeries {
   fuses: FuseSeries[]
 }
 
-export interface FalconTelemetry {
+/**
+ * One SMAC point: the vc, pw and pf records the backend joined within the alignment tolerance
+ * (F-73, NF-12). `deviceId` is the SMAC that sent it: it changes when the device is replaced.
+ * Voltages in V, currents in A, powers in W / VAr / VA, percentages in %; null = not reported.
+ */
+export interface SmacPoint {
+  at: Date
+  deviceId: string
+  voltageA: number | null
+  voltageB: number | null
+  voltageC: number | null
+  currentA: number | null
+  currentB: number | null
+  currentC: number | null
+  currentNeutral: number | null
+  activePowerA: number | null
+  activePowerB: number | null
+  activePowerC: number | null
+  reactivePowerA: number | null
+  reactivePowerB: number | null
+  reactivePowerC: number | null
+  apparentPowerA: number | null
+  apparentPowerB: number | null
+  apparentPowerC: number | null
+  powerFactorA: number | null
+  powerFactorB: number | null
+  powerFactorC: number | null
+  loadPercent: number | null
+  currentUnbalancePercent: number | null
+  voltageUnbalancePercent: number | null
+}
+
+/** History of one transformer: continuous even when its SMAC was replaced (F-75). */
+export interface TransformerSeries {
+  /** trafos.custom_id. */
+  id: string
+  /** Oldest first. */
+  points: SmacPoint[]
+}
+
+export interface NodeTelemetry {
   nodeId: string
   from: Date
   to: Date
   fuseSets: FuseSetSeries[]
+  /** Empty when the node has no transformer. */
+  transformers: TransformerSeries[]
 }
 
-/** A Falcon swapped for another one on the same fuse. */
+/** A device swapped for another one on the same fuse or transformer (same custom_id). */
 export interface DeviceReplacement {
-  fuseId: string
+  /** custom_id of the fuse or transformer. */
+  elementId: string
   at: Date
   previousDeviceId: string
   newDeviceId: string
@@ -54,3 +97,6 @@ export const DEFAULT_TIME_WINDOW: TimeWindow = '7d'
 /** The Falcon variables that get their own chart (F-72). Fuse state and voltage are split by fuse set. */
 export type FalconMetric =
   'state' | 'voltage' | 'temperature' | 'supercaps' | 'solar' | 'inclination'
+
+/** The SMAC charts of F-72, each with several lines (phases, power kinds, load and unbalance). */
+export type SmacMetric = 'voltage' | 'current' | 'power' | 'powerFactor' | 'load'
