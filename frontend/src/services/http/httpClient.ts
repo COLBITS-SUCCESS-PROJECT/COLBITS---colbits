@@ -9,6 +9,8 @@ export const LOGIN_PATH = '/login'
 /** Query string the login page reads to explain that the session ended (F-02). */
 export const SESSION_EXPIRED_PARAM = 'session'
 export const SESSION_EXPIRED_VALUE = 'expired'
+/** Header that tells the backend a request is the app's own refresh, not the user's activity (NF-06). */
+export const BACKGROUND_REQUEST_HEADER = 'X-Background-Request'
 
 export class ApiError extends Error {
   constructor(
@@ -43,10 +45,21 @@ interface RequestOptions {
   signal?: AbortSignal
   /** Throw the 401 as an ApiError instead of ending the session and reloading `/login` (e.g. the login call itself). */
   skipAuthRedirect?: boolean
+  /**
+   * Automatic refresh (the map's 15 s polling). The session is still checked, but the request does not
+   * count as activity, so an unattended screen still ends its session after 15 minutes (NF-06).
+   */
+  background?: boolean
 }
 
 export async function httpClient<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, signal: externalSignal, skipAuthRedirect = false } = options
+  const {
+    method = 'GET',
+    body,
+    signal: externalSignal,
+    skipAuthRedirect = false,
+    background = false,
+  } = options
 
   const controller = new AbortController()
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS)
@@ -62,6 +75,7 @@ export async function httpClient<T>(path: string, options: RequestOptions = {}):
     'Content-Type': 'application/json',
     'Accept-Language': locale,
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(background ? { [BACKGROUND_REQUEST_HEADER]: 'true' } : {}),
   }
 
   try {

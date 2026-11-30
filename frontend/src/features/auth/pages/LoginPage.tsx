@@ -1,5 +1,5 @@
 /** LoginPage — signs the user in and opens the map (F-01, SCRUM-61); explains an expired session (F-02, SCRUM-145). */
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { ROUTES } from '@/app/router/routes'
@@ -7,6 +7,14 @@ import { SESSION_EXPIRED_PARAM, SESSION_EXPIRED_VALUE } from '@/services/http/ht
 import { LoginForm } from '../components/LoginForm/LoginForm'
 import { useLoginMutation } from '../hooks/useLoginMutation'
 import { toLoginErrorKind } from '../model/loginError'
+import {
+  clearFailures,
+  loadLockoutBook,
+  lockedUntilOf,
+  minutesLeft,
+  recordFailure,
+  saveLockoutBook,
+} from '../model/loginLockout'
 import type { LoginFormValues } from '../schemas/login.schema'
 
 export function LoginPage() {
@@ -16,16 +24,39 @@ export function LoginPage() {
   const [searchParams] = useSearchParams()
   const sessionExpired = searchParams.get(SESSION_EXPIRED_PARAM) === SESSION_EXPIRED_VALUE
   const loginMutation = useLoginMutation()
+  // NF-05: end of the lock (epoch ms) of the account that was just tried, while it lasts.
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null)
 
   function handleSubmit(values: LoginFormValues) {
+    const now = Date.now()
+    const alreadyLockedUntil = lockedUntilOf(loadLockoutBook(), values.username, now)
+    if (alreadyLockedUntil !== null) {
+      // Even the right password is refused while the account is locked, so no request is sent.
+      setLockedUntil(alreadyLockedUntil)
+      return
+    }
+    setLockedUntil(null)
     loginMutation.mutate(values, {
-      onSuccess: () => navigate(ROUTES.dashboard, { replace: true }),
+      onSuccess: () => {
+        saveLockoutBook(clearFailures(loadLockoutBook(), values.username))
+        navigate(ROUTES.dashboard, { replace: true })
+      },
+      onError: (error) => {
+        // Only a rejected password counts; a network failure says nothing about the account.
+        if (toLoginErrorKind(error) !== 'INVALID_CREDENTIALS') return
+        const book = recordFailure(loadLockoutBook(), values.username, Date.now())
+        saveLockoutBook(book)
+        setLockedUntil(lockedUntilOf(book, values.username, Date.now()))
+      },
     })
   }
 
-  const errorMessage = loginMutation.isError
-    ? t(`login.error.${toLoginErrorKind(loginMutation.error)}`)
-    : undefined
+  const errorMessage =
+    lockedUntil !== null
+      ? t('login.error.ACCOUNT_LOCKED', { count: minutesLeft(lockedUntil, Date.now()) })
+      : loginMutation.isError
+        ? t(`login.error.${toLoginErrorKind(loginMutation.error)}`)
+        : undefined
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4">

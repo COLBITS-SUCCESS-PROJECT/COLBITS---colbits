@@ -13,6 +13,7 @@ import { useNow } from '@/hooks/useNow'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useLanguage } from '@/hooks/useLanguage'
 import { useLogout } from '@/hooks/useLogout'
+import { useSessionKeepAlive } from '@/hooks/useSessionKeepAlive'
 import { formatDateTime } from '@/utils/formatDateTime'
 import { ROUTES } from '@/app/router/routes'
 
@@ -41,6 +42,7 @@ export function AppShell() {
   const queryClient = useQueryClient()
   const user = useAuthStore((state) => state.user)
   const { logout, isLoggingOut } = useLogout()
+  useSessionKeepAlive()
   const lastSyncedAt = useDataFreshnessStore((state) => state.lastSyncedAt)
   const isInterrupted = useDataFreshnessStore((state) => state.isInterrupted)
   const now = useNow()

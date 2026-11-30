@@ -2,6 +2,7 @@
 import { http, HttpResponse } from 'msw'
 import { LOGIN_ENDPOINT } from '@/features/auth/api/auth.api'
 import type { LoginRequestDto } from '@/features/auth/api/auth.dto'
+import { KEEP_ALIVE_ENDPOINT } from '@/services/session/keepAlive.api'
 import { LOGOUT_ENDPOINT } from '@/services/session/logout.api'
 import { MOCK_LOGIN_USERS } from '../data/auth.fixtures'
 import { isTokenRevoked, revokeToken } from '../data/revokedTokens'
@@ -24,7 +25,17 @@ export const authHandlers = [
     const user = MOCK_LOGIN_USERS.find(
       (candidate) => candidate.username === username && candidate.password === password
     )
-    return user ? HttpResponse.json({ access_token: user.token }) : unauthorized('Invalid credentials')
+    return user
+      ? HttpResponse.json({ access_token: user.token })
+      : unauthorized('Invalid credentials')
+  }),
+
+  // GET /auth/profile — the session keep-alive (NF-06); 401 without a token or with an invalidated one.
+  http.get(`*${KEEP_ALIVE_ENDPOINT}`, ({ request }) => {
+    const token = bearerToken(request)
+    if (!token) return unauthorized('Token not found - Access Denied')
+    if (isTokenRevoked(token)) return unauthorized('Token has been invalidated (Logged out)')
+    return HttpResponse.json({ message: 'Access granted! You are inside the protected route.' })
   }),
 
   // POST /auth/logout — blacklists the bearer token (F-11); 401 without a token or with an invalidated one.
