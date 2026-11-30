@@ -337,8 +337,9 @@
     "loading": "Loading the node history",
     "error": "The node history could not be loaded.",
     "notFound": "This node is not available.",
-    "empty": "No Falcon records in this period.",
+    "empty": "No records in this period.",
     "chartLabel": "Chart: {{title}}",
+    "legend": "Legend",
     "window": {
       "label": "Period",
       "24h": "24 h",
@@ -353,12 +354,37 @@
       "solar": "Solar panel",
       "inclination": "Tilt"
     },
+    "smac": {
+      "voltage": "Phase voltages (V)",
+      "current": "Phase currents (A)",
+      "power": "Active / reactive / apparent power",
+      "powerFactor": "Power factor",
+      "load": "Load & unbalance (%)"
+    },
+    "smacLine": {
+      "phaseA": "Phase A",
+      "phaseB": "Phase B",
+      "phaseC": "Phase C",
+      "neutral": "Neutral",
+      "active": "Active (W)",
+      "reactive": "Reactive (VAr)",
+      "apparent": "Apparent (VA)",
+      "load": "Load",
+      "currentUnbalance": "Current unbalance",
+      "voltageUnbalance": "Voltage unbalance"
+    },
     "replacements": {
       "title": "Replaced devices",
-      "item": "{{previous}} replaced by {{next}} on {{date}}"
+      "item": "{{element}}: {{previous}} replaced by {{next}} on {{date}}"
     },
-    "fuses": "Fuses",
+    "devices": "Devices",
+    "source": {
+      "falcon": "Fuses · Falcon"
+    },
+    "set": "Set {{set}}",
+    "falconCaption": "Each fuse is followed by its custom_id · history kept after hardware swaps",
     "customId": "custom_id: {{id}} · history kept after hardware swaps",
-    "emptyFuse": "This fuse has no Falcon records in this period."
+    "emptyLane": "No records",
+    "emptyTransformer": "This transformer has no SMAC records in this period."
   }
 }
