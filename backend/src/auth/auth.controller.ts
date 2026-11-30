@@ -36,7 +36,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Authenticate with a username and password.',
     description:
-      'Returns a JWT access token that expires after JWT_EXPIRES_IN (15 minutes by default). Every failure gives the same 401, so the response never reveals whether the account exists.',
+      'Returns a JWT access token for a new server-side session. The session closes after SESSION_IDLE_MINUTES (15 by default) without requests (NF-06), and the token expires after JWT_EXPIRES_IN (8 hours by default) in any case. Five wrong passwords in a row lock the account for 15 minutes (NF-05, LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES). Every failure gives the same 401, so the response never reveals whether the account exists or is locked.',
   })
   @ApiOkResponse({
     type: LoginResponseDto,
@@ -45,7 +45,7 @@ export class AuthController {
   @ApiUnauthorizedResponse({
     type: ErrorResponseDto,
     description:
-      'Credentials are missing or invalid, or the account is inactive.',
+      'Credentials are missing or invalid, or the account is inactive or locked.',
   })
   login(@Body() loginDto: LoginDto) {
     return this.authService.validateAndLogin(
@@ -68,7 +68,8 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({
     type: ErrorResponseDto,
-    description: 'Bearer token is missing, invalid, expired, or logged out.',
+    description:
+      'Bearer token is missing, invalid, expired or logged out, its session was idle for 15 minutes, or the account was deactivated.',
   })
   getProfile(@Req() req: any) {
     return {
@@ -85,7 +86,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Log out and invalidate the current access token.',
     description:
-      'Adds the token to the server blacklist (F-11): from then on it gets a 401 on every protected route, even before it expires.',
+      'Adds the token to the server blacklist and closes its session (F-11): from then on it gets a 401 on every protected route, even before it expires.',
   })
   @ApiOkResponse({
     type: LogoutResponseDto,
@@ -103,6 +104,6 @@ export class AuthController {
       throw new UnauthorizedException('Token not provided');
     }
 
-    return this.authService.logout(token);
+    return this.authService.logout(token, req.user?.sid);
   }
 }

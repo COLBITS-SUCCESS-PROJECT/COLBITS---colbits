@@ -1,8 +1,18 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AuthService } from './auth.service';
+import {
+  ACTIVE_LOCK_SQL,
+  CLOSE_SESSION_SQL,
+  DELETE_IDLE_SESSIONS_SQL,
+  OPEN_SESSION_SQL,
+  RECORD_FAILED_LOGIN_SQL,
+  RESET_FAILED_LOGINS_SQL,
+  SESSION_SECURITY_TABLES_SQL,
+} from './session-security';
 import { TokenBlacklist } from './token-blacklist.entity';
 import { User } from './user.entity';
 
@@ -18,6 +28,8 @@ describe('AuthService', () => {
     save: jest.Mock<Promise<TokenBlacklist>, [Partial<TokenBlacklist>]>;
   };
   let jwt: jest.Mocked<Pick<JwtService, 'signAsync'>>;
+  let query: jest.Mock;
+  let locked: boolean;
   let activeAdmin: User;
 
   beforeAll(async () => {
@@ -37,11 +49,35 @@ describe('AuthService', () => {
       save: jest.fn(async (entity) => entity as TokenBlacklist),
     };
     jwt = { signAsync: jest.fn().mockResolvedValue('signed.jwt.token') };
-    service = new AuthService(
+    locked = false;
+    query = jest.fn(async (sql: string) =>
+      sql === ACTIVE_LOCK_SQL && locked ? [{ locked_until: new Date() }] : [],
+    );
+    service = buildService();
+  });
+
+  function buildService(settings: Record<string, string> = {}): AuthService {
+    return new AuthService(
       users as unknown as Repository<User>,
       blacklist as unknown as Repository<TokenBlacklist>,
       jwt as unknown as JwtService,
+      { query } as unknown as DataSource,
+      { get: jest.fn((key: string) => settings[key]) } as unknown as ConfigService,
     );
+  }
+
+  const callsOf = (sql: string) => query.mock.calls.filter(([text]) => text === sql);
+
+  it('creates the session and lockout tables on start', async () => {
+    await service.onModuleInit();
+    expect(query).toHaveBeenCalledWith(SESSION_SECURITY_TABLES_SQL);
+  });
+
+  it('refuses a setting that is not a positive whole number', () => {
+    expect(() => buildService({ LOGIN_MAX_FAILED_ATTEMPTS: '0' })).toThrow(
+      'LOGIN_MAX_FAILED_ATTEMPTS must be a positive whole number',
+    );
+    expect(() => buildService({ SESSION_IDLE_MINUTES: 'abc' })).toThrow('SESSION_IDLE_MINUTES');
   });
 
   describe('validateAndLogin (F-01)', () => {
@@ -55,7 +91,75 @@ describe('AuthService', () => {
         sub: 1,
         username: 'admin@colbits.com',
         role: 'Colbits administrator',
+        sid: expect.any(String),
       });
+    });
+
+    it('opens a server-side session whose id goes into the token (NF-06)', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await service.validateAndLogin('admin@colbits.com', PASSWORD);
+      const sid = (jwt.signAsync.mock.calls[0][0] as { sid: string }).sid;
+      expect(callsOf(OPEN_SESSION_SQL)).toEqual([[OPEN_SESSION_SQL, [sid, 1]]]);
+      expect(callsOf(DELETE_IDLE_SESSIONS_SQL)).toEqual([[DELETE_IDLE_SESSIONS_SQL, [15]]]);
+    });
+
+    it('gives each login its own session', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await service.validateAndLogin('admin@colbits.com', PASSWORD);
+      await service.validateAndLogin('admin@colbits.com', PASSWORD);
+      const [first, second] = jwt.signAsync.mock.calls.map(([payload]) => (payload as { sid: string }).sid);
+      expect(first).not.toBe(second);
+    });
+  });
+
+  describe('account lockout (NF-05)', () => {
+    it('counts a wrong password with the limit of 5 and a 15-minute lock', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await expect(service.validateAndLogin('admin@colbits.com', 'wrong')).rejects.toThrow(
+        'Invalid credentials',
+      );
+      expect(callsOf(RECORD_FAILED_LOGIN_SQL)).toEqual([[RECORD_FAILED_LOGIN_SQL, [1, 5, 15]]]);
+      expect(callsOf(OPEN_SESSION_SQL)).toHaveLength(0);
+    });
+
+    it('uses LOGIN_MAX_FAILED_ATTEMPTS and LOGIN_LOCKOUT_MINUTES when they are set', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+      service = buildService({ LOGIN_MAX_FAILED_ATTEMPTS: '3', LOGIN_LOCKOUT_MINUTES: '30' });
+
+      await expect(service.validateAndLogin('admin@colbits.com', 'wrong')).rejects.toThrow();
+      expect(callsOf(RECORD_FAILED_LOGIN_SQL)).toEqual([[RECORD_FAILED_LOGIN_SQL, [1, 3, 30]]]);
+    });
+
+    it('refuses even the right password while the account is locked, with the same message', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+      locked = true;
+
+      await expect(service.validateAndLogin('admin@colbits.com', PASSWORD)).rejects.toThrow(
+        new UnauthorizedException('Invalid credentials'),
+      );
+      expect(jwt.signAsync).not.toHaveBeenCalled();
+      expect(callsOf(RECORD_FAILED_LOGIN_SQL)).toHaveLength(0);
+      expect(callsOf(RESET_FAILED_LOGINS_SQL)).toHaveLength(0);
+    });
+
+    it('clears the failure count after a correct password', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await service.validateAndLogin('admin@colbits.com', PASSWORD);
+      expect(callsOf(RESET_FAILED_LOGINS_SQL)).toEqual([[RESET_FAILED_LOGINS_SQL, [1]]]);
+    });
+
+    it('does not track unknown or inactive accounts', async () => {
+      users.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...activeAdmin, is_active: false });
+
+      await expect(service.validateAndLogin('nobody', 'wrong')).rejects.toThrow('Invalid credentials');
+      await expect(service.validateAndLogin('admin@colbits.com', 'wrong')).rejects.toThrow(
+        'Invalid credentials',
+      );
+      expect(query).not.toHaveBeenCalled();
     });
 
     it('rejects a wrong password', async () => {
@@ -97,6 +201,12 @@ describe('AuthService', () => {
     it('stores the token in the blacklist', async () => {
       await expect(service.logout('abc.def.ghi')).resolves.toEqual({ message: 'Successfully logged out' });
       expect(blacklist.save).toHaveBeenCalledWith({ token: 'abc.def.ghi' });
+      expect(callsOf(CLOSE_SESSION_SQL)).toHaveLength(0);
+    });
+
+    it('also closes the session of the token', async () => {
+      await service.logout('abc.def.ghi', 'session-1');
+      expect(callsOf(CLOSE_SESSION_SQL)).toEqual([[CLOSE_SESSION_SQL, ['session-1']]]);
     });
   });
 });
