@@ -2,6 +2,9 @@
   "chart": { "expand": "Expand", "expandNamed": "Expand {{title}}", "close": "Close" },
   "downloads": {
     "title": "Download selected history",
+    "preparePreview": "Prepare PDF preview",
+    "openPreview": "Open preview in a new tab",
+    "previewError": "The preview could not be prepared. Try again.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparing {{format}}…",
     "unavailable": "Some report formats are currently unavailable.",

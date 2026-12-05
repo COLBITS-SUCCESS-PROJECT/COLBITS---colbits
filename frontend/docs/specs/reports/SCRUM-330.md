@@ -8,4 +8,5 @@ Request a report for the active period and scope with the minimum-duration filte
 |---|---|
 | A successful PDF response starts a download for the selected filters | Simulated HTTP response in `HistoryDownloads.integration.test.tsx` |
 | Invalid file responses show an error and allow retry | Simulated JSON response in the same test |
+| The user can prepare and open the returned PDF in a new tab. Changing filters removes the previous preview. | Simulated PDF response and filter change in `HistoryDownloads.integration.test.tsx` |
 | The PDF charts, indicators, traceability header and filter declaration match the selected period and scope | Pending the confirmed report contract and inspection of the resulting PDF |

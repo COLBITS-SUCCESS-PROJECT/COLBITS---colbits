@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/design-system/atoms'
 import { downloadReport, reportFormats, reportPath, type ReportFormat } from '../api/reports.api'
 import type { DateRange, ScopeFilter } from '../model/history.types'
+import { HistoryPdfPreview } from './HistoryPdfPreview'
 
 interface HistoryDownloadsProps {
   range: DateRange | null
@@ -65,6 +66,15 @@ export function HistoryDownloads({ range, scope, minDurationFilter }: HistoryDow
           />
         ))}
       </div>
+      {range && reportPath('pdf') && (
+        <HistoryPdfPreview
+          key={JSON.stringify([range, scope, minDurationFilter])}
+          range={range}
+          scope={scope}
+          minDurationFilter={minDurationFilter}
+          disabled={pending !== null}
+        />
+      )}
       {reportFormats.some((format) => !reportPath(format)) && (
         <p className="text-sm text-text-secondary">{t('downloads.unavailable')}</p>
       )}

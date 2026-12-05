@@ -69,4 +69,52 @@ describe('HistoryDownloads', () => {
     expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'PDF' })).toBeDisabled()
   })
+
+  it('opens a PDF preview for the selection and removes it when filters change', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('%PDF-1.7', {
+            headers: { 'Content-Type': 'application/pdf' },
+          })
+      )
+    )
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => 'blob:preview'),
+        revokeObjectURL,
+      })
+    )
+    const { rerender } = render(<HistoryDownloads range={range} scope={scope} minDurationFilter />)
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar vista previa del PDF' }))
+    const preview = await screen.findByRole('link', { name: 'Abrir vista previa en otra pestaña' })
+    expect(preview).toHaveAttribute('href', 'blob:preview')
+    expect(preview).toHaveAttribute('target', '_blank')
+    rerender(<HistoryDownloads range={range} scope={scope} minDurationFilter={false} />)
+    expect(preview).not.toBeInTheDocument()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+  })
+
+  it('rejects content mislabeled as PDF and allows a retry', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('<html>error</html>', {
+            headers: { 'Content-Type': 'application/pdf' },
+          })
+      )
+    )
+    render(<HistoryDownloads range={range} scope={scope} minDurationFilter />)
+    const prepare = screen.getByRole('button', { name: 'Preparar vista previa del PDF' })
+    await userEvent.click(prepare)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(prepare).toBeEnabled()
+    expect(screen.queryByRole('link', { name: 'Abrir vista previa en otra pestaña' })).toBeNull()
+  })
 })

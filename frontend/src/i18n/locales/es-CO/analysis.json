@@ -2,6 +2,9 @@
   "chart": { "expand": "Ampliar", "expandNamed": "Ampliar {{title}}", "close": "Cerrar" },
   "downloads": {
     "title": "Descargar histórico seleccionado",
+    "preparePreview": "Preparar vista previa del PDF",
+    "openPreview": "Abrir vista previa en otra pestaña",
+    "previewError": "No se pudo preparar la vista previa. Intenta de nuevo.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparando {{format}}…",
     "unavailable": "Algunos formatos de reporte no están disponibles por ahora.",
