@@ -1,5 +1,12 @@
 {
   "chart": { "expand": "Expand", "expandNamed": "Expand {{title}}", "close": "Close" },
+  "downloads": {
+    "title": "Download selected history",
+    "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
+    "pending": "Preparing {{format}}…",
+    "unavailable": "Some report formats are currently unavailable.",
+    "error": "The file could not be downloaded. Try again."
+  },
   "filters": {
     "label": "Analysis period and scope",
     "period": "Period",

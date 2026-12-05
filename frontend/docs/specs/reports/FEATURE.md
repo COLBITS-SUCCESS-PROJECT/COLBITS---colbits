@@ -26,7 +26,8 @@ Let users export fault data for a period and scope as XLSX, CSV or PDF, with a t
 
 | Story | Summary | Owner | Status |
 |---|---|---|---|
-| — | Add one row per Jira story when it enters a sprint | — | — |
+| [SCRUM-328](./SCRUM-328.md) | XLSX and CSV downloads from the historical selection | Sofia | IN_PROGRESS |
+| [SCRUM-330](./SCRUM-330.md) | PDF download from the historical selection | Sofia | IN_PROGRESS |
 
 ## 4. Design (Figma)
 Base URL: `https://www.figma.com/design/Y3dCo4cmo545kRnYyE7w8b/COLBITS-Mockups-v3?node-id=<id>`
