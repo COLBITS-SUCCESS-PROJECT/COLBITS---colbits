@@ -1,7 +1,7 @@
 ---
 feature: reports
 title: Reports
-status: PLANNED
+status: IN_PROGRESS
 owner: TBD
 last_updated: 2026-10-07
 ---

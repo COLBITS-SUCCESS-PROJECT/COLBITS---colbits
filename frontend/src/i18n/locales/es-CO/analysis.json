@@ -1,5 +1,25 @@
 {
   "chart": { "expand": "Ampliar", "expandNamed": "Ampliar {{title}}", "close": "Cerrar" },
+  "reportView": {
+    "open": "Ir a reportes",
+    "formats": "Formato de exportación",
+    "download": "Descargar {{format}}",
+    "selection": "Datos de la solicitud",
+    "requester": "Solicitado por",
+    "scope": "Alcance de red",
+    "all": "Todos los nodos autorizados",
+    "on": "Activado",
+    "off": "Desactivado",
+    "ready": "Reporte generado",
+    "again": "Descargar de nuevo",
+    "done": "Listo",
+    "description": {
+      "xlsx": "Analiza los registros de fallas en una hoja de cálculo.",
+      "csv": "Importa los registros seleccionados en otra herramienta.",
+      "pdf": "Comparte un informe con gráficas e indicadores."
+    },
+    "scopeItem": "{{level}} · {{name}}"
+  },
   "downloads": {
     "title": "Descargar histórico seleccionado",
     "preparePreview": "Preparar vista previa del PDF",

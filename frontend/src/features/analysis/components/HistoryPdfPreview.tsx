@@ -9,6 +9,7 @@ interface HistoryPdfPreviewProps {
   range: DateRange
   scope: ScopeFilter
   minDurationFilter: boolean
+  embedded?: boolean
   disabled: boolean
 }
 
@@ -16,6 +17,7 @@ export function HistoryPdfPreview({
   range,
   scope,
   minDurationFilter,
+  embedded,
   disabled,
 }: HistoryPdfPreviewProps) {
   const { t } = useTranslation('analysis')
@@ -73,6 +75,13 @@ export function HistoryPdfPreview({
           </a>
         )}
       </div>
+      {embedded && url && (
+        <iframe
+          title={t('downloads.preparePreview')}
+          src={url}
+          className="h-[65vh] w-full rounded-xl border border-border-default"
+        />
+      )}
       {failed && (
         <p role="alert" className="text-sm text-text-primary">
           {t('downloads.previewError')}

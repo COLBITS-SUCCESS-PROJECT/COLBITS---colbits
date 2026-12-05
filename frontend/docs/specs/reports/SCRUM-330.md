@@ -10,3 +10,5 @@ Request a report for the active period and scope with the minimum-duration filte
 | Invalid file responses show an error and allow retry | Simulated JSON response in the same test |
 | The user can prepare and open the returned PDF in a new tab. Changing filters removes the previous preview. | Simulated PDF response and filter change in `HistoryDownloads.integration.test.tsx` |
 | The PDF charts, indicators, traceability header and filter declaration match the selected period and scope | Pending the confirmed report contract and inspection of the resulting PDF |
+
+The Reports page can embed the returned PDF and offers a new-tab fallback. Successful downloads display the actual file name and size, with a repeat-download link to the same bytes. The confirmation flow was tested with a simulated download. Checking the one-substation/month PDF layout and its generation metadata still requires the shared backend contract.

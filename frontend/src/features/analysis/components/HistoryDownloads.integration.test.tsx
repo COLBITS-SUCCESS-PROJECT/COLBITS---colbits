@@ -51,6 +51,50 @@ describe('HistoryDownloads', () => {
     expect(params.get('min_duration_filter')).toBe('true')
   })
 
+  it('confirms a report card download and offers the same file again', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { csv: '/simulated/export' })
+    const fetch = vi.fn(
+      async () => new Response('node,count', { headers: { 'Content-Type': 'text/csv' } })
+    )
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: () => 'blob:receipt',
+        revokeObjectURL: vi.fn(),
+      })
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    // jsdom has no native dialog layout.
+    const proto = HTMLDialogElement.prototype
+    Object.defineProperty(proto, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      },
+    })
+    Object.defineProperty(proto, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      },
+    })
+    try {
+      render(<HistoryDownloads cards range={range} scope={scope} minDurationFilter />)
+      await userEvent.click(screen.getByRole('button', { name: 'Descargar CSV' }))
+      expect(await screen.findByRole('dialog', { name: 'Reporte generado' })).toBeVisible()
+      const link = screen.getByRole('link', { name: 'Descargar de nuevo' })
+      expect(link).toHaveAttribute('download', 'colbits-2026-12-01-2026-12-03.csv')
+      expect(link).toHaveAttribute('href', 'blob:receipt')
+      expect(fetch).toHaveBeenCalledTimes(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      Reflect.deleteProperty(proto, 'showModal')
+      Reflect.deleteProperty(proto, 'close')
+    }
+  })
+
   it('shows a retryable error for an unexpected JSON response', async () => {
     Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
     vi.stubGlobal(
