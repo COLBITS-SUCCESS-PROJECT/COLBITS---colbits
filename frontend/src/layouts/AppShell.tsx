@@ -1,9 +1,12 @@
-/** AppShell layout — navy sidebar + top bar + page slot shared by every signed-in page (Figma: Template / App Shell). */
-import { useCallback, useEffect, useState } from 'react'
+/** AppShell layout â€” navy sidebar + top bar + page slot shared by every signed-in page (Figma: Template / App Shell). */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { MapAssistantAnchor } from '@/hooks/mapAssistantAnchor'
+import { ChatbotWindow } from '@/features/chatbot/components/ChatbotWindow'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
-import type { IconName } from '@/design-system/atoms'
+import { IconButton, type IconName } from '@/design-system/atoms'
 import { LanguageSwitch } from '@/design-system/molecules'
 import { NavSidebar, TopBar } from '@/design-system/organisms'
 import { useAuthStore, type UserRole } from '@/stores/auth.store'
@@ -20,13 +23,13 @@ import { ROUTES } from '@/app/router/routes'
 interface ShellSection {
   to: string
   icon: IconName
-  /** i18n key prefix in `common:` — `<key>.nav`, `<key>.title`, `<key>.subtitle`. */
+  /** i18n key prefix in `common:` â€” `<key>.nav`, `<key>.title`, `<key>.subtitle`. */
   key: string
   /** Only these roles see the entry. Omit for every signed-in user. */
   roles?: UserRole[]
 }
 
-/** Sidebar entries and their top-bar titles (Figma: Sidebar · Live Monitoring / Historical Analysis / Reports). */
+/** Sidebar entries and their top-bar titles (Figma: Sidebar Â· Live Monitoring / Historical Analysis / Reports). */
 const SECTIONS: ShellSection[] = [
   { to: ROUTES.dashboard, icon: 'map', key: 'section.dashboard' },
   { to: ROUTES.analysis, icon: 'chart', key: 'section.analysis' },
@@ -48,6 +51,14 @@ export function AppShell() {
   const now = useNow()
   const isMobileViewport = useMediaQuery('(max-width: 767px)')
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
+  const [mapAnchor, setMapAnchor] = useState<HTMLDivElement | null>(null)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const assistantLauncher = useRef<HTMLButtonElement>(null)
+  const showAssistant = import.meta.env.DEV && Boolean(user)
+  const closeAssistant = () => {
+    setAssistantOpen(false)
+    assistantLauncher.current?.focus()
+  }
   const closeMobileNav = useCallback(() => setIsMobileNavOpen(false), [])
 
   useEffect(() => {
@@ -72,6 +83,19 @@ export function AppShell() {
     navigate(ROUTES.login, { replace: true })
   }
 
+  const assistantButton = (
+    <IconButton
+      ref={assistantLauncher}
+      icon="chat"
+      tone="assistant"
+      label={t(assistantOpen ? 'chatbot:close' : 'chatbot:open')}
+      title={t(assistantOpen ? 'chatbot:close' : 'chatbot:open')}
+      aria-haspopup="dialog"
+      aria-expanded={assistantOpen}
+      aria-controls={assistantOpen ? 'assistant-panel' : undefined}
+      onClick={() => setAssistantOpen((current) => !current)}
+    />
+  )
   return (
     <div className="flex h-dvh min-w-0 overflow-hidden bg-bg-page">
       <NavSidebar
@@ -121,9 +145,28 @@ export function AppShell() {
           onMenuClick={() => setIsMobileNavOpen(true)}
           menuExpanded={isMobileNavOpen}
         />
-        <main className="min-h-0 flex-1 overflow-y-auto">
-          <Outlet />
-        </main>
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+            <MapAssistantAnchor.Provider value={showAssistant ? setMapAnchor : null}>
+              <Outlet />
+            </MapAssistantAnchor.Provider>
+          </main>
+          {showAssistant &&
+            !isMobileNavOpen &&
+            (mapAnchor ? (
+              createPortal(assistantButton, mapAnchor)
+            ) : (
+              <div className="absolute right-4 bottom-4 z-10">{assistantButton}</div>
+            ))}
+          {showAssistant && user && (
+            <ChatbotWindow
+              key={user.id}
+              open={assistantOpen && !isMobileNavOpen}
+              anchor={mapAnchor}
+              onClose={closeAssistant}
+            />
+          )}
+        </div>
       </div>
     </div>
   )

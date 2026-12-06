@@ -134,7 +134,8 @@ export function NavSidebar({
               title={toggleLabel}
               aria-expanded={!collapsed}
               onClick={onToggleCollapse}
-              className="border-transparent bg-transparent text-nav-text hover:bg-nav-item-active/50 hover:text-nav-text-active focus-visible:outline-nav-text-active"
+              tone="inverse"
+              className="focus-visible:outline-nav-text-active"
             />
           )}
           {closeLabel && onClose && (
@@ -142,7 +143,8 @@ export function NavSidebar({
               icon="close"
               label={closeLabel}
               onClick={onClose}
-              className="border-transparent bg-transparent text-nav-text hover:bg-nav-item-active md:hidden"
+              tone="inverse"
+              className="focus-visible:outline-nav-text-active md:hidden"
             />
           )}
         </div>

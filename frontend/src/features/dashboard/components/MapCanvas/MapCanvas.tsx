@@ -1,6 +1,7 @@
 /** MapCanvas organism — real map with one marker per node at its coordinates (F-12), grouped where they overlap (F-13). */
+import { MapAssistantAnchor } from '@/hooks/mapAssistantAnchor'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { latLngBounds, type LeafletKeyboardEvent, type Map as LeafletMap } from 'leaflet'
 import { MapContainer, Marker, ScaleControl, TileLayer } from 'react-leaflet'
@@ -72,6 +73,7 @@ export function MapCanvas({
   children,
   topOverlay,
 }: MapCanvasProps) {
+  const assistantAnchor = useContext(MapAssistantAnchor)
   const { t } = useTranslation('dashboard')
   const [map, setMap] = useState<LeafletMap | null>(null)
   const framedNodes = useRef('')
@@ -248,6 +250,9 @@ export function MapCanvas({
         <div className="absolute right-4 bottom-4 left-4 z-10 flex items-end justify-between gap-3">
           {children}
         </div>
+      )}
+      {assistantAnchor && (
+        <div ref={assistantAnchor} className="absolute right-4 bottom-17 z-10 xl:bottom-9" />
       )}
       {state && <MapStateOverlay state={state} onRetry={onRetry} />}
     </section>
