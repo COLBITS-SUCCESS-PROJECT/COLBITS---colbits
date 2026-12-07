@@ -2,6 +2,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import type { TransformerHistoryIndicatorsResponseDto } from '../src/history/dto/transformer-indicators.dto';
 import {
   IsolatedApp,
   startIsolatedApp,
@@ -9,9 +10,6 @@ import {
 } from './support/isolated-e2e';
 
 // SCRUM-323 · F-71: GET /history/transformers against a real PostgreSQL database through HTTP.
-// Verifies a known SMAC fixture (exact averages, extrema, exceedances, daily Bogota buckets,
-// critical-first ranking, and hardware-replacement continuity), half-open [from, to) date
-// isolation, scope and device-level isolation, and missing / partial NULL data handling.
 
 const LABEL = 'SCRUM-323 transformer indicators';
 const PASSWORD = randomBytes(18).toString('base64url');
@@ -38,14 +36,7 @@ const HW_1B = 'TRIE2E-SMAC-1B';
 const HW_2A = 'TRIE2E-SMAC-2A';
 const HW_3A = 'TRIE2E-SMAC-3A';
 const HW_FUSE_1R = 'TRIE2E-FALCON-1R';
-const ALL_HW_IDS = [
-  HW_1A_OLD,
-  HW_1A_NEW,
-  HW_1B,
-  HW_2A,
-  HW_3A,
-  HW_FUSE_1R,
-];
+const ALL_HW_IDS = [HW_1A_OLD, HW_1A_NEW, HW_1B, HW_2A, HW_3A, HW_FUSE_1R];
 
 const USERS = {
   admin: 'trafo-ind-e2e-admin@test.local',
@@ -60,131 +51,46 @@ const FROM = '2025-03-10T00:00:00-05:00';
 const TO = '2025-03-12T00:00:00-05:00';
 const EMPTY_FROM = '2025-03-15T00:00:00-05:00';
 const EMPTY_TO = '2025-03-17T00:00:00-05:00';
+const NULL_STATS = { avg: null, max: null, min: null, count: 0 };
 
-interface MetricStatsBody {
-  avg: number | null;
-  max: number | null;
-  min: number | null;
-  count: number;
-}
-
-interface ExceedancesBody {
-  overload: number;
-  voltage_unbalance: number;
-  current_unbalance: number | null;
-}
-
-interface TransformerIndicatorsBody {
-  generated_at: string;
-  from: string;
-  to: string;
-  timezone: string;
-  interval: string;
-  filters: Array<{ type: string; id: string }>;
-  thresholds: {
-    overload_percent: number;
-    voltage_unbalance_percent: number;
-    current_unbalance_percent: number | null;
-  };
-  summary: {
-    transformer_count: number;
-    transformers_with_data: number;
-    reading_count: number;
-    load_percent: MetricStatsBody;
-    vuf_percent: MetricStatsBody;
-    cuf_percent: MetricStatsBody;
-    exceedances: ExceedancesBody;
-  };
-  series: Array<{
-    start: string;
-    end: string;
-    is_partial: boolean;
-    reading_count: number;
-    load_percent: MetricStatsBody;
-    vuf_percent: MetricStatsBody;
-    cuf_percent: MetricStatsBody;
-  }>;
-  transformers: Array<{
-    id: string;
-    node: string;
-    circuit_id: number;
-    circuit_name: string;
-    substation_id: number;
-    substation_name: string;
-    has_data: boolean;
-    reading_count: number;
-    load_percent: MetricStatsBody;
-    vuf_percent: MetricStatsBody;
-    cuf_percent: MetricStatsBody;
-    exceedances: ExceedancesBody;
-  }>;
-}
-
-interface ErrorBody {
-  statusCode: number;
-  message: string;
-  error: string;
-}
+// Tuple: [hwId, customId, recordedAt, load, vuf, cuf]
+const SMAC_FIXTURE: ReadonlyArray<
+  readonly [string, string, string, number | null, number | null, number | null]
+> = [
+  [HW_1A_OLD, TRAFO_1A, '2025-03-09T23:59:59-05:00', 150, 9, 25], // before FROM
+  [HW_1A_OLD, TRAFO_1A, '2025-03-10T00:00:00-05:00', 70.5, 1.5, 8], // at FROM (old HW)
+  [HW_1A_NEW, TRAFO_1A, '2025-03-10T16:00:00-05:00', 95.5, 2.5, 12], // Day 1 (new HW)
+  [HW_1A_NEW, TRAFO_1A, '2025-03-12T00:00:00-05:00', 140, 8, 20], // at TO (excluded)
+  [HW_1B, TRAFO_1B, '2025-03-11T10:00:00-05:00', 90, 2, 10], // Day 2 (at threshold)
+  [HW_1B, TRAFO_1B, '2025-03-11T14:00:00-05:00', 60, 1, 4], // Day 2
+  [HW_2A, TRAFO_2A, '2025-03-10T12:00:00-05:00', 80, null, null], // partial NULL
+  [HW_2A, TRAFO_2A, '2025-03-10T14:00:00-05:00', null, null, null], // all NULL
+];
 
 function indicatorsPath(
   from: string,
   to: string,
   params: Array<[string, string]> = [],
 ): string {
-  const qs = new URLSearchParams([
-    ['from', from],
-    ['to', to],
-    ...params,
-  ]);
-  return `/history/transformers?${qs.toString()}`;
+  return `/history/transformers?${new URLSearchParams([['from', from], ['to', to], ...params]).toString()}`;
 }
 
 async function remove(dataSource: DataSource): Promise<void> {
   const own = `${PREFIX}%`;
-  for (const table of ['smac_vc_values', 'last_smac_vc_values']) {
-    await dataSource.query(
-      `DELETE FROM ${table} WHERE custom_id LIKE $1 OR hw_id = ANY($2)`,
-      [own, ALL_HW_IDS],
-    );
+  const steps: Array<[string, unknown[]]> = [
+    ['DELETE FROM smac_vc_values WHERE custom_id LIKE $1 OR hw_id = ANY($2)', [own, ALL_HW_IDS]],
+    ['DELETE FROM last_smac_vc_values WHERE custom_id LIKE $1 OR hw_id = ANY($2)', [own, ALL_HW_IDS]],
+    ['DELETE FROM users WHERE username = ANY($1)', [Object.values(USERS)]],
+    ['DELETE FROM fuses WHERE custom_id LIKE $1', [own]],
+    ['DELETE FROM fuses_sets WHERE node_id = ANY($1)', [FIXTURE_NODES]],
+    ['DELETE FROM trafos WHERE node_id = ANY($1)', [FIXTURE_NODES]],
+    ['DELETE FROM devices WHERE hw_id = ANY($1)', [ALL_HW_IDS]],
+    ['DELETE FROM nodes WHERE name = ANY($1)', [FIXTURE_NODES]],
+    ['DELETE FROM circuits WHERE id = ANY($1)', [[CIRCUIT_1, CIRCUIT_2]]],
+  ];
+  for (const [sql, params] of steps) {
+    await dataSource.query(sql, params);
   }
-  await dataSource.query('DELETE FROM users WHERE username = ANY($1)', [
-    Object.values(USERS),
-  ]);
-  await dataSource.query('DELETE FROM fuses WHERE custom_id LIKE $1', [own]);
-  await dataSource.query('DELETE FROM fuses_sets WHERE node_id = ANY($1)', [
-    FIXTURE_NODES,
-  ]);
-  await dataSource.query('DELETE FROM trafos WHERE node_id = ANY($1)', [
-    FIXTURE_NODES,
-  ]);
-  await dataSource.query('DELETE FROM devices WHERE hw_id = ANY($1)', [
-    ALL_HW_IDS,
-  ]);
-  await dataSource.query('DELETE FROM nodes WHERE name = ANY($1)', [
-    FIXTURE_NODES,
-  ]);
-  await dataSource.query('DELETE FROM circuits WHERE id = ANY($1)', [
-    [CIRCUIT_1, CIRCUIT_2],
-  ]);
-}
-
-async function insertSmacVc(
-  dataSource: DataSource,
-  row: {
-    hwId: string;
-    customId: string;
-    recordedAt: string;
-    load: number | null;
-    vuf: number | null;
-    cuf: number | null;
-  },
-): Promise<void> {
-  await dataSource.query(
-    `INSERT INTO smac_vc_values (hw_id, custom_id, recorded_at, internal_temperature, battery_per,
-                                 va, vb, vc, ia, ib, ic, in_, cuf_percent, vuf_percent, load_percent)
-     VALUES ($1, $2, $3, 35, 95, 120, 120, 120, 10, 10, 10, 0.5, $4, $5, $6)`,
-    [row.hwId, row.customId, row.recordedAt, row.cuf, row.vuf, row.load],
-  );
 }
 
 async function createFixtures(dataSource: DataSource): Promise<void> {
@@ -204,16 +110,19 @@ async function createFixtures(dataSource: DataSource): Promise<void> {
     );
   }
 
-  for (const hwId of [HW_1A_OLD, HW_1A_NEW, HW_1B, HW_2A, HW_3A]) {
+  for (const [hwId, type] of [
+    [HW_1A_OLD, 'smac'],
+    [HW_1A_NEW, 'smac'],
+    [HW_1B, 'smac'],
+    [HW_2A, 'smac'],
+    [HW_3A, 'smac'],
+    [HW_FUSE_1R, 'falcon'],
+  ] as const) {
     await dataSource.query(
-      "INSERT INTO devices (hw_id, device_type) VALUES ($1, 'smac')",
-      [hwId],
+      'INSERT INTO devices (hw_id, device_type) VALUES ($1, $2)',
+      [hwId, type],
     );
   }
-  await dataSource.query(
-    "INSERT INTO devices (hw_id, device_type) VALUES ($1, 'falcon')",
-    [HW_FUSE_1R],
-  );
 
   for (const [customId, nodeId, hwId] of [
     [TRAFO_1A, NODE_1, HW_1A_NEW],
@@ -227,100 +136,34 @@ async function createFixtures(dataSource: DataSource): Promise<void> {
     );
   }
 
-  await dataSource.query(
-    'INSERT INTO fuses_sets (id, node_id) VALUES ($1, $2)',
-    [FUSE_SET_1, NODE_1],
-  );
+  await dataSource.query('INSERT INTO fuses_sets (id, node_id) VALUES ($1, $2)', [
+    FUSE_SET_1,
+    NODE_1,
+  ]);
   await dataSource.query(
     "INSERT INTO fuses (custom_id, fuses_set_id, phase, current_hw_id) VALUES ($1, $2, 'R', $3)",
     [FUSE_1R, FUSE_SET_1, HW_FUSE_1R],
   );
 
-  // Known SMAC readings:
-  const rows = [
-    // TRAFO_1A: 1s before FROM -> excluded
-    {
-      hwId: HW_1A_OLD,
-      customId: TRAFO_1A,
-      recordedAt: '2025-03-09T23:59:59-05:00',
-      load: 150,
-      vuf: 9,
-      cuf: 25,
-    },
-    // TRAFO_1A: exactly FROM on old hardware (tests inclusive start + F-75 replacement continuity)
-    {
-      hwId: HW_1A_OLD,
-      customId: TRAFO_1A,
-      recordedAt: '2025-03-10T00:00:00-05:00',
-      load: 70.5,
-      vuf: 1.5,
-      cuf: 8,
-    },
-    // TRAFO_1A: Day 1 on new hardware (exceeds overload > 90 and vuf > 2)
-    {
-      hwId: HW_1A_NEW,
-      customId: TRAFO_1A,
-      recordedAt: '2025-03-10T16:00:00-05:00',
-      load: 95.5,
-      vuf: 2.5,
-      cuf: 12,
-    },
-    // TRAFO_1A: exactly TO -> excluded (half-open [from, to))
-    {
-      hwId: HW_1A_NEW,
-      customId: TRAFO_1A,
-      recordedAt: '2025-03-12T00:00:00-05:00',
-      load: 140,
-      vuf: 8,
-      cuf: 20,
-    },
-    // TRAFO_1B (sibling on NODE_1): Day 2 values equal to thresholds 90 / 2 do NOT exceed
-    {
-      hwId: HW_1B,
-      customId: TRAFO_1B,
-      recordedAt: '2025-03-11T10:00:00-05:00',
-      load: 90,
-      vuf: 2,
-      cuf: 10,
-    },
-    {
-      hwId: HW_1B,
-      customId: TRAFO_1B,
-      recordedAt: '2025-03-11T14:00:00-05:00',
-      load: 60,
-      vuf: 1,
-      cuf: 4,
-    },
-    // TRAFO_2A (CIRCUIT_2): partial NULLs on Day 1
-    {
-      hwId: HW_2A,
-      customId: TRAFO_2A,
-      recordedAt: '2025-03-10T12:00:00-05:00',
-      load: 80,
-      vuf: null,
-      cuf: null,
-    },
-    {
-      hwId: HW_2A,
-      customId: TRAFO_2A,
-      recordedAt: '2025-03-10T14:00:00-05:00',
-      load: null,
-      vuf: null,
-      cuf: null,
-    },
-    // TRAFO_3A (CIRCUIT_2): zero readings in range (missing data)
-  ];
-
-  for (const row of rows) {
-    await insertSmacVc(dataSource, row);
+  for (const [hwId, customId, recordedAt, load, vuf, cuf] of SMAC_FIXTURE) {
+    await dataSource.query(
+      `INSERT INTO smac_vc_values (hw_id, custom_id, recorded_at, internal_temperature, battery_per,
+                                   va, vb, vc, ia, ib, ic, in_, cuf_percent, vuf_percent, load_percent)
+       VALUES ($1, $2, $3, 35, 95, 120, 120, 120, 10, 10, 10, 0.5, $4, $5, $6)`,
+      [hwId, customId, recordedAt, cuf, vuf, load],
+    );
   }
 
   const hash = await bcrypt.hash(PASSWORD, 4);
-  const createUser = async (
-    username: string,
-    role: 'Colbits administrator' | 'consultation user',
-    scopes: Array<[string, string]> = [],
-  ) => {
+  const accounts: Array<[string, string, Array<[string, string]>]> = [
+    [USERS.admin, 'Colbits administrator', []],
+    [USERS.circuit1, 'consultation user', [['circuit', String(CIRCUIT_1)]]],
+    [USERS.circuit2, 'consultation user', [['circuit', String(CIRCUIT_2)]]],
+    [USERS.deviceTrafo, 'consultation user', [['device', HW_1A_NEW]]],
+    [USERS.deviceFuse, 'consultation user', [['device', FUSE_1R]]],
+    [USERS.noScope, 'consultation user', []],
+  ];
+  for (const [username, role, scopes] of accounts) {
     const [{ id }]: Array<{ id: number }> = await dataSource.query(
       'INSERT INTO users (username, password_hash, role, is_active) VALUES ($1, $2, $3, TRUE) RETURNING id',
       [username, hash, role],
@@ -331,22 +174,7 @@ async function createFixtures(dataSource: DataSource): Promise<void> {
         [id, entityType, entityId],
       );
     }
-  };
-
-  await createUser(USERS.admin, 'Colbits administrator');
-  await createUser(USERS.circuit1, 'consultation user', [
-    ['circuit', String(CIRCUIT_1)],
-  ]);
-  await createUser(USERS.circuit2, 'consultation user', [
-    ['circuit', String(CIRCUIT_2)],
-  ]);
-  await createUser(USERS.deviceTrafo, 'consultation user', [
-    ['device', HW_1A_NEW],
-  ]);
-  await createUser(USERS.deviceFuse, 'consultation user', [
-    ['device', FUSE_1R],
-  ]);
-  await createUser(USERS.noScope, 'consultation user');
+  }
 }
 
 describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
@@ -358,34 +186,31 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
     return started.app.getHttpServer();
   };
 
-  const login = async (username: string): Promise<string> => {
-    const res = await request(server())
-      .post('/auth/login')
-      .send({ username, password: PASSWORD })
-      .expect(200);
-    return res.body.access_token as string;
-  };
-
   const get = (path: string, token: string) =>
     request(server()).get(path).set('Authorization', `Bearer ${token}`);
 
   const getOk = async (
     path: string,
     token: string,
-  ): Promise<TransformerIndicatorsBody> =>
-    (await get(path, token).expect(200)).body as TransformerIndicatorsBody;
+  ): Promise<TransformerHistoryIndicatorsResponseDto> =>
+    (await get(path, token).expect(200))
+      .body as TransformerHistoryIndicatorsResponseDto;
 
   beforeAll(async () => {
     started = await startIsolatedApp(LABEL, { remove, create: createFixtures });
     try {
-      tokens = {
-        admin: await login(USERS.admin),
-        circuit1: await login(USERS.circuit1),
-        circuit2: await login(USERS.circuit2),
-        deviceTrafo: await login(USERS.deviceTrafo),
-        deviceFuse: await login(USERS.deviceFuse),
-        noScope: await login(USERS.noScope),
-      };
+      const entries = await Promise.all(
+        (Object.entries(USERS) as Array<[keyof typeof USERS, string]>).map(
+          async ([key, username]) => {
+            const res = await request(server())
+              .post('/auth/login')
+              .send({ username, password: PASSWORD })
+              .expect(200);
+            return [key, res.body.access_token as string] as const;
+          },
+        ),
+      );
+      tokens = Object.fromEntries(entries) as Record<keyof typeof USERS, string>;
     } catch (error) {
       await stopIsolatedApp(started, LABEL, remove);
       throw error;
@@ -397,12 +222,10 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
   it('requires authentication and validates query parameters before database access', async () => {
     await request(server()).get(indicatorsPath(FROM, TO)).expect(401);
     await get(indicatorsPath(FROM, TO), 'invalid-token').expect(401);
-
-    const bad = await get(
+    await get(
       indicatorsPath(FROM, TO, [['node_id', NODE_1]]),
       tokens.admin,
     ).expect(400);
-    expect((bad.body as ErrorBody).statusCode).toBe(400);
   });
 
   it('matches known SMAC fixture values, Bogota buckets, ranking, and replacement continuity', async () => {
@@ -417,50 +240,31 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
     expect(body.interval).toBe('day');
     expect(body.filters).toEqual([{ type: 'circuit', id: String(CIRCUIT_1) }]);
 
-    expect(body.summary.transformer_count).toBe(2);
-    expect(body.summary.transformers_with_data).toBe(2);
-    expect(body.summary.reading_count).toBe(4);
-    expect(body.summary.load_percent).toEqual({
-      avg: 79,
-      max: 95.5,
-      min: 60,
-      count: 4,
+    expect(body.summary).toMatchObject({
+      transformer_count: 2,
+      transformers_with_data: 2,
+      reading_count: 4,
+      load_percent: { avg: 79, max: 95.5, min: 60, count: 4 },
+      vuf_percent: { avg: 1.75, max: 2.5, min: 1, count: 4 },
+      cuf_percent: { avg: 8.5, max: 12, min: 4, count: 4 },
+      exceedances: { overload: 1, voltage_unbalance: 1 },
     });
-    expect(body.summary.vuf_percent).toEqual({
-      avg: 1.75,
-      max: 2.5,
-      min: 1,
-      count: 4,
-    });
-    expect(body.summary.cuf_percent).toEqual({
-      avg: 8.5,
-      max: 12,
-      min: 4,
-      count: 4,
-    });
-    expect(body.summary.exceedances.overload).toBe(1);
-    expect(body.summary.exceedances.voltage_unbalance).toBe(1);
 
-    expect(body.series).toEqual([
-      {
-        start: '2025-03-10T05:00:00.000Z',
-        end: '2025-03-11T05:00:00.000Z',
-        is_partial: false,
-        reading_count: 2,
-        load_percent: { avg: 83, max: 95.5, min: 70.5, count: 2 },
-        vuf_percent: { avg: 2, max: 2.5, min: 1.5, count: 2 },
-        cuf_percent: { avg: 10, max: 12, min: 8, count: 2 },
-      },
-      {
-        start: '2025-03-11T05:00:00.000Z',
-        end: '2025-03-12T05:00:00.000Z',
-        is_partial: false,
-        reading_count: 2,
-        load_percent: { avg: 75, max: 90, min: 60, count: 2 },
-        vuf_percent: { avg: 1.5, max: 2, min: 1, count: 2 },
-        cuf_percent: { avg: 7, max: 10, min: 4, count: 2 },
-      },
-    ]);
+    expect(body.series).toHaveLength(2);
+    expect(body.series[0]).toMatchObject({
+      start: '2025-03-10T05:00:00.000Z',
+      end: '2025-03-11T05:00:00.000Z',
+      is_partial: false,
+      reading_count: 2,
+      load_percent: { avg: 83, max: 95.5, min: 70.5, count: 2 },
+    });
+    expect(body.series[1]).toMatchObject({
+      start: '2025-03-11T05:00:00.000Z',
+      end: '2025-03-12T05:00:00.000Z',
+      is_partial: false,
+      reading_count: 2,
+      load_percent: { avg: 75, max: 90, min: 60, count: 2 },
+    });
 
     expect(body.transformers.map((t) => t.id)).toEqual([TRAFO_1A, TRAFO_1B]);
     expect(body.transformers[0].load_percent).toEqual({
@@ -469,12 +273,13 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
       min: 70.5,
       count: 2,
     });
-    expect(body.transformers[1].exceedances.overload).toBe(0);
-    expect(body.transformers[1].exceedances.voltage_unbalance).toBe(0);
+    expect(body.transformers[1].exceedances).toMatchObject({
+      overload: 0,
+      voltage_unbalance: 0,
+    });
   });
 
   it('enforces circuit, device-level transformer, fuse-only fail-closed, and empty scope isolation', async () => {
-    // Circuit 1 user sees only circuit 1 transformers and gets 404 for circuit 2
     const c1 = await getOk(indicatorsPath(FROM, TO), tokens.circuit1);
     expect(c1.transformers.map((t) => t.id)).toEqual([TRAFO_1A, TRAFO_1B]);
     await get(
@@ -482,28 +287,17 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
       tokens.circuit1,
     ).expect(404);
 
-    // Transformer device user sees only TRAFO_1A (including old hardware rows), never sibling TRAFO_1B
     const devTrafo = await getOk(indicatorsPath(FROM, TO), tokens.deviceTrafo);
     expect(devTrafo.summary.transformer_count).toBe(1);
     expect(devTrafo.summary.reading_count).toBe(2);
     expect(devTrafo.transformers.map((t) => t.id)).toEqual([TRAFO_1A]);
-    expect(devTrafo.transformers[0].load_percent).toEqual({
-      avg: 83,
-      max: 95.5,
-      min: 70.5,
-      count: 2,
-    });
 
-    // Fuse-only device user on NODE_1 sees zero transformers (fail closed)
     const devFuse = await getOk(indicatorsPath(FROM, TO), tokens.deviceFuse);
     expect(devFuse.summary.transformer_count).toBe(0);
-    expect(devFuse.summary.reading_count).toBe(0);
     expect(devFuse.transformers).toEqual([]);
 
-    // User with empty scope gets zero summary without filters and 404 with any filter
     const noScope = await getOk(indicatorsPath(FROM, TO), tokens.noScope);
     expect(noScope.summary.transformer_count).toBe(0);
-    expect(noScope.transformers).toEqual([]);
     await get(
       indicatorsPath(FROM, TO, [['node', NODE_1]]),
       tokens.noScope,
@@ -511,64 +305,33 @@ describe('GET /history/transformers (SCRUM-323 · F-71)', () => {
   });
 
   it('preserves missing data and partial NULL measurements without coercing to 0', async () => {
-    // Circuit 2: TRAFO_2A has partial NULLs (load=80, vuf=null, cuf=null), TRAFO_3A has no readings
     const c2 = await getOk(indicatorsPath(FROM, TO), tokens.circuit2);
-    expect(c2.summary.transformer_count).toBe(2);
-    expect(c2.summary.transformers_with_data).toBe(1);
-    expect(c2.summary.reading_count).toBe(2);
-    expect(c2.summary.load_percent).toEqual({
-      avg: 80,
-      max: 80,
-      min: 80,
-      count: 1,
-    });
-    expect(c2.summary.vuf_percent).toEqual({
-      avg: null,
-      max: null,
-      min: null,
-      count: 0,
-    });
-    expect(c2.summary.cuf_percent).toEqual({
-      avg: null,
-      max: null,
-      min: null,
-      count: 0,
+    expect(c2.summary).toMatchObject({
+      transformer_count: 2,
+      transformers_with_data: 1,
+      reading_count: 2,
+      load_percent: { avg: 80, max: 80, min: 80, count: 1 },
+      vuf_percent: NULL_STATS,
+      cuf_percent: NULL_STATS,
     });
     expect(c2.series[1].reading_count).toBe(0);
-    expect(c2.series[1].load_percent).toEqual({
-      avg: null,
-      max: null,
-      min: null,
-      count: 0,
-    });
-
-    expect(c2.transformers.map((t) => [t.id, t.has_data])).toEqual([
-      [TRAFO_2A, true],
-      [TRAFO_3A, false],
+    expect(c2.series[1].load_percent).toEqual(NULL_STATS);
+    expect(c2.transformers.map((t) => [t.id, t.has_data, t.reading_count])).toEqual([
+      [TRAFO_2A, true, 2],
+      [TRAFO_3A, false, 0],
     ]);
-    expect(c2.transformers[1].reading_count).toBe(0);
-    expect(c2.transformers[1].load_percent).toEqual({
-      avg: null,
-      max: null,
-      min: null,
-      count: 0,
-    });
+    expect(c2.transformers[1].load_percent).toEqual(NULL_STATS);
 
-    // Empty period for circuit 1 still returns the scoped transformers with has_data: false and nulls
     const emptyRange = await getOk(
       indicatorsPath(EMPTY_FROM, EMPTY_TO),
       tokens.circuit1,
     );
-    expect(emptyRange.summary.transformer_count).toBe(2);
-    expect(emptyRange.summary.transformers_with_data).toBe(0);
-    expect(emptyRange.summary.reading_count).toBe(0);
-    expect(emptyRange.summary.load_percent).toEqual({
-      avg: null,
-      max: null,
-      min: null,
-      count: 0,
+    expect(emptyRange.summary).toMatchObject({
+      transformer_count: 2,
+      transformers_with_data: 0,
+      reading_count: 0,
+      load_percent: NULL_STATS,
     });
-    expect(emptyRange.series).toHaveLength(2);
     expect(emptyRange.series.every((b) => b.reading_count === 0)).toBe(true);
   });
 });

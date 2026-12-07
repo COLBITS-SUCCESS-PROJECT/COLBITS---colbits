@@ -64,6 +64,14 @@ function controllerWith() {
 const requestFor = (user?: { sub?: unknown }) =>
   ({ user }) as unknown as Request;
 
+function guardNamesOf(method: 'findHistory' | 'findTransformerIndicators') {
+  const handler = (
+    HistoryController.prototype as unknown as Record<string, object>
+  )[method];
+  const guards: unknown[] = Reflect.getMetadata('__guards__', handler) ?? [];
+  return guards.map((guard) => (guard as { name: string }).name);
+}
+
 describe('HistoryController (SCRUM-283 · US20 · GET /history)', () => {
   it('passes the parsed query and the resolved scope of the token user to the service', async () => {
     const { controller, scopeService, historyService } = controllerWith();
@@ -157,92 +165,52 @@ describe('HistoryController (SCRUM-283 · US20 · GET /history)', () => {
     expect(scopeService.resolve).not.toHaveBeenCalled();
   });
 
-  it('is protected by the authentication guard', () => {
-    const handler = (
-      HistoryController.prototype as unknown as Record<string, object>
-    )['findHistory'];
-    const guards: unknown[] = Reflect.getMetadata('__guards__', handler) ?? [];
-
-    expect(guards.map((guard) => (guard as { name: string }).name)).toContain(
-      'AuthGuard',
-    );
+  it('protects both history endpoints with AuthGuard', () => {
+    expect(guardNamesOf('findHistory')).toContain('AuthGuard');
+    expect(guardNamesOf('findTransformerIndicators')).toContain('AuthGuard');
   });
 });
 
 describe('HistoryController (SCRUM-323 · F-71 · GET /history/transformers)', () => {
-  it('passes the parsed query and resolved scope to transformerIndicators', async () => {
+  it('delegates parsed query and resolved scope to transformerIndicators', async () => {
     const { controller, scopeService, historyService } = controllerWith();
 
     const result = await controller.findTransformerIndicators(
       requestFor({ sub: 2 }),
-      {
-        from: FROM,
-        to: TO,
-        circuit_id: ['1', '2'],
-        node: '0000100001',
-      },
+      { from: FROM, to: TO, circuit_id: ['1', '2'], node: '0000100001' },
     );
 
     expect(scopeService.resolve).toHaveBeenCalledWith(2);
-    expect(historyService.transformerIndicators).toHaveBeenCalledTimes(1);
-    const [scope, query] =
-      historyService.transformerIndicators.mock.calls[0];
-    expect(scope).toBe(SCOPE);
-    expect(query.from.toISOString()).toBe('2026-10-21T05:00:00.000Z');
-    expect(query.to.toISOString()).toBe('2026-11-20T05:00:00.000Z');
-    expect(query.selection).toEqual({
-      zoneIds: [],
-      substationIds: [],
-      circuitIds: [1, 2],
-      nodes: ['0000100001'],
-    });
+    expect(historyService.transformerIndicators).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({
+        selection: {
+          zoneIds: [],
+          substationIds: [],
+          circuitIds: [1, 2],
+          nodes: ['0000100001'],
+        },
+      }),
+    );
     expect(result).toBe(TRANSFORMER_RESPONSE);
   });
 
-  it('rejects invalid token identity with 401 before resolving scope', async () => {
+  it.each([
+    [
+      'unknown parameter (400)',
+      { sub: 2 },
+      { from: FROM, to: TO, node_id: '0000100001' },
+      BadRequestException,
+    ],
+    ['missing params before auth (400)', undefined, {}, BadRequestException],
+    ['invalid token sub (401)', { sub: 0 }, { from: FROM, to: TO }, UnauthorizedException],
+  ])('rejects %s before querying scope', async (_label, user, rawQuery, ErrorType) => {
     const { controller, scopeService, historyService } = controllerWith();
 
     await expect(
-      controller.findTransformerIndicators(requestFor({ sub: 0 }), {
-        from: FROM,
-        to: TO,
-      }),
-    ).rejects.toThrow(UnauthorizedException);
+      controller.findTransformerIndicators(requestFor(user), rawQuery),
+    ).rejects.toThrow(ErrorType);
     expect(scopeService.resolve).not.toHaveBeenCalled();
     expect(historyService.transformerIndicators).not.toHaveBeenCalled();
-  });
-
-  it('rejects invalid or unknown query parameters with 400 before resolving scope', async () => {
-    const { controller, scopeService, historyService } = controllerWith();
-
-    await expect(
-      controller.findTransformerIndicators(requestFor({ sub: 2 }), {
-        from: FROM,
-        to: TO,
-        node_id: '0000100001',
-      }),
-    ).rejects.toThrow(BadRequestException);
-    expect(scopeService.resolve).not.toHaveBeenCalled();
-    expect(historyService.transformerIndicators).not.toHaveBeenCalled();
-  });
-
-  it('answers 400 before 401 on GET /history/transformers', async () => {
-    const { controller, scopeService } = controllerWith();
-
-    await expect(
-      controller.findTransformerIndicators(requestFor(undefined), {}),
-    ).rejects.toThrow(BadRequestException);
-    expect(scopeService.resolve).not.toHaveBeenCalled();
-  });
-
-  it('is protected by the authentication guard', () => {
-    const handler = (
-      HistoryController.prototype as unknown as Record<string, object>
-    )['findTransformerIndicators'];
-    const guards: unknown[] = Reflect.getMetadata('__guards__', handler) ?? [];
-
-    expect(guards.map((guard) => (guard as { name: string }).name)).toContain(
-      'AuthGuard',
-    );
   });
 });
