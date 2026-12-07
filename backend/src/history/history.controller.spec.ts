@@ -17,12 +17,43 @@ const RESPONSE = {
   totals: { fuse_faults: 0, voltage_alarms: 0 },
   series: [],
 };
+const TRANSFORMER_RESPONSE = {
+  generated_at: '2026-11-20T15:20:00.000Z',
+  from: '2026-10-21T05:00:00.000Z',
+  to: '2026-11-20T05:00:00.000Z',
+  timezone: 'America/Bogota',
+  interval: 'day',
+  filters: [],
+  thresholds: {
+    overload_percent: 90,
+    voltage_unbalance_percent: 2,
+    current_unbalance_percent: null,
+  },
+  summary: {
+    transformer_count: 0,
+    transformers_with_data: 0,
+    reading_count: 0,
+    load_percent: { avg: null, max: null, min: null, count: 0 },
+    vuf_percent: { avg: null, max: null, min: null, count: 0 },
+    cuf_percent: { avg: null, max: null, min: null, count: 0 },
+    exceedances: {
+      overload: 0,
+      voltage_unbalance: 0,
+      current_unbalance: null,
+    },
+  },
+  series: [],
+  transformers: [],
+};
 const FROM = '2026-10-21T00:00:00-05:00';
 const TO = '2026-11-20T00:00:00-05:00';
 
 function controllerWith() {
   const scopeService = { resolve: jest.fn().mockResolvedValue(SCOPE) };
-  const historyService = { history: jest.fn().mockResolvedValue(RESPONSE) };
+  const historyService = {
+    history: jest.fn().mockResolvedValue(RESPONSE),
+    transformerIndicators: jest.fn().mockResolvedValue(TRANSFORMER_RESPONSE),
+  };
   const controller = new HistoryController(
     historyService as unknown as HistoryService,
     scopeService as unknown as ScopeService,
@@ -130,6 +161,84 @@ describe('HistoryController (SCRUM-283 · US20 · GET /history)', () => {
     const handler = (
       HistoryController.prototype as unknown as Record<string, object>
     )['findHistory'];
+    const guards: unknown[] = Reflect.getMetadata('__guards__', handler) ?? [];
+
+    expect(guards.map((guard) => (guard as { name: string }).name)).toContain(
+      'AuthGuard',
+    );
+  });
+});
+
+describe('HistoryController (SCRUM-323 · F-71 · GET /history/transformers)', () => {
+  it('passes the parsed query and resolved scope to transformerIndicators', async () => {
+    const { controller, scopeService, historyService } = controllerWith();
+
+    const result = await controller.findTransformerIndicators(
+      requestFor({ sub: 2 }),
+      {
+        from: FROM,
+        to: TO,
+        circuit_id: ['1', '2'],
+        node: '0000100001',
+      },
+    );
+
+    expect(scopeService.resolve).toHaveBeenCalledWith(2);
+    expect(historyService.transformerIndicators).toHaveBeenCalledTimes(1);
+    const [scope, query] =
+      historyService.transformerIndicators.mock.calls[0];
+    expect(scope).toBe(SCOPE);
+    expect(query.from.toISOString()).toBe('2026-10-21T05:00:00.000Z');
+    expect(query.to.toISOString()).toBe('2026-11-20T05:00:00.000Z');
+    expect(query.selection).toEqual({
+      zoneIds: [],
+      substationIds: [],
+      circuitIds: [1, 2],
+      nodes: ['0000100001'],
+    });
+    expect(result).toBe(TRANSFORMER_RESPONSE);
+  });
+
+  it('rejects invalid token identity with 401 before resolving scope', async () => {
+    const { controller, scopeService, historyService } = controllerWith();
+
+    await expect(
+      controller.findTransformerIndicators(requestFor({ sub: 0 }), {
+        from: FROM,
+        to: TO,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(scopeService.resolve).not.toHaveBeenCalled();
+    expect(historyService.transformerIndicators).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid or unknown query parameters with 400 before resolving scope', async () => {
+    const { controller, scopeService, historyService } = controllerWith();
+
+    await expect(
+      controller.findTransformerIndicators(requestFor({ sub: 2 }), {
+        from: FROM,
+        to: TO,
+        node_id: '0000100001',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(scopeService.resolve).not.toHaveBeenCalled();
+    expect(historyService.transformerIndicators).not.toHaveBeenCalled();
+  });
+
+  it('answers 400 before 401 on GET /history/transformers', async () => {
+    const { controller, scopeService } = controllerWith();
+
+    await expect(
+      controller.findTransformerIndicators(requestFor(undefined), {}),
+    ).rejects.toThrow(BadRequestException);
+    expect(scopeService.resolve).not.toHaveBeenCalled();
+  });
+
+  it('is protected by the authentication guard', () => {
+    const handler = (
+      HistoryController.prototype as unknown as Record<string, object>
+    )['findTransformerIndicators'];
     const guards: unknown[] = Reflect.getMetadata('__guards__', handler) ?? [];
 
     expect(guards.map((guard) => (guard as { name: string }).name)).toContain(

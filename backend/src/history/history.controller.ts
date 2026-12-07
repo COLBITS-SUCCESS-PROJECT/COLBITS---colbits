@@ -21,6 +21,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { ScopeService } from '../scope/scope.service';
 import { HistoryResponseDto } from './dto/history.dto';
+import { TransformerHistoryIndicatorsResponseDto } from './dto/transformer-indicators.dto';
 import {
   HISTORY_QUERY_PARAMETERS,
   MAX_NODE_NAME_LENGTH,
@@ -59,11 +60,38 @@ const badRequest = (message: string) => ({
   error: 'Bad Request',
 });
 
+const BAD_REQUEST_DESCRIPTION = `A query parameter other than ${HISTORY_QUERY_PARAMETERS.join(', ')} was sent (including node_id or bracket forms such as circuit_id[]); from or to is missing, repeated or not an ISO 8601 instant with an offset; from is not earlier than to; the range exceeds 366 days; an id filter is not a positive int4 integer; a node name is empty or longer than ${MAX_NODE_NAME_LENGTH} characters; or more than ${MAX_SELECTED_ELEMENTS} elements are selected in total.`;
+
+const BAD_REQUEST_EXAMPLES = {
+  unknownParameter: {
+    summary: 'Unknown parameter (node_id instead of node)',
+    value: badRequest(
+      `Unknown query parameter "node_id". Allowed parameters: ${HISTORY_QUERY_PARAMETERS.join(', ')}`,
+    ),
+  },
+  invalidInstant: {
+    summary: 'from without a time zone offset',
+    value: badRequest(
+      'from must be an ISO 8601 date-time with a time zone offset, for example 2026-10-21T00:00:00-05:00',
+    ),
+  },
+  rangeTooLong: {
+    summary: 'Range longer than 366 days',
+    value: badRequest(
+      'The range between from and to must not exceed 366 days',
+    ),
+  },
+  invalidId: {
+    summary: 'Id filter that is not a positive integer',
+    value: badRequest('circuit_id must be a positive integer id'),
+  },
+};
+
 /**
- * SCRUM-283 · US20 (F-64, F-65, F-66): GET /history. The query is parsed and validated first (a 400
- * never touches the database), then the scope of the user in the token is resolved. The whole query
- * object is read, so that parameters other than HISTORY_QUERY_PARAMETERS are rejected (this
- * endpoint only; the other endpoints keep ignoring unknown parameters).
+ * SCRUM-283 · US20 (F-64, F-65, F-66) & SCRUM-323 (F-71): GET /history and
+ * GET /history/transformers. The query is parsed and validated first (a 400 never touches the
+ * database), then the scope of the user in the token is resolved. The whole query object is read,
+ * so that parameters other than HISTORY_QUERY_PARAMETERS are rejected.
  */
 @Controller('history')
 @ApiTags('history')
@@ -135,31 +163,8 @@ export class HistoryController {
   })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
-    description: `A query parameter other than ${HISTORY_QUERY_PARAMETERS.join(', ')} was sent (including node_id or bracket forms such as circuit_id[]); from or to is missing, repeated or not an ISO 8601 instant with an offset; from is not earlier than to; the range exceeds 366 days; an id filter is not a positive int4 integer; a node name is empty or longer than ${MAX_NODE_NAME_LENGTH} characters; or more than ${MAX_SELECTED_ELEMENTS} elements are selected in total.`,
-    examples: {
-      unknownParameter: {
-        summary: 'Unknown parameter (node_id instead of node)',
-        value: badRequest(
-          `Unknown query parameter "node_id". Allowed parameters: ${HISTORY_QUERY_PARAMETERS.join(', ')}`,
-        ),
-      },
-      invalidInstant: {
-        summary: 'from without a time zone offset',
-        value: badRequest(
-          'from must be an ISO 8601 date-time with a time zone offset, for example 2026-10-21T00:00:00-05:00',
-        ),
-      },
-      rangeTooLong: {
-        summary: 'Range longer than 366 days',
-        value: badRequest(
-          'The range between from and to must not exceed 366 days',
-        ),
-      },
-      invalidId: {
-        summary: 'Id filter that is not a positive integer',
-        value: badRequest('circuit_id must be a positive integer id'),
-      },
-    },
+    description: BAD_REQUEST_DESCRIPTION,
+    examples: BAD_REQUEST_EXAMPLES,
   })
   @ApiUnauthorizedResponse({
     type: ErrorResponseDto,
@@ -179,6 +184,91 @@ export class HistoryController {
     const scope = await this.scopeService.resolve(userIdOf(request));
 
     return this.historyService.history(scope, query);
+  }
+
+  @Get('transformers')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Scoped historical transformer load and voltage/current imbalance indicators (SCRUM-323: F-71).',
+    description:
+      'Aggregates SMAC load_percent, vuf_percent, and cuf_percent records (smac_vc_values) over the half-open period [from, to) for the authorized transformers in scope. Uses the same query parameters, Bogota calendar bucketing (day <= 62 days, otherwise week), scope intersection, device-level isolation, and 400/404 semantics as GET /history. Values are read by stable trafos.custom_id (F-75) and never recomputed (TD-08); missing values remain null and are never coerced to 0. Threshold exceedances use the live NF-22 settings (SMAC_OVERLOAD_PERCENT, SMAC_VOLTAGE_UNBALANCE_PERCENT, SMAC_CURRENT_UNBALANCE_PERCENT).',
+  })
+  @ApiQuery({
+    name: 'from',
+    required: true,
+    type: String,
+    format: 'date-time',
+    example: '2026-10-21T00:00:00-05:00',
+    description:
+      'Inclusive start of the range: an ISO 8601 instant with a time zone offset (Z or +/-hh:mm).',
+  })
+  @ApiQuery({
+    name: 'to',
+    required: true,
+    type: String,
+    format: 'date-time',
+    example: '2026-11-20T00:00:00-05:00',
+    description:
+      'Exclusive end of the range: an ISO 8601 instant with a time zone offset, later than from and at most 366 days after it.',
+  })
+  @ApiQuery({
+    name: 'zone_id',
+    ...repeatable(ID_ITEM_SCHEMA),
+    description:
+      'Zone id (zones.id, a positive int4). Repeat the parameter to select several zones.',
+  })
+  @ApiQuery({
+    name: 'substation_id',
+    ...repeatable(ID_ITEM_SCHEMA),
+    description:
+      'Substation id (substations.id, a positive int4). Repeat the parameter to select several substations.',
+  })
+  @ApiQuery({
+    name: 'circuit_id',
+    ...repeatable(ID_ITEM_SCHEMA),
+    description:
+      'Circuit id (circuits.id, a positive int4). Repeat the parameter to select several circuits.',
+  })
+  @ApiQuery({
+    name: 'node',
+    ...repeatable({
+      type: 'string',
+      minLength: 1,
+      maxLength: MAX_NODE_NAME_LENGTH,
+    }),
+    description:
+      'Node name (nodes.name), case-sensitive and used as given. Repeat the parameter to select several nodes.',
+  })
+  @ApiOkResponse({
+    type: TransformerHistoryIndicatorsResponseDto,
+    description:
+      'Scoped period summary, Bogota day/week series, and per-transformer load and voltage/current imbalance indicators.',
+  })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: BAD_REQUEST_DESCRIPTION,
+    examples: BAD_REQUEST_EXAMPLES,
+  })
+  @ApiUnauthorizedResponse({
+    type: ErrorResponseDto,
+    description: 'Bearer token is missing, invalid, expired, or logged out.',
+  })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description:
+      'A selected element does not exist, has no overlap with the scope of the user, or a filter was sent by a user with no scope. The body is identical in all these cases.',
+    example: NOT_FOUND_EXAMPLE,
+  })
+  async findTransformerIndicators(
+    @Req() request: Request,
+    @Query() rawQuery: RawHistoryQuery,
+  ): Promise<TransformerHistoryIndicatorsResponseDto> {
+    const query = parseHistoryQuery(rawQuery ?? {});
+    const scope = await this.scopeService.resolve(userIdOf(request));
+
+    return this.historyService.transformerIndicators(scope, query);
   }
 }
 
