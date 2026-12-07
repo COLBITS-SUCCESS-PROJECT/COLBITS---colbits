@@ -7,7 +7,7 @@ import type {
   TransformerMetricGroupDto,
   TransformerMetricStatsDto,
 } from './dto/transformer-indicators.dto';
-import type { HistoryBucket } from './history-buckets';
+import { type HistoryBucket, findBucketIndex } from './history-buckets';
 
 /**
  * SCRUM-323 · F-71: SQL reads and pure aggregation logic for transformer historical load and
@@ -227,22 +227,6 @@ export function buildTransformerIndicators(
     }
   }
 
-  const bucketIndexOf = (instantMs: number): number => {
-    let low = 0;
-    let high = buckets.length - 1;
-    while (low <= high) {
-      const mid = (low + high) >> 1;
-      if (instantMs < buckets[mid].start.getTime()) {
-        high = mid - 1;
-      } else if (instantMs >= buckets[mid].end.getTime()) {
-        low = mid + 1;
-      } else {
-        return mid;
-      }
-    }
-    return -1;
-  };
-
   for (const row of readings) {
     const acc = transformerMap.get(row.transformer_id);
     if (!acc) continue;
@@ -262,7 +246,7 @@ export function buildTransformerIndicators(
     acc.metrics.addReading(load, vuf, cuf);
     acc.exceedances.add(load, vuf, cuf, thresholds);
 
-    const bucketIndex = bucketIndexOf(instantMs);
+    const bucketIndex = findBucketIndex(buckets, instantMs);
     if (bucketIndex >= 0) {
       bucketAccumulators[bucketIndex].metrics.addReading(load, vuf, cuf);
     }
