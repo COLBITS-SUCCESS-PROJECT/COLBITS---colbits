@@ -83,20 +83,17 @@ export interface SelectionOverlapRow {
 }
 
 /**
- * Device-level authorization of the historical reads (F-10, F-08). The shared node scope
- * (applyNodeScope) lets a device assignment in through its whole node; the historical counts must
- * not include the other devices of that node. For a restricted user with at least one `device`
- * assignment, this returns the fuses (fuses.custom_id) of the given nodes the user may see:
- *   - every fuse of a node covered by a node, circuit, substation or zone assignment;
- *   - otherwise only the fuses matched by a device assignment, with the same matching as
- *     applyNodeScope (fuses.current_hw_id or fuses.custom_id). A transformer (SMAC) assignment
- *     authorizes no fuse, so it adds no Falcon event.
- * A user without device assignments gets has_device_scope = false and fuses = NULL: node-level scope
- * is then exact and nothing is restricted further (the list is not even built).
- *
+ * Shared builder for device-level authorization SQL over fuses or transformers (F-08, F-10, F-71).
  * Parameters: $1 text[] node names (already inside the user's node scope), $2 integer user id.
  */
-export const DEVICE_SCOPED_FUSES_SQL = `
+function buildDeviceScopedSql(config: {
+  fromClause: string;
+  alias: 'f' | 't';
+  nodeColumn: string;
+  resultColumn: 'fuses' | 'transformers';
+}): string {
+  const { fromClause, alias, nodeColumn, resultColumn } = config;
+  return `
   WITH device_scope AS (
     SELECT EXISTS (
       SELECT 1 FROM public.user_scopes us
@@ -105,13 +102,12 @@ export const DEVICE_SCOPED_FUSES_SQL = `
   )
   SELECT ds.present AS has_device_scope,
          CASE WHEN ds.present THEN COALESCE((
-           SELECT array_agg(f.custom_id ORDER BY f.custom_id)
-           FROM public.fuses_sets fs
-           JOIN public.fuses f ON f.fuses_set_id = fs.id
-           JOIN public.nodes n ON n.name = fs.node_id
+           SELECT array_agg(${alias}.custom_id ORDER BY ${alias}.custom_id)
+           FROM ${fromClause}
+           JOIN public.nodes n ON n.name = ${nodeColumn}
            JOIN public.circuits c ON c.id = n.circuit_id
            JOIN public.substations s ON s.id = c.substation_id
-           WHERE fs.node_id = ANY($1::text[])
+           WHERE ${nodeColumn} = ANY($1::text[])
              AND EXISTS (
                SELECT 1 FROM public.user_scopes us
                WHERE us.user_id = $2
@@ -120,14 +116,43 @@ export const DEVICE_SCOPED_FUSES_SQL = `
                    OR (us.entity_type = 'substation' AND us.entity_id = s.id::text)
                    OR (us.entity_type = 'zone' AND us.entity_id = s.zone_id::text)
                    OR (us.entity_type = 'device'
-                       AND (f.current_hw_id = us.entity_id OR f.custom_id = us.entity_id)))
+                       AND (${alias}.current_hw_id = us.entity_id OR ${alias}.custom_id = us.entity_id)))
              )
-         ), ARRAY[]::text[]) END AS fuses
+         ), ARRAY[]::text[]) END AS ${resultColumn}
   FROM device_scope ds
 `;
+}
+
+/**
+ * Device-level authorization of fuses for historical reads (F-10, F-08).
+ * A user without device assignments gets has_device_scope = false and fuses = NULL.
+ */
+export const DEVICE_SCOPED_FUSES_SQL = buildDeviceScopedSql({
+  fromClause: 'public.fuses_sets fs JOIN public.fuses f ON f.fuses_set_id = fs.id',
+  alias: 'f',
+  nodeColumn: 'fs.node_id',
+  resultColumn: 'fuses',
+});
 
 export interface DeviceScopedFusesRow {
   has_device_scope: boolean;
   /** NULL without device assignments; otherwise the authorized fuses (possibly empty). */
   fuses: string[] | null;
+}
+
+/**
+ * Device-level authorization of transformers for historical reads (F-08, F-10, F-71).
+ * A user without device assignments gets has_device_scope = false and transformers = NULL.
+ */
+export const DEVICE_SCOPED_TRANSFORMERS_SQL = buildDeviceScopedSql({
+  fromClause: 'public.trafos t',
+  alias: 't',
+  nodeColumn: 't.node_id',
+  resultColumn: 'transformers',
+});
+
+export interface DeviceScopedTransformersRow {
+  has_device_scope: boolean;
+  /** NULL without device assignments; otherwise the authorized transformers (possibly empty). */
+  transformers: string[] | null;
 }

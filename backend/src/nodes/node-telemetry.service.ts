@@ -4,7 +4,9 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import {
   DEVICE_SCOPED_FUSES_SQL,
+  DEVICE_SCOPED_TRANSFORMERS_SQL,
   type DeviceScopedFusesRow,
+  type DeviceScopedTransformersRow,
 } from '../history/history-selection';
 import { applyNodeScope } from '../scope/scope-query.helper';
 import { ScopeContext } from '../scope/scope.types';
@@ -46,58 +48,10 @@ export const NODE_TELEMETRY_TRANSFORMERS_SQL = `
   ORDER BY t.custom_id ASC
 `;
 
-/**
- * Device-level authorization of the transformers (F-08, F-10); same rules and shape as
- * DEVICE_SCOPED_FUSES_SQL (history-selection.ts), over public.trafos. For a restricted user with at
- * least one `device` assignment it returns the transformers (trafos.custom_id) of the given nodes
- * the user may see:
- *   - every transformer of a node covered by a node, circuit, substation or zone assignment;
- *   - otherwise only the transformers matched by a device assignment (trafos.current_hw_id or
- *     trafos.custom_id, as applyNodeScope). A fuse assignment authorizes no transformer.
- * A user without device assignments gets has_device_scope = false and transformers = NULL: node-level
- * scope is then exact and nothing is restricted further.
- *
- * A device assignment authorizes the logical element it currently matches (by custom_id or current
- * hw_id), and F-75 then returns that element's history by custom_id, including earlier devices.
- * This is the team's preferred interpretation, not a confirmed client requirement. An assignment to
- * a replaced (old) hw_id matches nothing: fail closed.
- *
- * Parameters: $1 text[] node names (already inside the user's node scope), $2 integer user id.
- */
-export const DEVICE_SCOPED_TRANSFORMERS_SQL = `
-  WITH device_scope AS (
-    SELECT EXISTS (
-      SELECT 1 FROM public.user_scopes us
-      WHERE us.user_id = $2 AND us.entity_type = 'device'
-    ) AS present
-  )
-  SELECT ds.present AS has_device_scope,
-         CASE WHEN ds.present THEN COALESCE((
-           SELECT array_agg(t.custom_id ORDER BY t.custom_id)
-           FROM public.trafos t
-           JOIN public.nodes n ON n.name = t.node_id
-           JOIN public.circuits c ON c.id = n.circuit_id
-           JOIN public.substations s ON s.id = c.substation_id
-           WHERE t.node_id = ANY($1::text[])
-             AND EXISTS (
-               SELECT 1 FROM public.user_scopes us
-               WHERE us.user_id = $2
-                 AND ((us.entity_type = 'node' AND us.entity_id = n.name)
-                   OR (us.entity_type = 'circuit' AND us.entity_id = c.id::text)
-                   OR (us.entity_type = 'substation' AND us.entity_id = s.id::text)
-                   OR (us.entity_type = 'zone' AND us.entity_id = s.zone_id::text)
-                   OR (us.entity_type = 'device'
-                       AND (t.current_hw_id = us.entity_id OR t.custom_id = us.entity_id)))
-             )
-         ), ARRAY[]::text[]) END AS transformers
-  FROM device_scope ds
-`;
-
-export interface DeviceScopedTransformersRow {
-  has_device_scope: boolean;
-  /** NULL without device assignments; otherwise the authorized transformers (possibly empty). */
-  transformers: string[] | null;
-}
+export {
+  DEVICE_SCOPED_TRANSFORMERS_SQL,
+  type DeviceScopedTransformersRow,
+} from '../history/history-selection';
 
 /**
  * Raw Falcon records of the fuses ($1 text[] of fuses.custom_id) in [$2, $3). Read by the stable
