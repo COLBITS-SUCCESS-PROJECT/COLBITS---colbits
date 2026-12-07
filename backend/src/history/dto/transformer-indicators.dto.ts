@@ -1,7 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { HISTORY_TIMEZONE } from '../history-buckets';
-import { HISTORY_INTERVALS, type HistoryInterval } from '../history-params';
-import { HistoryFilterDto } from './history.dto';
+import { ApiProperty, PickType } from '@nestjs/swagger';
+import { HistoryResponseDto } from './history.dto';
 
 /**
  * SCRUM-323 · F-71: Response DTOs for GET /history/transformers.
@@ -13,7 +11,7 @@ export class TransformerMetricStatsDto {
     nullable: true,
     example: 74.25,
     description:
-      'Arithmetic mean of recorded values over the scope/bucket (rounded to 2 decimals), or null when no valid values were recorded.',
+      'Arithmetic mean of recorded values (rounded to 2 decimals), or null when no valid values were recorded.',
   })
   avg: number | null;
 
@@ -71,14 +69,14 @@ export class TransformerExceedancesDto {
   @ApiProperty({
     example: 2,
     description:
-      'Number of readings with load_percent strictly above thresholds.overload_percent.',
+      'Readings with load_percent strictly above thresholds.overload_percent.',
   })
   overload: number;
 
   @ApiProperty({
     example: 1,
     description:
-      'Number of readings with vuf_percent strictly above thresholds.voltage_unbalance_percent.',
+      'Readings with vuf_percent strictly above thresholds.voltage_unbalance_percent.',
   })
   voltage_unbalance: number;
 
@@ -87,12 +85,48 @@ export class TransformerExceedancesDto {
     nullable: true,
     example: null,
     description:
-      'Number of readings with cuf_percent strictly above thresholds.current_unbalance_percent, or null when that threshold is disabled (TD-10).',
+      'Readings with cuf_percent strictly above thresholds.current_unbalance_percent, or null when disabled (TD-10).',
   })
   current_unbalance: number | null;
 }
 
-export class TransformerIndicatorsSummaryDto {
+/** Shared SMAC metric stats and reading count across summary, buckets, and per-transformer entries. */
+export class TransformerMetricGroupDto {
+  @ApiProperty({
+    example: 12,
+    description: 'Number of SMAC voltage/current records (smac_vc_values).',
+  })
+  reading_count: number;
+
+  @ApiProperty({
+    type: () => TransformerMetricStatsDto,
+    description: 'load_percent statistics.',
+  })
+  load_percent: TransformerMetricStatsDto;
+
+  @ApiProperty({
+    type: () => TransformerMetricStatsDto,
+    description: 'Voltage-imbalance (vuf_percent) statistics.',
+  })
+  vuf_percent: TransformerMetricStatsDto;
+
+  @ApiProperty({
+    type: () => TransformerMetricStatsDto,
+    description: 'Current-imbalance (cuf_percent) statistics.',
+  })
+  cuf_percent: TransformerMetricStatsDto;
+}
+
+export class TransformerMetricWithExceedancesDto extends TransformerMetricGroupDto {
+  @ApiProperty({
+    type: () => TransformerExceedancesDto,
+    description:
+      'Counts of readings exceeding configured overload and imbalance thresholds.',
+  })
+  exceedances: TransformerExceedancesDto;
+}
+
+export class TransformerIndicatorsSummaryDto extends TransformerMetricWithExceedancesDto {
   @ApiProperty({
     example: 3,
     description: 'Total authorized transformers inside the selected scope.',
@@ -102,46 +136,12 @@ export class TransformerIndicatorsSummaryDto {
   @ApiProperty({
     example: 2,
     description:
-      'Number of authorized transformers with at least one non-null load or imbalance reading in [from, to).',
+      'Authorized transformers with at least one non-null load or imbalance reading in [from, to).',
   })
   transformers_with_data: number;
-
-  @ApiProperty({
-    example: 24,
-    description:
-      'Total SMAC voltage/current records (smac_vc_values) inside [from, to) across all authorized transformers.',
-  })
-  reading_count: number;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'Aggregate load_percent indicators across the period.',
-  })
-  load_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description:
-      'Aggregate voltage-imbalance (vuf_percent) indicators across the period.',
-  })
-  vuf_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description:
-      'Aggregate current-imbalance (cuf_percent) indicators across the period.',
-  })
-  cuf_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerExceedancesDto,
-    description:
-      'Counts of readings exceeding the configured overload and imbalance thresholds across the period.',
-  })
-  exceedances: TransformerExceedancesDto;
 }
 
-export class TransformerHistoryBucketDto {
+export class TransformerHistoryBucketDto extends TransformerMetricGroupDto {
   @ApiProperty({
     format: 'date-time',
     example: '2026-10-21T05:00:00.000Z',
@@ -163,33 +163,9 @@ export class TransformerHistoryBucketDto {
       'true when the bucket extends outside [from, to); only readings inside [max(start, from), min(end, to)) are included.',
   })
   is_partial: boolean;
-
-  @ApiProperty({
-    example: 8,
-    description: 'Number of SMAC records in this bucket.',
-  })
-  reading_count: number;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'load_percent statistics for readings inside this bucket.',
-  })
-  load_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'vuf_percent statistics for readings inside this bucket.',
-  })
-  vuf_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'cuf_percent statistics for readings inside this bucket.',
-  })
-  cuf_percent: TransformerMetricStatsDto;
 }
 
-export class TransformerIndicatorDto {
+export class TransformerIndicatorDto extends TransformerMetricWithExceedancesDto {
   @ApiProperty({
     example: '0000100002-T1-2',
     description: 'Stable transformer identifier (trafos.custom_id, F-75).',
@@ -220,84 +196,12 @@ export class TransformerIndicatorDto {
       'true when at least one non-null load_percent, vuf_percent, or cuf_percent reading exists in [from, to).',
   })
   has_data: boolean;
-
-  @ApiProperty({
-    example: 12,
-    description:
-      'Number of SMAC records for this transformer inside [from, to).',
-  })
-  reading_count: number;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'Period load_percent statistics for this transformer.',
-  })
-  load_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'Period vuf_percent statistics for this transformer.',
-  })
-  vuf_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerMetricStatsDto,
-    description: 'Period cuf_percent statistics for this transformer.',
-  })
-  cuf_percent: TransformerMetricStatsDto;
-
-  @ApiProperty({
-    type: () => TransformerExceedancesDto,
-    description:
-      'Number of readings exceeding configured thresholds for this transformer.',
-  })
-  exceedances: TransformerExceedancesDto;
 }
 
-export class TransformerHistoryIndicatorsResponseDto {
-  @ApiProperty({
-    format: 'date-time',
-    example: '2026-11-20T15:20:00.000Z',
-    description: 'Instant the indicators were computed.',
-  })
-  generated_at: string;
-
-  @ApiProperty({
-    format: 'date-time',
-    example: '2026-10-21T05:00:00.000Z',
-    description: 'Inclusive start of the requested half-open range [from, to).',
-  })
-  from: string;
-
-  @ApiProperty({
-    format: 'date-time',
-    example: '2026-11-20T05:00:00.000Z',
-    description: 'Exclusive end of the requested half-open range [from, to).',
-  })
-  to: string;
-
-  @ApiProperty({
-    enum: [HISTORY_TIMEZONE],
-    example: HISTORY_TIMEZONE,
-    description: 'Time zone of the buckets: America/Bogota (fixed UTC-05:00).',
-  })
-  timezone: typeof HISTORY_TIMEZONE;
-
-  @ApiProperty({
-    enum: [...HISTORY_INTERVALS],
-    example: 'day',
-    description:
-      'Automatic bucket interval: day when to - from <= 62 days, otherwise week.',
-  })
-  interval: HistoryInterval;
-
-  @ApiProperty({
-    type: () => [HistoryFilterDto],
-    description:
-      'Normalized, de-duplicated scope selection. Empty means the whole user scope.',
-  })
-  filters: HistoryFilterDto[];
-
+export class TransformerHistoryIndicatorsResponseDto extends PickType(
+  HistoryResponseDto,
+  ['generated_at', 'from', 'to', 'timezone', 'interval', 'filters'] as const,
+) {
   @ApiProperty({
     type: () => TransformerThresholdsDto,
     description:

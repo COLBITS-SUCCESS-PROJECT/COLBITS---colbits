@@ -215,21 +215,13 @@ export class HistoryService {
     scope: ScopeContext,
     selection: HistorySelection,
   ): Promise<HistoryArea> {
-    const nodes = await this.resolveNodes(scope, selection);
-    if (scope.kind !== 'restricted' || nodes.length === 0) {
-      return { nodes, fuses: null };
-    }
-
-    const [row]: DeviceScopedFusesRow[] = await this.nodesRepository.query(
+    const { nodes, allowed } = await this.resolveScopedElements<DeviceScopedFusesRow>(
+      scope,
+      selection,
       DEVICE_SCOPED_FUSES_SQL,
-      [nodes, scope.userId],
+      (row) => row.fuses,
     );
-    if (row === undefined) {
-      throw new Error('The device-scope query returned no row');
-    }
-    return row.has_device_scope
-      ? { nodes, fuses: row.fuses ?? [] }
-      : { nodes, fuses: null };
+    return { nodes, fuses: allowed };
   }
 
   /**
@@ -241,22 +233,38 @@ export class HistoryService {
     scope: ScopeContext,
     selection: HistorySelection,
   ): Promise<TransformerHistoryArea> {
+    const { nodes, allowed } =
+      await this.resolveScopedElements<DeviceScopedTransformersRow>(
+        scope,
+        selection,
+        DEVICE_SCOPED_TRANSFORMERS_SQL,
+        (row) => row.transformers,
+      );
+    return { nodes, transformers: allowed };
+  }
+
+  private async resolveScopedElements<R extends { has_device_scope: boolean }>(
+    scope: ScopeContext,
+    selection: HistorySelection,
+    sql: string,
+    elementsOf: (row: R) => string[] | null,
+  ): Promise<{ nodes: string[]; allowed: string[] | null }> {
     const nodes = await this.resolveNodes(scope, selection);
     if (scope.kind !== 'restricted' || nodes.length === 0) {
-      return { nodes, transformers: null };
+      return { nodes, allowed: null };
     }
 
-    const [row]: DeviceScopedTransformersRow[] =
-      await this.nodesRepository.query(DEVICE_SCOPED_TRANSFORMERS_SQL, [
-        nodes,
-        scope.userId,
-      ]);
+    const [row]: R[] = await this.nodesRepository.query(sql, [
+      nodes,
+      scope.userId,
+    ]);
     if (row === undefined) {
       throw new Error('The device-scope query returned no row');
     }
-    return row.has_device_scope
-      ? { nodes, transformers: row.transformers ?? [] }
-      : { nodes, transformers: null };
+    return {
+      nodes,
+      allowed: row.has_device_scope ? (elementsOf(row) ?? []) : null,
+    };
   }
 
   /** Node names covered by the selection inside the scope; 404 (same body) for an invalid selection. */

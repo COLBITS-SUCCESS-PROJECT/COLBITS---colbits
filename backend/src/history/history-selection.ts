@@ -1,7 +1,7 @@
 import type { HistoryFilterType } from './history-params';
 
 /**
- * SCRUM-283 Â· US20 (F-64, F-65, F-66): which of the selected scope elements exist and overlap the
+ * SCRUM-283 · US20 (F-64, F-65, F-66): which of the selected scope elements exist and overlap the
  * user's assigned scope.
  *
  * Why "overlap" is consistent with applyNodeScope (scope-query.helper.ts): a node is in the user's
@@ -83,20 +83,17 @@ export interface SelectionOverlapRow {
 }
 
 /**
- * Device-level authorization of the historical reads (F-10, F-08). The shared node scope
- * (applyNodeScope) lets a device assignment in through its whole node; the historical counts must
- * not include the other devices of that node. For a restricted user with at least one `device`
- * assignment, this returns the fuses (fuses.custom_id) of the given nodes the user may see:
- *   - every fuse of a node covered by a node, circuit, substation or zone assignment;
- *   - otherwise only the fuses matched by a device assignment, with the same matching as
- *     applyNodeScope (fuses.current_hw_id or fuses.custom_id). A transformer (SMAC) assignment
- *     authorizes no fuse, so it adds no Falcon event.
- * A user without device assignments gets has_device_scope = false and fuses = NULL: node-level scope
- * is then exact and nothing is restricted further (the list is not even built).
- *
+ * Shared builder for device-level authorization SQL over fuses or transformers (F-08, F-10, F-71).
  * Parameters: $1 text[] node names (already inside the user's node scope), $2 integer user id.
  */
-export const DEVICE_SCOPED_FUSES_SQL = `
+function buildDeviceScopedSql(config: {
+  fromClause: string;
+  alias: 'f' | 't';
+  nodeColumn: string;
+  resultColumn: 'fuses' | 'transformers';
+}): string {
+  const { fromClause, alias, nodeColumn, resultColumn } = config;
+  return `
   WITH device_scope AS (
     SELECT EXISTS (
       SELECT 1 FROM public.user_scopes us
@@ -105,13 +102,12 @@ export const DEVICE_SCOPED_FUSES_SQL = `
   )
   SELECT ds.present AS has_device_scope,
          CASE WHEN ds.present THEN COALESCE((
-           SELECT array_agg(f.custom_id ORDER BY f.custom_id)
-           FROM public.fuses_sets fs
-           JOIN public.fuses f ON f.fuses_set_id = fs.id
-           JOIN public.nodes n ON n.name = fs.node_id
+           SELECT array_agg(${alias}.custom_id ORDER BY ${alias}.custom_id)
+           FROM ${fromClause}
+           JOIN public.nodes n ON n.name = ${nodeColumn}
            JOIN public.circuits c ON c.id = n.circuit_id
            JOIN public.substations s ON s.id = c.substation_id
-           WHERE fs.node_id = ANY($1::text[])
+           WHERE ${nodeColumn} = ANY($1::text[])
              AND EXISTS (
                SELECT 1 FROM public.user_scopes us
                WHERE us.user_id = $2
@@ -120,11 +116,23 @@ export const DEVICE_SCOPED_FUSES_SQL = `
                    OR (us.entity_type = 'substation' AND us.entity_id = s.id::text)
                    OR (us.entity_type = 'zone' AND us.entity_id = s.zone_id::text)
                    OR (us.entity_type = 'device'
-                       AND (f.current_hw_id = us.entity_id OR f.custom_id = us.entity_id)))
+                       AND (${alias}.current_hw_id = us.entity_id OR ${alias}.custom_id = us.entity_id)))
              )
-         ), ARRAY[]::text[]) END AS fuses
+         ), ARRAY[]::text[]) END AS ${resultColumn}
   FROM device_scope ds
 `;
+}
+
+/**
+ * Device-level authorization of fuses for historical reads (F-10, F-08).
+ * A user without device assignments gets has_device_scope = false and fuses = NULL.
+ */
+export const DEVICE_SCOPED_FUSES_SQL = buildDeviceScopedSql({
+  fromClause: 'public.fuses_sets fs JOIN public.fuses f ON f.fuses_set_id = fs.id',
+  alias: 'f',
+  nodeColumn: 'fs.node_id',
+  resultColumn: 'fuses',
+});
 
 export interface DeviceScopedFusesRow {
   has_device_scope: boolean;
@@ -133,45 +141,15 @@ export interface DeviceScopedFusesRow {
 }
 
 /**
- * Device-level authorization of transformers for historical reads (F-08, F-10, F-71); same rules
- * and shape as DEVICE_SCOPED_FUSES_SQL over public.trafos. For a restricted user with at least one
- * `device` assignment it returns the transformers (trafos.custom_id) of the given nodes the user
- * may see:
- *   - every transformer of a node covered by a node, circuit, substation or zone assignment;
- *   - otherwise only the transformers matched by a device assignment (trafos.current_hw_id or
- *     trafos.custom_id, as applyNodeScope). A fuse assignment authorizes no transformer.
+ * Device-level authorization of transformers for historical reads (F-08, F-10, F-71).
  * A user without device assignments gets has_device_scope = false and transformers = NULL.
- *
- * Parameters: $1 text[] node names (already inside the user's node scope), $2 integer user id.
  */
-export const DEVICE_SCOPED_TRANSFORMERS_SQL = `
-  WITH device_scope AS (
-    SELECT EXISTS (
-      SELECT 1 FROM public.user_scopes us
-      WHERE us.user_id = $2 AND us.entity_type = 'device'
-    ) AS present
-  )
-  SELECT ds.present AS has_device_scope,
-         CASE WHEN ds.present THEN COALESCE((
-           SELECT array_agg(t.custom_id ORDER BY t.custom_id)
-           FROM public.trafos t
-           JOIN public.nodes n ON n.name = t.node_id
-           JOIN public.circuits c ON c.id = n.circuit_id
-           JOIN public.substations s ON s.id = c.substation_id
-           WHERE t.node_id = ANY($1::text[])
-             AND EXISTS (
-               SELECT 1 FROM public.user_scopes us
-               WHERE us.user_id = $2
-                 AND ((us.entity_type = 'node' AND us.entity_id = n.name)
-                   OR (us.entity_type = 'circuit' AND us.entity_id = c.id::text)
-                   OR (us.entity_type = 'substation' AND us.entity_id = s.id::text)
-                   OR (us.entity_type = 'zone' AND us.entity_id = s.zone_id::text)
-                   OR (us.entity_type = 'device'
-                       AND (t.current_hw_id = us.entity_id OR t.custom_id = us.entity_id)))
-             )
-         ), ARRAY[]::text[]) END AS transformers
-  FROM device_scope ds
-`;
+export const DEVICE_SCOPED_TRANSFORMERS_SQL = buildDeviceScopedSql({
+  fromClause: 'public.trafos t',
+  alias: 't',
+  nodeColumn: 't.node_id',
+  resultColumn: 'transformers',
+});
 
 export interface DeviceScopedTransformersRow {
   has_device_scope: boolean;

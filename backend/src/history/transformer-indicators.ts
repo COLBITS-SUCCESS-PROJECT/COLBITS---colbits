@@ -4,6 +4,7 @@ import type {
   TransformerHistoryBucketDto,
   TransformerIndicatorDto,
   TransformerIndicatorsSummaryDto,
+  TransformerMetricGroupDto,
   TransformerMetricStatsDto,
 } from './dto/transformer-indicators.dto';
 import type { HistoryBucket } from './history-buckets';
@@ -18,10 +19,6 @@ import type { HistoryBucket } from './history-buckets';
  * to 0.
  */
 
-/**
- * Authorized transformers inside the resolved nodes ($1 text[]) and optional device-scoped
- * transformer allow-list ($2 text[] or NULL for every transformer of those nodes).
- */
 export const HISTORY_SCOPED_TRANSFORMERS_SQL = `
   SELECT t.custom_id AS transformer_id,
          t.node_id,
@@ -40,7 +37,7 @@ export const HISTORY_SCOPED_TRANSFORMERS_SQL = `
 
 /**
  * SMAC load and imbalance records for the authorized transformers ($2 text[], with node prefixes
- * $1 text[] for idx_smac_vc_node) inside the half-open period [$3, $4).
+ * $1 text[] so PostgreSQL uses idx_smac_vc_node) inside the half-open period [$3, $4).
  */
 export const HISTORY_SMAC_VC_SQL = `
   SELECT v.custom_id AS transformer_id,
@@ -115,6 +112,37 @@ class MetricAccumulator {
   }
 }
 
+class MetricGroupAccumulator {
+  readingCount = 0;
+  readonly load = new MetricAccumulator();
+  readonly vuf = new MetricAccumulator();
+  readonly cuf = new MetricAccumulator();
+
+  addReading(
+    load: number | null,
+    vuf: number | null,
+    cuf: number | null,
+  ): void {
+    this.readingCount += 1;
+    this.load.add(load);
+    this.vuf.add(vuf);
+    this.cuf.add(cuf);
+  }
+
+  get hasData(): boolean {
+    return this.load.count > 0 || this.vuf.count > 0 || this.cuf.count > 0;
+  }
+
+  toGroupDto(): TransformerMetricGroupDto {
+    return {
+      reading_count: this.readingCount,
+      load_percent: this.load.toDto(),
+      vuf_percent: this.vuf.toDto(),
+      cuf_percent: this.cuf.toDto(),
+    };
+  }
+}
+
 class ExceedanceAccumulator {
   overload = 0;
   voltageUnbalance = 0;
@@ -153,15 +181,6 @@ class ExceedanceAccumulator {
   }
 }
 
-interface TransformerAccumulator {
-  meta: HistoryScopedTransformerRow;
-  readingCount: number;
-  load: MetricAccumulator;
-  vuf: MetricAccumulator;
-  cuf: MetricAccumulator;
-  exceedances: ExceedanceAccumulator;
-}
-
 /** NULL / blank / non-finite stays null (never coerced to 0). */
 export function finiteOrNull(value: unknown): number | null {
   if (value === null || value === undefined) return null;
@@ -175,12 +194,6 @@ export function roundMetric(value: number): number {
   return Number(value.toFixed(2));
 }
 
-/**
- * Pure period aggregation for F-71:
- * - Only counts readings belonging to `transformers` with `from <= recorded_at < to`.
- * - Preserves every scoped transformer (marking missing data with `has_data: false` and nulls).
- * - Preserves every bucket of `buckets` (marking empty buckets with `reading_count: 0` and nulls).
- */
 export function buildTransformerIndicators(
   input: BuildTransformerIndicatorsInput,
 ): AggregatedTransformerIndicators {
@@ -188,31 +201,30 @@ export function buildTransformerIndicators(
   const fromMs = from.getTime();
   const toMs = to.getTime();
 
-  const summaryLoad = new MetricAccumulator();
-  const summaryVuf = new MetricAccumulator();
-  const summaryCuf = new MetricAccumulator();
+  const summaryGroup = new MetricGroupAccumulator();
   const summaryExceedances = new ExceedanceAccumulator();
-  let summaryReadingCount = 0;
 
   const bucketAccumulators = buckets.map((bucket) => ({
     bucket,
-    readingCount: 0,
-    load: new MetricAccumulator(),
-    vuf: new MetricAccumulator(),
-    cuf: new MetricAccumulator(),
+    metrics: new MetricGroupAccumulator(),
   }));
 
-  const transformerMap = new Map<string, TransformerAccumulator>();
+  const transformerMap = new Map<
+    string,
+    {
+      meta: HistoryScopedTransformerRow;
+      metrics: MetricGroupAccumulator;
+      exceedances: ExceedanceAccumulator;
+    }
+  >();
   for (const row of transformers) {
-    if (transformerMap.has(row.transformer_id)) continue;
-    transformerMap.set(row.transformer_id, {
-      meta: row,
-      readingCount: 0,
-      load: new MetricAccumulator(),
-      vuf: new MetricAccumulator(),
-      cuf: new MetricAccumulator(),
-      exceedances: new ExceedanceAccumulator(),
-    });
+    if (!transformerMap.has(row.transformer_id)) {
+      transformerMap.set(row.transformer_id, {
+        meta: row,
+        metrics: new MetricGroupAccumulator(),
+        exceedances: new ExceedanceAccumulator(),
+      });
+    }
   }
 
   const bucketIndexOf = (instantMs: number): number => {
@@ -244,25 +256,15 @@ export function buildTransformerIndicators(
     const vuf = finiteOrNull(row.vuf_percent);
     const cuf = finiteOrNull(row.cuf_percent);
 
-    summaryReadingCount += 1;
-    summaryLoad.add(load);
-    summaryVuf.add(vuf);
-    summaryCuf.add(cuf);
+    summaryGroup.addReading(load, vuf, cuf);
     summaryExceedances.add(load, vuf, cuf, thresholds);
 
-    acc.readingCount += 1;
-    acc.load.add(load);
-    acc.vuf.add(vuf);
-    acc.cuf.add(cuf);
+    acc.metrics.addReading(load, vuf, cuf);
     acc.exceedances.add(load, vuf, cuf, thresholds);
 
     const bucketIndex = bucketIndexOf(instantMs);
     if (bucketIndex >= 0) {
-      const bucketAcc = bucketAccumulators[bucketIndex];
-      bucketAcc.readingCount += 1;
-      bucketAcc.load.add(load);
-      bucketAcc.vuf.add(vuf);
-      bucketAcc.cuf.add(cuf);
+      bucketAccumulators[bucketIndex].metrics.addReading(load, vuf, cuf);
     }
   }
 
@@ -276,35 +278,24 @@ export function buildTransformerIndicators(
       circuit_name: acc.meta.circuit_name,
       substation_id: Number(acc.meta.substation_id),
       substation_name: acc.meta.substation_name,
-      has_data: acc.load.count > 0 || acc.vuf.count > 0 || acc.cuf.count > 0,
-      reading_count: acc.readingCount,
-      load_percent: acc.load.toDto(),
-      vuf_percent: acc.vuf.toDto(),
-      cuf_percent: acc.cuf.toDto(),
+      has_data: acc.metrics.hasData,
+      ...acc.metrics.toGroupDto(),
       exceedances: acc.exceedances.toDto(thresholds),
     }))
     .sort(compareTransformerIndicators);
 
-  const transformersWithData = transformerDtos.filter((t) => t.has_data).length;
-
   return {
     summary: {
       transformer_count: transformerDtos.length,
-      transformers_with_data: transformersWithData,
-      reading_count: summaryReadingCount,
-      load_percent: summaryLoad.toDto(),
-      vuf_percent: summaryVuf.toDto(),
-      cuf_percent: summaryCuf.toDto(),
+      transformers_with_data: transformerDtos.filter((t) => t.has_data).length,
+      ...summaryGroup.toGroupDto(),
       exceedances: summaryExceedances.toDto(thresholds),
     },
     series: bucketAccumulators.map((item) => ({
       start: item.bucket.start.toISOString(),
       end: item.bucket.end.toISOString(),
       is_partial: item.bucket.isPartial,
-      reading_count: item.readingCount,
-      load_percent: item.load.toDto(),
-      vuf_percent: item.vuf.toDto(),
-      cuf_percent: item.cuf.toDto(),
+      ...item.metrics.toGroupDto(),
     })),
     transformers: transformerDtos,
   };
