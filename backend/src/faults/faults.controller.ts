@@ -1,17 +1,22 @@
 import {
+  applyDecorators,
   BadRequestException,
   Controller,
   Get,
+  Header,
   Query,
   Req,
+  StreamableFile,
   UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiProduces,
   ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -31,9 +36,123 @@ import {
   FaultIndicatorsQuery,
   FaultIndicatorsService,
 } from './fault-indicators.service';
+import {
+  type HistoryReport,
+  HistoryReportService,
+} from './report/history-report.service';
+import { reportFileName } from './report/report-columns';
+import { CSV_CONTENT_TYPE, reportCsv } from './report/report-csv';
+import { XLSX_CONTENT_TYPE, reportXlsx } from './report/report-xlsx';
 
 const DEFAULT_INDICATORS_RANGE_DAYS = 30;
 const DAY_MS = 24 * 3_600_000;
+
+const EXPORT_DESCRIPTION =
+  'Downloads the historical fault report of the period and scope element, with the query parameters and fault ' +
+  'semantics of GET /faults/indicators: grouped fuse faults overlapping the inclusive range, minimum-duration filter. ' +
+  'The file starts with the report header (F-78): requested by (full name, or the username), generated at, period, ' +
+  'scope filter, fault grouping window (FAULT_GROUPING_WINDOW_MINUTES), the minimum-duration threshold only when the ' +
+  'filter is active, data coverage, and the indicators (total faults, average and maximum duration). Then one row per ' +
+  'fault, every fault of the period without limit (F-76), oldest first. Times are America/Bogota (UTC-05:00). ' +
+  'Only data inside the user scope is included, in rows, totals and aggregates (F-10, F-80); a device-level assignment ' +
+  'restricts faults and coverage to the authorized devices. At most one of zone_id, substation_id, circuit_id and ' +
+  'node_id is accepted (400 otherwise); an unknown element and one outside the scope give the same 404. ' +
+  'Data coverage, provisional definition pending Product Owner confirmation: the share of device-time with data in the ' +
+  'period up to the report time, over the authorized installed devices (fuses and transformers with a device ' +
+  'assigned); each record covers its device inactivity threshold after it (FALCON_INACTIVITY_HOURS, ' +
+  'SMAC_INACTIVITY_HOURS); n/a without devices or before the period starts. The row definition is also provisional. ' +
+  'A past period gives the same content on every export except generated_at (F-79); a period that includes the ' +
+  'current time changes as time passes, because open faults are measured up to now. Responses are not cached ' +
+  '(Cache-Control: no-store); errors are JSON.';
+
+/** Responses shared by the CSV and XLSX exports; the 200 body is the file. */
+function ApiExportResponses(fileDescription: string): MethodDecorator {
+  return applyDecorators(
+    ApiOkResponse({
+      description: fileDescription,
+      schema: { type: 'string', format: 'binary' },
+    }),
+    ApiBadRequestResponse({
+      type: ErrorResponseDto,
+      description:
+        'Invalid date range, scope filter id or minimum-duration parameter, a repeated parameter, or more than one scope filter.',
+    }),
+    ApiUnauthorizedResponse({
+      type: ErrorResponseDto,
+      description: 'Bearer token is missing, invalid, expired, or logged out.',
+    }),
+    ApiNotFoundResponse({
+      type: ErrorResponseDto,
+      description:
+        'The selected scope element does not exist or is outside the user scope (same body for both).',
+    }),
+  );
+}
+
+/** Query parameters shared by GET /faults/indicators and its CSV and XLSX exports. */
+function ApiIndicatorsQueries(): MethodDecorator {
+  // Stacked decorators run bottom-up, so the list is applied in reverse: the parameter metadata
+  // of GET /faults/indicators stays exactly as it was with one @ApiQuery per parameter.
+  return applyDecorators(
+    ...[
+      ApiQuery({
+        name: 'from',
+        required: false,
+        type: String,
+        description:
+          'Inclusive start date-time (ISO 8601). Defaults to 30 days before "to".',
+      }),
+      ApiQuery({
+        name: 'to',
+        required: false,
+        type: String,
+        description:
+          'Inclusive end date-time (ISO 8601). Defaults to the current server time.',
+      }),
+      ApiQuery({
+        name: 'zone_id',
+        required: false,
+        type: Number,
+        description: 'Optional zone id scope filter (intersected with user scope).',
+      }),
+      ApiQuery({
+        name: 'substation_id',
+        required: false,
+        type: Number,
+        description:
+          'Optional substation id scope filter (intersected with user scope).',
+      }),
+      ApiQuery({
+        name: 'circuit_id',
+        required: false,
+        type: Number,
+        description:
+          'Optional circuit id scope filter (intersected with user scope).',
+      }),
+      ApiQuery({
+        name: 'node_id',
+        required: false,
+        type: String,
+        description:
+          'Optional node name scope filter (intersected with user scope).',
+      }),
+      ApiQuery({
+        name: 'min_duration_filter',
+        required: false,
+        type: Boolean,
+        description:
+          'Enable minimum-duration filter (F-69). Defaults to false.',
+      }),
+      ApiQuery({
+        name: 'min_duration_minutes',
+        required: false,
+        type: Number,
+        description:
+          'Optional positive threshold in minutes when min_duration_filter is active; defaults to FAULT_MIN_DURATION_MINUTES (1 minute).',
+      }),
+    ].reverse(),
+  );
+}
 
 @Controller('faults')
 @ApiTags('faults')
@@ -42,6 +161,7 @@ export class FaultsController {
     private readonly activeFaultsService: ActiveFaultsService,
     private readonly scopeService: ScopeService,
     private readonly faultIndicatorsService?: FaultIndicatorsService,
+    private readonly historyReportService?: HistoryReportService,
   ) {}
 
   @Get()
@@ -116,61 +236,7 @@ export class FaultsController {
     description:
       'Aggregates grouped fuse-opening faults within the selected date range and hierarchical scope (always intersected with the authenticated user scope, F-10 / F-65). When min_duration_filter=true, only faults strictly longer than the threshold (min_duration_minutes or FAULT_MIN_DURATION_MINUTES, default 1 minute) are included in counts, rankings, and average/maximum duration, and minimum_duration_filter.active is returned as true.',
   })
-  @ApiQuery({
-    name: 'from',
-    required: false,
-    type: String,
-    description:
-      'Inclusive start date-time (ISO 8601). Defaults to 30 days before "to".',
-  })
-  @ApiQuery({
-    name: 'to',
-    required: false,
-    type: String,
-    description:
-      'Inclusive end date-time (ISO 8601). Defaults to the current server time.',
-  })
-  @ApiQuery({
-    name: 'zone_id',
-    required: false,
-    type: Number,
-    description: 'Optional zone id scope filter (intersected with user scope).',
-  })
-  @ApiQuery({
-    name: 'substation_id',
-    required: false,
-    type: Number,
-    description:
-      'Optional substation id scope filter (intersected with user scope).',
-  })
-  @ApiQuery({
-    name: 'circuit_id',
-    required: false,
-    type: Number,
-    description:
-      'Optional circuit id scope filter (intersected with user scope).',
-  })
-  @ApiQuery({
-    name: 'node_id',
-    required: false,
-    type: String,
-    description:
-      'Optional node name scope filter (intersected with user scope).',
-  })
-  @ApiQuery({
-    name: 'min_duration_filter',
-    required: false,
-    type: Boolean,
-    description:
-      'Enable minimum-duration filter (F-69). Defaults to false.',
-  })
-  @ApiQuery({
-    name: 'min_duration_minutes',
-    required: false,
-    type: Number,
-    description:
-      'Optional positive threshold in minutes when min_duration_filter is active; defaults to FAULT_MIN_DURATION_MINUTES (1 minute).',
-  })
+  @ApiIndicatorsQueries()
   @ApiOkResponse({
     type: FaultIndicatorsResponseDto,
     description:
@@ -212,6 +278,100 @@ export class FaultsController {
       this.faultIndicatorsService as FaultIndicatorsService
     ).getIndicators(scope, parsedQuery);
   }
+
+  @Get('indicators/csv')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'CSV export of the historical fault report: header, indicators and every fault (US25 · SCRUM-327: F-76, F-78, F-79, F-80).',
+    description: `${EXPORT_DESCRIPTION} CSV: UTF-8 with byte order mark, comma separated, CRLF line ends, text always quoted; a text cell that a spreadsheet would evaluate (starting with = + - @, also after spaces, or with a tab or CR) is prefixed with an apostrophe.`,
+  })
+  @ApiIndicatorsQueries()
+  @ApiProduces('text/csv')
+  @ApiExportResponses(
+    'CSV file (text/csv; charset=utf-8) sent as an attachment: header and indicators block, an empty line, then the fault table.',
+  )
+  async downloadIndicatorsCsv(
+    @Req() request: Request,
+    @Query() query: Readonly<Record<string, unknown>>,
+  ): Promise<StreamableFile> {
+    const report = await this.historyReport(request, query);
+    return new StreamableFile(Buffer.from(reportCsv(report), 'utf8'), {
+      type: CSV_CONTENT_TYPE,
+      disposition: attachment(reportFileName(report, 'csv')),
+    });
+  }
+
+  @Get('indicators/xlsx')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'XLSX export of the historical fault report: header, indicators, every fault and the breakdowns (US25 · SCRUM-327: F-76, F-78, F-79, F-80).',
+    description: `${EXPORT_DESCRIPTION} XLSX sheets: Report (header and indicators), Faults (the same columns and rows as the CSV), By substation, By circuit and Node ranking. Numbers are numeric cells and text is string cells, never formulas, so identifiers keep their leading zeros.`,
+  })
+  @ApiIndicatorsQueries()
+  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiExportResponses(
+    `XLSX workbook (${XLSX_CONTENT_TYPE}) sent as an attachment.`,
+  )
+  async downloadIndicatorsXlsx(
+    @Req() request: Request,
+    @Query() query: Readonly<Record<string, unknown>>,
+  ): Promise<StreamableFile> {
+    const report = await this.historyReport(request, query);
+    return new StreamableFile(Buffer.from(reportXlsx(report)), {
+      type: XLSX_CONTENT_TYPE,
+      disposition: attachment(reportFileName(report, 'xlsx')),
+    });
+  }
+
+  /**
+   * The report of an export request: the indicators query rules (parseIndicatorsQuery), then
+   * HistoryReportService for scope, faults, metadata and coverage. It is complete before any file
+   * is written, so every error keeps its JSON body.
+   */
+  private async historyReport(
+    request: Request,
+    query: Readonly<Record<string, unknown>>,
+  ): Promise<HistoryReport> {
+    const parsedQuery = parseIndicatorsQuery(exportQueryParameters(query));
+    const userId = userIdOf(request);
+    const scope = await this.scopeService.resolve(userId);
+    return (this.historyReportService as HistoryReportService).build(
+      userId,
+      scope,
+      parsedQuery,
+    );
+  }
+}
+
+/** The indicators parameters of an export query; a repeated parameter is a 400. */
+function exportQueryParameters(
+  query: Readonly<Record<string, unknown>>,
+): Parameters<typeof parseIndicatorsQuery>[0] {
+  const single = (name: string): string | undefined => {
+    const value = query[name];
+    if (value === undefined || typeof value === 'string') return value;
+    throw new BadRequestException(`${name} must be a single value`);
+  };
+  return {
+    from: single('from'),
+    to: single('to'),
+    zoneId: single('zone_id'),
+    substationId: single('substation_id'),
+    circuitId: single('circuit_id'),
+    nodeId: single('node_id'),
+    minDurationFilter: single('min_duration_filter'),
+    minDurationMinutes: single('min_duration_minutes'),
+  };
+}
+
+function attachment(fileName: string): string {
+  return `attachment; filename="${fileName}"`;
 }
 
 function parseResolvedWindow(window: string | undefined): ResolvedWindow {
