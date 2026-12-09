@@ -5,9 +5,13 @@ CREATE TYPE user_role AS ENUM (
 );
 
 -- 2. Create the custom users table
+-- full_name (SCRUM-304/340): required by POST /users, but nullable here so accounts created before
+-- the column existed keep working. The backend adds the column on start to a database loaded
+-- before this change (src/auth/user.entity.ts, USERS_FULL_NAME_COLUMN_SQL). Keep both identical.
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
     username TEXT UNIQUE NOT NULL,
+    full_name TEXT,
     password_hash TEXT NOT NULL, 
     role user_role NOT NULL,
     is_active BOOLEAN DEFAULT TRUE,
@@ -48,10 +52,10 @@ CREATE TABLE IF NOT EXISTS login_lockouts (
 );
 
 -- 6. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
-INSERT INTO users (username, password_hash, role) 
-VALUES 
-    ('admin@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
-    ('client@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'consultation user');
+INSERT INTO users (username, full_name, password_hash, role)
+VALUES
+    ('admin@colbits.com', 'Colbits Administrator', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
+    ('client@colbits.com', 'Demo Client', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'consultation user');
 
 -- 7. Assign sample scope to the consultation user
 -- entity_id is the numeric id for zone, substation and circuit, and the node name for node.

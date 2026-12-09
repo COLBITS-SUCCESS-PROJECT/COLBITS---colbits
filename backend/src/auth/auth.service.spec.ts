@@ -14,7 +14,7 @@ import {
   SESSION_SECURITY_TABLES_SQL,
 } from './session-security';
 import { TokenBlacklist } from './token-blacklist.entity';
-import { User } from './user.entity';
+import { User, USERS_FULL_NAME_COLUMN_SQL } from './user.entity';
 
 const PASSWORD = 'adminpassword';
 const TEST_HASH_ROUNDS = 4;
@@ -71,6 +71,19 @@ describe('AuthService', () => {
   it('creates the session and lockout tables on start', async () => {
     await service.onModuleInit();
     expect(query).toHaveBeenCalledWith(SESSION_SECURITY_TABLES_SQL);
+  });
+
+  it('adds users.full_name on start, before the tables that reference users (SCRUM-340)', async () => {
+    await service.onModuleInit();
+    const statements = query.mock.calls.map(([text]) => text);
+    expect(statements).toEqual([
+      USERS_FULL_NAME_COLUMN_SQL,
+      SESSION_SECURITY_TABLES_SQL,
+    ]);
+    // Idempotent and non-destructive: it only adds the column when it is missing.
+    expect(USERS_FULL_NAME_COLUMN_SQL).toBe(
+      'ALTER TABLE public.users ADD COLUMN IF NOT EXISTS full_name TEXT',
+    );
   });
 
   it('refuses a setting that is not a positive whole number', () => {

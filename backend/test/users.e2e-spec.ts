@@ -2,6 +2,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
+import { USERS_FULL_NAME_COLUMN_SQL } from '../src/auth/user.entity';
 import {
   IsolatedApp,
   startIsolatedApp,
@@ -16,6 +17,10 @@ import {
 // management behavior (updates without role, scopes, last-administrator protection, admin-only
 // access) is unchanged.
 //
+// SCRUM-340: POST /users requires full_name, PATCH /users/:id can replace it but never clear it,
+// and every answer carries it (null only for an account created before the column existed). The
+// existing role, scope and access checks keep their answers.
+//
 // Expectations are checked on the HTTP answer and with plain SQL on the users and user_scopes
 // tables. The seed's circuit 1 and node 0000100001 are used as scope entities, so the spec keeps
 // working when scope entities are validated (SCRUM-301).
@@ -28,6 +33,8 @@ const LABEL = 'SCRUM-300 single administrator';
 // Generated per run for the throwaway users this spec creates, so no credential is in the code.
 const PASSWORD = randomBytes(18).toString('base64url');
 const PREFIX = 'users-e2e-';
+/** A valid name for the bodies whose checks are about something else. */
+const FULL_NAME = 'E2E Test User';
 const DOMAIN = '@test.local';
 const username = (name: string): string => `${PREFIX}${name}${DOMAIN}`;
 const USERS = {
@@ -47,6 +54,8 @@ const CREATE_ROLE_MESSAGE =
   "role must be omitted or be 'consultation user': new users are always consultation users (F-03)";
 const PATCH_ROLE_MESSAGE =
   'role cannot be changed: the platform has a single Colbits administrator (F-03)';
+const FULL_NAME_MESSAGE =
+  'full_name must be a non-empty string of at most 100 characters';
 
 /** Administrators other than the spec's own that the last-administrator test deactivated. */
 let deactivatedAdmins: number[] = [];
@@ -85,6 +94,7 @@ async function createUsers(dataSource: DataSource): Promise<void> {
 interface UserBody {
   id: number;
   username: string;
+  full_name: string | null;
   role: string;
   is_active: boolean;
   scopes: Array<{ entity_type: string; entity_id: string }>;
@@ -93,6 +103,7 @@ interface UserBody {
 interface UserRow {
   id: number;
   username: string;
+  full_name: string | null;
   role: string;
   is_active: boolean;
 }
@@ -131,14 +142,14 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
   const rowOf = async (name: string): Promise<UserRow | undefined> =>
     (
       (await dataSource().query(
-        'SELECT id, username, role::text AS role, is_active FROM users WHERE username = $1',
+        'SELECT id, username, full_name, role::text AS role, is_active FROM users WHERE username = $1',
         [name],
       )) as UserRow[]
     )[0];
   const rowById = async (id: number): Promise<UserRow | undefined> =>
     (
       (await dataSource().query(
-        'SELECT id, username, role::text AS role, is_active FROM users WHERE id = $1',
+        'SELECT id, username, full_name, role::text AS role, is_active FROM users WHERE id = $1',
         [id],
       )) as UserRow[]
     )[0];
@@ -149,7 +160,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
     )) as Array<{ entity_type: string; entity_id: string }>;
   const administrators = async (): Promise<UserRow[]> =>
     (await dataSource().query(
-      `SELECT id, username, role::text AS role, is_active FROM users
+      `SELECT id, username, full_name, role::text AS role, is_active FROM users
         WHERE role = 'Colbits administrator' ORDER BY id`,
     )) as UserRow[];
   /** The role inside a token, as GET /auth/profile reports it. */
@@ -189,6 +200,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
 
       const response = await post({
         username: name,
+        full_name: FULL_NAME,
         password: PASSWORD,
         scopes: SCOPES,
       }).expect(201);
@@ -222,6 +234,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
       expect(body).toEqual({
         id: body.id,
         username: name,
+        full_name: 'Paula Ríos',
         role: CONSULTATION_ROLE,
         is_active: true,
         scopes: SCOPES,
@@ -283,7 +296,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
         .set('Authorization', auth(tokens.admin))
         .set('Content-Type', 'application/json')
         .send(
-          `{"username":"${proto}","password":"${PASSWORD}","__proto__":{"role":"${ADMIN_ROLE}"}}`,
+          `{"username":"${proto}","full_name":"${FULL_NAME}","password":"${PASSWORD}","__proto__":{"role":"${ADMIN_ROLE}"}}`,
         );
       expect(protoResponse.status).toBe(201);
       expect(protoResponse.body.role).toBe(CONSULTATION_ROLE);
@@ -296,6 +309,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
         .set('Authorization', auth(tokens.admin))
         .send({
           username: other,
+          full_name: FULL_NAME,
           password: PASSWORD,
           Role: ADMIN_ROLE,
           roles: [ADMIN_ROLE],
@@ -307,6 +321,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
       const fields = username('account-fields');
       const response = await post({
         username: fields,
+        full_name: FULL_NAME,
         password: PASSWORD,
         id: ids.admin,
         is_active: false,
@@ -328,6 +343,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
     beforeAll(async () => {
       const response = await post({
         username: username('patch-target'),
+        full_name: FULL_NAME,
         password: PASSWORD,
         scopes: SCOPES,
       }).expect(201);
@@ -384,6 +400,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
       expect(edited.body).toEqual({
         id: target,
         username: renamed,
+        full_name: 'Renamed User',
         role: CONSULTATION_ROLE,
         is_active: true,
         scopes: newScopes,
@@ -425,6 +442,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
     it('ignores a role sent to PUT /users/:id/scopes and PATCH /users/:id/deactivate', async () => {
       const response = await post({
         username: username('other-routes'),
+        full_name: FULL_NAME,
         password: PASSWORD,
       }).expect(201);
       const id = (response.body as UserBody).id;
@@ -485,6 +503,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
 
       const response = await post({
         username: username('every-level'),
+        full_name: FULL_NAME,
         password: PASSWORD,
         scopes,
       }).expect(201);
@@ -497,6 +516,7 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
 
       const response = await post({
         username: name,
+        full_name: FULL_NAME,
         password: PASSWORD,
         scopes: [...SCOPES, ...MISSING],
       }).expect(400);
@@ -508,7 +528,12 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
     it('PATCH /users/:id and PUT /users/:id/scopes reject missing entities with 400 and write nothing', async () => {
       const name = username('keeps-scopes');
       const id = (
-        (await post({ username: name, password: PASSWORD, scopes: SCOPES })
+        (await post({
+          username: name,
+          full_name: FULL_NAME,
+          password: PASSWORD,
+          scopes: SCOPES,
+        })
           .expect(201)
           .then((r) => r.body)) as UserBody
       ).id;
@@ -618,6 +643,209 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
         .expect(401);
 
       expect(await rowOf(name)).toBeUndefined();
+    });
+  });
+
+  describe('full_name (SCRUM-340)', () => {
+    const INVALID: Array<[string, unknown]> = [
+      ['null', null],
+      ['an empty string', ''],
+      ['whitespace only', '   '],
+      ['a number', 42],
+      ['an array', ['Paula Ríos']],
+      ['101 characters', 'a'.repeat(101)],
+    ];
+    const slug = (label: string) => label.replace(/\W+/g, '-');
+
+    const getUser = async (id: number): Promise<UserBody> =>
+      (
+        await request(server())
+          .get(`/users/${id}`)
+          .set('Authorization', auth(tokens.admin))
+          .expect(200)
+      ).body as UserBody;
+    const listedUser = async (id: number): Promise<UserBody | undefined> =>
+      (
+        (
+          await request(server())
+            .get('/users')
+            .set('Authorization', auth(tokens.admin))
+            .expect(200)
+        ).body as UserBody[]
+      ).find((user) => user.id === id);
+
+    it('round-trips through POST, GET /users/:id, GET /users and PATCH, trimmed and stored', async () => {
+      const name = username('full-name-round-trip');
+
+      const created = await post({
+        username: name,
+        full_name: '  Paula Ríos  ',
+        password: PASSWORD,
+        scopes: SCOPES,
+      }).expect(201);
+      const id = (created.body as UserBody).id;
+      expect(created.body).toMatchObject({ full_name: 'Paula Ríos' });
+      expect((await rowById(id))?.full_name).toBe('Paula Ríos');
+      expect(await getUser(id)).toEqual({
+        id,
+        username: name,
+        full_name: 'Paula Ríos',
+        role: CONSULTATION_ROLE,
+        is_active: true,
+        scopes: SCOPES,
+      });
+      expect((await listedUser(id))?.full_name).toBe('Paula Ríos');
+
+      const edited = await patch(id, { full_name: 'Paula Ríos Gómez' }).expect(
+        200,
+      );
+      expect(edited.body).toMatchObject({
+        full_name: 'Paula Ríos Gómez',
+        scopes: SCOPES,
+      });
+      expect((await getUser(id)).full_name).toBe('Paula Ríos Gómez');
+      expect(await rowById(id)).toMatchObject({
+        username: name,
+        full_name: 'Paula Ríos Gómez',
+        role: CONSULTATION_ROLE,
+        is_active: true,
+      });
+
+      // A PATCH without full_name keeps it.
+      await patch(id, { is_active: true }).expect(200);
+      expect((await rowById(id))?.full_name).toBe('Paula Ríos Gómez');
+      await login(name).expect(200);
+    });
+
+    it('POST rejects a body without full_name with 400 and stores nothing', async () => {
+      const name = username('full-name-missing');
+
+      const response = await post({
+        username: name,
+        password: PASSWORD,
+        scopes: SCOPES,
+      }).expect(400);
+
+      expect(response.body.message).toBe(FULL_NAME_MESSAGE);
+      expect(await rowOf(name)).toBeUndefined();
+    });
+
+    it.each(INVALID)(
+      'POST rejects full_name as %s with 400 and stores nothing',
+      async (label, fullName) => {
+        const name = username(`full-name-post-${slug(label)}`);
+
+        const response = await post({
+          username: name,
+          full_name: fullName,
+          password: PASSWORD,
+        }).expect(400);
+
+        expect(response.body.message).toBe(FULL_NAME_MESSAGE);
+        expect(await rowOf(name)).toBeUndefined();
+      },
+    );
+
+    describe('PATCH rejects an invalid name', () => {
+      let id: number;
+
+      beforeAll(async () => {
+        id = (
+          (
+            await post({
+              username: username('full-name-patch'),
+              full_name: 'Stored Name',
+              password: PASSWORD,
+              scopes: SCOPES,
+            }).expect(201)
+          ).body as UserBody
+        ).id;
+      });
+
+      it.each(INVALID)(
+        'as %s with 400, even with other valid changes, and changes nothing',
+        async (label, fullName) => {
+          const before = await rowById(id);
+
+          const response = await patch(id, {
+            full_name: fullName,
+            username: username(`full-name-renamed-${slug(label)}`),
+            is_active: false,
+            scopes: [{ entity_type: 'circuit', entity_id: '1' }],
+          }).expect(400);
+
+          expect(response.body.message).toBe(FULL_NAME_MESSAGE);
+          expect(await rowById(id)).toEqual(before);
+          expect(before?.full_name).toBe('Stored Name');
+          expect(await scopesOf(id)).toEqual(SCOPES);
+        },
+      );
+    });
+
+    it('keeps working for an account created before the column existed', async () => {
+      // Inserted the way the seed and older code did: no full_name.
+      const name = username('legacy');
+      const hash = await bcrypt.hash(PASSWORD, 10);
+      const [{ id }] = (await dataSource().query(
+        `INSERT INTO users (username, password_hash, role, is_active)
+         VALUES ($1, $2, $3, TRUE) RETURNING id`,
+        [name, hash, CONSULTATION_ROLE],
+      )) as Array<{ id: number }>;
+      await dataSource().query(
+        `INSERT INTO user_scopes (user_id, entity_type, entity_id) VALUES ($1, 'circuit', '1')`,
+        [id],
+      );
+      const circuitScope = [{ entity_type: 'circuit', entity_id: '1' }];
+
+      // Login, its token and the user-management answers still work, with full_name null.
+      const token = await tokenOf(name);
+      expect(await tokenRole(token)).toBe(CONSULTATION_ROLE);
+      expect(await getUser(id)).toEqual({
+        id,
+        username: name,
+        full_name: null,
+        role: CONSULTATION_ROLE,
+        is_active: true,
+        scopes: circuitScope,
+      });
+      expect((await listedUser(id))?.full_name).toBeNull();
+
+      // Updating something else leaves the name unset.
+      const other = await patch(id, { is_active: true }).expect(200);
+      expect(other.body).toMatchObject({
+        full_name: null,
+        scopes: circuitScope,
+      });
+
+      // An administrator can name it later.
+      await patch(id, { full_name: 'Carlos Pérez' }).expect(200);
+      expect(await rowById(id)).toMatchObject({
+        full_name: 'Carlos Pérez',
+        role: CONSULTATION_ROLE,
+        is_active: true,
+      });
+      expect(await scopesOf(id)).toEqual(circuitScope);
+      await login(name).expect(200);
+    });
+
+    it('the startup column upgrade is idempotent and keeps every account as it is', async () => {
+      const snapshot = async () =>
+        (await dataSource().query(
+          'SELECT id, username, full_name, password_hash, role::text AS role, is_active FROM users ORDER BY id',
+        )) as unknown[];
+      const before = await snapshot();
+      expect(before.length).toBeGreaterThan(0);
+
+      // The app already ran it once on start; running it again changes nothing.
+      await dataSource().query(USERS_FULL_NAME_COLUMN_SQL);
+      await dataSource().query(USERS_FULL_NAME_COLUMN_SQL);
+
+      expect(await snapshot()).toEqual(before);
+      const columns = (await dataSource().query(
+        `SELECT data_type, is_nullable FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'full_name'`,
+      )) as Array<{ data_type: string; is_nullable: string }>;
+      expect(columns).toEqual([{ data_type: 'text', is_nullable: 'YES' }]);
     });
   });
 
