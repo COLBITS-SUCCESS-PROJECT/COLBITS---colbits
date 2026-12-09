@@ -35,10 +35,19 @@ export interface CoverageDeviceRow {
  * longer than the threshold between consecutive records ([previous, next] pairs, oldest first).
  * Records are read by stable custom_id (F-75): falcon_values through idx_falcon_values_custom_id;
  * the three SMAC tables (TD-07) through their left(custom_id, 10) node indexes, as in
- * node-telemetry.service.ts (the left() predicate is redundant with the custom_id match).
+ * node-telemetry.service.ts (the left() predicate is redundant with the custom_id match). The
+ * records of the three SMAC tables form one sequence per transformer.
  * $1 text[] fuses; $2 text[] transformer node prefixes; $3 text[] transformers; $4 from;
  * $5 end; $6 Falcon threshold in seconds; $7 SMAC threshold in seconds.
  * A device without any record in that range returns no row.
+ *
+ * Performance (an annual whole-network report reads millions of records): the records of a device
+ * are first reduced to slices one threshold wide (date_bin from from − threshold, exact
+ * microsecond arithmetic, same interval as the gap comparison), keeping each slice's first and last
+ * record. Two records of one slice are less than a threshold apart, so a gap longer than the
+ * threshold always runs from the last record of a slice to the first record of the next non-empty
+ * slice: comparing consecutive slices finds exactly the gaps that comparing consecutive records
+ * finds, and the first and last records are unchanged.
  */
 export const COVERAGE_RECORDS_SQL = `
   WITH records AS (
@@ -69,22 +78,42 @@ export const COVERAGE_RECORDS_SQL = `
       AND v.recorded_at >= $4::timestamptz - make_interval(secs => $7::double precision)
       AND v.recorded_at <= $5::timestamptz
   ),
-  ordered AS (
+  thresholds AS (
     SELECT r.kind,
            r.custom_id,
            r.recorded_at,
-           lag(r.recorded_at) OVER (PARTITION BY r.kind, r.custom_id ORDER BY r.recorded_at) AS previous_at,
            make_interval(secs => CASE r.kind WHEN 'falcon' THEN $6::double precision
                                              ELSE $7::double precision END) AS threshold
     FROM records r
+  ),
+  slices AS (
+    SELECT t.kind,
+           t.custom_id,
+           t.threshold,
+           min(t.recorded_at) AS first_at,
+           max(t.recorded_at) AS last_at
+    FROM thresholds t
+    GROUP BY t.kind,
+             t.custom_id,
+             t.threshold,
+             date_bin(t.threshold, t.recorded_at, $4::timestamptz - t.threshold)
+  ),
+  ordered AS (
+    SELECT s.kind,
+           s.custom_id,
+           s.threshold,
+           s.first_at,
+           s.last_at,
+           lag(s.last_at) OVER (PARTITION BY s.kind, s.custom_id ORDER BY s.first_at) AS previous_at
+    FROM slices s
   )
   SELECT o.kind,
          o.custom_id,
-         min(o.recorded_at) AS first_at,
-         max(o.recorded_at) AS last_at,
+         min(o.first_at) AS first_at,
+         max(o.last_at) AS last_at,
          COALESCE(
-           jsonb_agg(jsonb_build_array(o.previous_at, o.recorded_at) ORDER BY o.recorded_at)
-             FILTER (WHERE o.recorded_at - o.previous_at > o.threshold),
+           jsonb_agg(jsonb_build_array(o.previous_at, o.first_at) ORDER BY o.first_at)
+             FILTER (WHERE o.first_at - o.previous_at > o.threshold),
            '[]'::jsonb
          ) AS gaps
   FROM ordered o
