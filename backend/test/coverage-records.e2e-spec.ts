@@ -235,7 +235,7 @@ describe('Coverage records query (SCRUM-327 · F-78, threshold slices)', () => {
   });
 
   it('reads only the requested devices: neighbours on the same node neither appear nor fill gaps', () => {
-    expect(Object.keys(compact(rows)).sort()).toEqual(
+    expect(Object.keys(compact(rows)).sort((a, b) => a.localeCompare(b))).toEqual(
       [
         `falcon:${FUSE.MULTI}`,
         `falcon:${FUSE.BOUNDARY}`,
@@ -245,7 +245,7 @@ describe('Coverage records query (SCRUM-327 · F-78, threshold slices)', () => {
         `falcon:${FUSE.FALCON_4H}`,
         `smac:${TRAFO.SMAC_4H}`,
         `smac:${TRAFO.SMAC_3T}`,
-      ].sort(),
+      ].sort((a, b) => a.localeCompare(b)),
     );
   });
 

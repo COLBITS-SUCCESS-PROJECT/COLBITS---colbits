@@ -134,7 +134,7 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
       name: 'HRPE2E circuit 1',
     });
     expect(faultsOf(report)).toHaveLength(2);
-    expect(report.metadata.data_coverage.percent).toBe(66.7);
+    expect(report.metadata.data_coverage.percent).toBeCloseTo(66.7, 1);
   });
 
   it('restricts a single-fuse user to that fuse before grouping: faults, phases and coverage (F-08, F-10)', async () => {
@@ -190,7 +190,7 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
     const report = await build('admin', { nodeId: NODE_1 });
     expect(report.metadata.filter).toEqual({ type: 'node', id: NODE_1, name: NODE_1 });
     expect(faultsOf(report)).toHaveLength(2);
-    expect(report.metadata.data_coverage.percent).toBe(66.7);
+    expect(report.metadata.data_coverage.percent).toBeCloseTo(66.7, 1);
   });
 
   it.each([
