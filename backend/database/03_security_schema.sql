@@ -52,10 +52,14 @@ CREATE TABLE IF NOT EXISTS login_lockouts (
 );
 
 -- 6. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
-INSERT INTO users (username, full_name, password_hash, role)
-VALUES
-    ('admin@colbits.com', 'Colbits Administrator', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
-    ('client@colbits.com', 'Demo Client', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'consultation user');
+INSERT INTO users (username, password_hash, role) 
+VALUES 
+    ('admin@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
+    ('client@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'consultation user');
+
+-- Names of the test accounts (SCRUM-340), set apart so the rows above stay as they were.
+UPDATE users SET full_name = 'Colbits Administrator' WHERE username = 'admin@colbits.com';
+UPDATE users SET full_name = 'Demo Client' WHERE username = 'client@colbits.com';
 
 -- 7. Assign sample scope to the consultation user
 -- entity_id is the numeric id for zone, substation and circuit, and the node name for node.
