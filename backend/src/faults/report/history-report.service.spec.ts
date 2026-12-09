@@ -6,6 +6,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
 import { User } from '../../auth/user.entity';
+import type { HistoryResponseDto } from '../../history/dto/history.dto';
 import type { HistoryService } from '../../history/history.service';
 import { Node } from '../../nodes/node.entity';
 import { ScopeContext } from '../../scope/scope.types';
@@ -44,7 +45,16 @@ const INDICATORS = {
     threshold_seconds: 60,
   },
   total_faults: 0,
+  node_ranking: [],
+  longest_faults: [],
 } as unknown as FaultIndicatorsResponseDto;
+
+const HISTORY = {
+  interval: 'day',
+  totals: { fuse_faults: 1, voltage_alarms: 2 },
+  series: [],
+  phase_distribution: { single_phase: 1, two_phase: 0, three_phase: 0, unclassified: 0 },
+} as unknown as HistoryResponseDto;
 
 interface Setup {
   user?: Partial<User> | null;
@@ -100,6 +110,10 @@ function setup(options: Setup = {}) {
       calls.push('resolveTransformerArea');
       if (options.resolveError) throw options.resolveError;
       return transformerArea;
+    }),
+    history: jest.fn(async () => {
+      calls.push('history');
+      return HISTORY;
     }),
   };
   const faultIndicatorsService = {
@@ -333,6 +347,64 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
     );
     expect(report.metadata.data_coverage.percent).toBeNull();
     expect(calls).not.toContain('records');
+  });
+});
+
+describe('HistoryReportService.buildPdfData (SCRUM-329 · F-77, F-79, F-80)', () => {
+  it('builds the report first, then reads the charts over the half-open range with the same now', async () => {
+    const { service, calls, historyService, faultIndicatorsService } = setup({
+      filterName: 'Circuit 7',
+    });
+
+    const data = await service.buildPdfData(7, RESTRICTED, query({ circuitId: 7 }), NOW);
+
+    expect(calls.at(-1)).toBe('history');
+    expect(calls.indexOf('indicators')).toBeLessThan(calls.indexOf('history'));
+    expect(faultIndicatorsService.indicatorsForArea).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      NOW,
+    );
+    expect(historyService.history).toHaveBeenCalledTimes(1);
+    expect(historyService.history).toHaveBeenCalledWith(
+      RESTRICTED,
+      {
+        from: FROM,
+        to: new Date(TO.getTime() + 1),
+        interval: 'day',
+        selection: { zoneIds: [], substationIds: [], circuitIds: [7], nodes: [] },
+      },
+      NOW,
+    );
+
+    expect(data.metadata.generated_at).toBe(toBogotaIso(NOW));
+    expect(data.indicators.total_faults).toBe(0);
+    expect(data.charts).toMatchObject({ totals: HISTORY.totals, phase_distribution: HISTORY.phase_distribution });
+    expect(data.charts.rules.period).toEqual({
+      from: toBogotaIso(FROM),
+      to: toBogotaIso(new Date(TO.getTime() + 1)),
+      to_inclusive: false,
+    });
+  });
+
+  it('reads no chart data when the selection is rejected (404)', async () => {
+    const { service, historyService } = setup({
+      resolveError: new NotFoundException('Selected scope element not found'),
+    });
+
+    await expect(
+      service.buildPdfData(7, RESTRICTED, query({ circuitId: 99 }), NOW),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(historyService.history).not.toHaveBeenCalled();
+  });
+
+  it('reads no chart data for more than one scope filter (400)', async () => {
+    const { service, historyService } = setup();
+
+    await expect(
+      service.buildPdfData(7, RESTRICTED, query({ circuitId: 7, nodeId: 'N1' }), NOW),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(historyService.history).not.toHaveBeenCalled();
   });
 });
 
