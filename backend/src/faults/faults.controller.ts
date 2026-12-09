@@ -16,7 +16,6 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
-  ApiProduces,
   ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -24,6 +23,7 @@ import {
 import type { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
+import { MAX_RANGE_DAYS } from '../history/history-params';
 import { ScopeService } from '../scope/scope.service';
 import { ActiveFaultsService } from './active-faults.service';
 import { FaultIndicatorsResponseDto } from './dto/fault-indicators.dto';
@@ -57,6 +57,8 @@ const EXPORT_DESCRIPTION =
   'Only data inside the user scope is included, in rows, totals and aggregates (F-10, F-80); a device-level assignment ' +
   'restricts faults and coverage to the authorized devices. At most one of zone_id, substation_id, circuit_id and ' +
   'node_id is accepted (400 otherwise); an unknown element and one outside the scope give the same 404. ' +
+  'The range from to to may not exceed 366 days (the GET /history limit; 400 otherwise): 366 inclusive Bogotá days ' +
+  'from 00:00:00 to 23:59:59.999 are accepted. Without from, the period is the 30 days before to. ' +
   'Data coverage, provisional definition pending Product Owner confirmation: the share of device-time with data in the ' +
   'period up to the report time, over the authorized installed devices (fuses and transformers with a device ' +
   'assigned); each record covers its device inactivity threshold after it (FALCON_INACTIVITY_HOURS, ' +
@@ -65,17 +67,20 @@ const EXPORT_DESCRIPTION =
   'current time changes as time passes, because open faults are measured up to now. Responses are not cached ' +
   '(Cache-Control: no-store); errors are JSON.';
 
-/** Responses shared by the CSV and XLSX exports; the 200 body is the file. */
-function ApiExportResponses(fileDescription: string): MethodDecorator {
+/**
+ * Responses shared by the CSV and XLSX exports: only the 200 body is the file (contentType); the
+ * error responses keep the default application/json of ErrorResponseDto.
+ */
+function ApiExportResponses(contentType: string, fileDescription: string): MethodDecorator {
   return applyDecorators(
     ApiOkResponse({
       description: fileDescription,
-      schema: { type: 'string', format: 'binary' },
+      content: { [contentType]: { schema: { type: 'string', format: 'binary' } } },
     }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
       description:
-        'Invalid date range, scope filter id or minimum-duration parameter, a repeated parameter, or more than one scope filter.',
+        'Invalid date range or a range longer than 366 days, scope filter id or minimum-duration parameter, a repeated parameter, or more than one scope filter.',
     }),
     ApiUnauthorizedResponse({
       type: ErrorResponseDto,
@@ -89,69 +94,82 @@ function ApiExportResponses(fileDescription: string): MethodDecorator {
   );
 }
 
-/** Query parameters shared by GET /faults/indicators and its CSV and XLSX exports. */
+/** Query parameters shared by GET /faults/indicators and its CSV and XLSX exports, in document order. */
+function indicatorsQueries(): MethodDecorator[] {
+  return [
+    ApiQuery({
+      name: 'from',
+      required: false,
+      type: String,
+      description:
+        'Inclusive start date-time (ISO 8601). Defaults to 30 days before "to".',
+    }),
+    ApiQuery({
+      name: 'to',
+      required: false,
+      type: String,
+      description:
+        'Inclusive end date-time (ISO 8601). Defaults to the current server time.',
+    }),
+    ApiQuery({
+      name: 'zone_id',
+      required: false,
+      type: Number,
+      description: 'Optional zone id scope filter (intersected with user scope).',
+    }),
+    ApiQuery({
+      name: 'substation_id',
+      required: false,
+      type: Number,
+      description:
+        'Optional substation id scope filter (intersected with user scope).',
+    }),
+    ApiQuery({
+      name: 'circuit_id',
+      required: false,
+      type: Number,
+      description:
+        'Optional circuit id scope filter (intersected with user scope).',
+    }),
+    ApiQuery({
+      name: 'node_id',
+      required: false,
+      type: String,
+      description:
+        'Optional node name scope filter (intersected with user scope).',
+    }),
+    ApiQuery({
+      name: 'min_duration_filter',
+      required: false,
+      type: Boolean,
+      description:
+        'Enable minimum-duration filter (F-69). Defaults to false.',
+    }),
+    ApiQuery({
+      name: 'min_duration_minutes',
+      required: false,
+      type: Number,
+      description:
+        'Optional positive threshold in minutes when min_duration_filter is active; defaults to FAULT_MIN_DURATION_MINUTES (1 minute).',
+    }),
+  ];
+}
+
+/**
+ * GET /faults/indicators: the list applied in reverse keeps the parameter metadata exactly as it
+ * was with one stacked @ApiQuery per parameter (decorators run bottom-up). Its document order then
+ * follows the @Query() arguments of the method.
+ */
 function ApiIndicatorsQueries(): MethodDecorator {
-  // Stacked decorators run bottom-up, so the list is applied in reverse: the parameter metadata
-  // of GET /faults/indicators stays exactly as it was with one @ApiQuery per parameter.
-  return applyDecorators(
-    ...[
-      ApiQuery({
-        name: 'from',
-        required: false,
-        type: String,
-        description:
-          'Inclusive start date-time (ISO 8601). Defaults to 30 days before "to".',
-      }),
-      ApiQuery({
-        name: 'to',
-        required: false,
-        type: String,
-        description:
-          'Inclusive end date-time (ISO 8601). Defaults to the current server time.',
-      }),
-      ApiQuery({
-        name: 'zone_id',
-        required: false,
-        type: Number,
-        description: 'Optional zone id scope filter (intersected with user scope).',
-      }),
-      ApiQuery({
-        name: 'substation_id',
-        required: false,
-        type: Number,
-        description:
-          'Optional substation id scope filter (intersected with user scope).',
-      }),
-      ApiQuery({
-        name: 'circuit_id',
-        required: false,
-        type: Number,
-        description:
-          'Optional circuit id scope filter (intersected with user scope).',
-      }),
-      ApiQuery({
-        name: 'node_id',
-        required: false,
-        type: String,
-        description:
-          'Optional node name scope filter (intersected with user scope).',
-      }),
-      ApiQuery({
-        name: 'min_duration_filter',
-        required: false,
-        type: Boolean,
-        description:
-          'Enable minimum-duration filter (F-69). Defaults to false.',
-      }),
-      ApiQuery({
-        name: 'min_duration_minutes',
-        required: false,
-        type: Number,
-        description:
-          'Optional positive threshold in minutes when min_duration_filter is active; defaults to FAULT_MIN_DURATION_MINUTES (1 minute).',
-      }),
-    ].reverse(),
-  );
+  return applyDecorators(...indicatorsQueries().reverse());
+}
+
+/**
+ * The exports take the whole query as one @Query() object, so the document order is the metadata
+ * order: the list is applied as written.
+ */
+function ApiExportQueries(): MethodDecorator {
+  return applyDecorators(...indicatorsQueries());
 }
 
 @Controller('faults')
@@ -286,11 +304,16 @@ export class FaultsController {
   @ApiOperation({
     summary:
       'CSV export of the historical fault report: header, indicators and every fault (US25 · SCRUM-327: F-76, F-78, F-79, F-80).',
-    description: `${EXPORT_DESCRIPTION} CSV: UTF-8 with byte order mark, comma separated, CRLF line ends, text always quoted; a text cell that a spreadsheet would evaluate (starting with = + - @, also after spaces, or with a tab or CR) is prefixed with an apostrophe.`,
+    description: `${EXPORT_DESCRIPTION} CSV: UTF-8 with byte order mark, comma separated, CRLF line ends, text always quoted; a text cell that a spreadsheet would evaluate (starting with = + - @, also after spaces, or with a tab or CR) is prefixed with an apostrophe. ` +
+      'Spreadsheet use: the CSV is meant for data tools; for Microsoft Excel use the XLSX. When Excel opens this CSV ' +
+      'directly, it converts digit-only text such as node codes to numbers (0000400009 becomes 400009), it shows the ' +
+      'protective apostrophe as part of the text, and with a regional list separator other than the comma (for ' +
+      'example Spanish (Colombia), which uses ;) it may put each line in a single column. The format stays standard ' +
+      'comma-separated CSV.',
   })
-  @ApiIndicatorsQueries()
-  @ApiProduces('text/csv')
+  @ApiExportQueries()
   @ApiExportResponses(
+    CSV_CONTENT_TYPE,
     'CSV file (text/csv; charset=utf-8) sent as an attachment: header and indicators block, an empty line, then the fault table.',
   )
   async downloadIndicatorsCsv(
@@ -313,9 +336,9 @@ export class FaultsController {
       'XLSX export of the historical fault report: header, indicators, every fault and the breakdowns (US25 · SCRUM-327: F-76, F-78, F-79, F-80).',
     description: `${EXPORT_DESCRIPTION} XLSX sheets: Report (header and indicators), Faults (the same columns and rows as the CSV), By substation, By circuit and Node ranking. Numbers are numeric cells and text is string cells, never formulas, so identifiers keep their leading zeros.`,
   })
-  @ApiIndicatorsQueries()
-  @ApiProduces(XLSX_CONTENT_TYPE)
+  @ApiExportQueries()
   @ApiExportResponses(
+    XLSX_CONTENT_TYPE,
     `XLSX workbook (${XLSX_CONTENT_TYPE}) sent as an attachment.`,
   )
   async downloadIndicatorsXlsx(
@@ -339,6 +362,7 @@ export class FaultsController {
     query: Readonly<Record<string, unknown>>,
   ): Promise<HistoryReport> {
     const parsedQuery = parseIndicatorsQuery(exportQueryParameters(query));
+    assertExportRange(parsedQuery);
     const userId = userIdOf(request);
     const scope = await this.scopeService.resolve(userId);
     return (this.historyReportService as HistoryReportService).build(
@@ -368,6 +392,19 @@ function exportQueryParameters(
     minDurationFilter: single('min_duration_filter'),
     minDurationMinutes: single('min_duration_minutes'),
   };
+}
+
+/**
+ * Exports only: the range limit of GET /history (MAX_RANGE_DAYS, same rule and message), so a report
+ * stays within the longest period the frontend offers (366 inclusive days). Checked before any read.
+ * GET /faults/indicators keeps accepting any range.
+ */
+function assertExportRange(query: FaultIndicatorsQuery): void {
+  if (query.to.getTime() - query.from.getTime() > MAX_RANGE_DAYS * DAY_MS) {
+    throw new BadRequestException(
+      `The range between from and to must not exceed ${MAX_RANGE_DAYS} days`,
+    );
+  }
 }
 
 function attachment(fileName: string): string {

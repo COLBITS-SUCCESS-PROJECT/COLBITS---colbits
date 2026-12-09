@@ -268,15 +268,15 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
     expect(REPORT_ROW_DEFINITION).toMatch(/^Provisional:/);
   });
 
-  it('shows the minimum-duration threshold only when the filter is active', () => {
+  it('declares the minimum-duration filter active, with its threshold, only when it is active (F-54)', () => {
     const active = summaryRows(
       report(undefined, {
         minimum_duration_filter: { active: true, threshold_minutes: 2.5 },
       }),
     );
-    expect(active).toContainEqual(['Minimum duration filter (minutes)', 2.5]);
+    expect(active).toContainEqual(['Minimum duration filter', 'Active (2.5 minutes)']);
     expect(summaryRows(report()).map(([label]) => label)).not.toContain(
-      'Minimum duration filter (minutes)',
+      'Minimum duration filter',
     );
   });
 
@@ -410,7 +410,7 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
           minimum_duration_filter: { active: true, threshold_minutes: 1 },
         }),
       ),
-    ).toContain('\r\n"Minimum duration filter (minutes)",1\r\n');
+    ).toContain('\r\n"Minimum duration filter","Active (1 minutes)"\r\n');
   });
 
   it('writes every fault, without limit', () => {

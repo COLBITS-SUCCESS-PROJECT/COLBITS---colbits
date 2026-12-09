@@ -76,7 +76,7 @@ function filterText(filter: HistoryReport['metadata']['filter']): string {
 
 /**
  * Header block (F-78) followed by the indicators (F-68 to F-70): label and value pairs.
- * The minimum-duration line is only present when the filter is active.
+ * The minimum-duration line is only present when the filter is active, and states it (F-54).
  */
 export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
   const { metadata, indicators } = report;
@@ -93,8 +93,8 @@ export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
   ];
   if (metadata.minimum_duration_filter.active) {
     rows.push([
-      'Minimum duration filter (minutes)',
-      metadata.minimum_duration_filter.threshold_minutes,
+      'Minimum duration filter',
+      `Active (${metadata.minimum_duration_filter.threshold_minutes} minutes)`,
     ]);
   }
   rows.push(

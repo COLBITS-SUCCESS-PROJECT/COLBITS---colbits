@@ -1,10 +1,14 @@
 import {
   BadRequestException,
+  INestApplication,
   StreamableFile,
   UnauthorizedException,
 } from '@nestjs/common';
+import { DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
 import { strFromU8, unzipSync } from 'fflate';
 import type { Request } from 'express';
+import { AuthGuard } from '../auth/auth.guard';
 import { ScopeService } from '../scope/scope.service';
 import { ScopeContext } from '../scope/scope.types';
 import { ActiveFaultsService } from './active-faults.service';
@@ -148,6 +152,69 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     expect(historyReportService.build).not.toHaveBeenCalled();
   });
 
+  describe('range limit of GET /history (366 days), exports only', () => {
+    const LIMIT_MESSAGE = 'The range between from and to must not exceed 366 days';
+
+    it.each([
+      ['exactly 366 days', '2025-01-01T00:00:00Z', '2026-01-02T00:00:00Z'],
+      // The longest frontend selection: 366 inclusive Bogotá days (periodRange.ts).
+      ['366 inclusive Bogotá days', '2025-12-09T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
+    ])('accepts %s in both formats', async (_label, from, to) => {
+      const { controller, historyReportService } = controllerWith();
+
+      await controller.downloadIndicatorsCsv(requestFor(2), { from, to });
+      await controller.downloadIndicatorsXlsx(requestFor(2), { from, to });
+
+      expect(historyReportService.build).toHaveBeenCalledTimes(2);
+    });
+
+    it('accepts the default period of 30 days before to', async () => {
+      const { controller, historyReportService } = controllerWith();
+      await controller.downloadIndicatorsCsv(requestFor(2), { to: '2026-12-09T00:00:00Z' });
+      expect(historyReportService.build).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['366 days and 1 ms', '2025-01-01T00:00:00Z', '2026-01-02T00:00:00.001Z'],
+      ['367 inclusive Bogotá days', '2025-12-08T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
+      ['two years', '2024-12-09T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
+    ])('rejects %s with 400 before resolving the scope', async (_label, from, to) => {
+      for (const download of ['downloadIndicatorsCsv', 'downloadIndicatorsXlsx'] as const) {
+        const { controller, scopeService, historyReportService } = controllerWith();
+
+        const promise = controller[download](requestFor(2), { from, to });
+
+        await expect(promise).rejects.toBeInstanceOf(BadRequestException);
+        await expect(promise).rejects.toThrow(LIMIT_MESSAGE);
+        expect(scopeService.resolve).not.toHaveBeenCalled();
+        expect(historyReportService.build).not.toHaveBeenCalled();
+      }
+    });
+
+    it('keeps GET /faults/indicators without a range limit', async () => {
+      const getIndicators = jest.fn().mockResolvedValue(REPORT.indicators);
+      const controller = new FaultsController(
+        {} as ActiveFaultsService,
+        { resolve: jest.fn().mockResolvedValue(SCOPE) } as unknown as ScopeService,
+        { getIndicators } as unknown as FaultIndicatorsService,
+      );
+
+      await controller.getIndicators(
+        requestFor(2),
+        '2024-12-09T00:00:00-05:00',
+        '2026-12-09T23:59:59.999-05:00',
+      );
+
+      expect(getIndicators).toHaveBeenCalledWith(
+        SCOPE,
+        expect.objectContaining({
+          from: new Date('2024-12-09T05:00:00.000Z'),
+          to: new Date('2026-12-10T04:59:59.999Z'),
+        }),
+      );
+    });
+  });
+
   it('rejects a request without a valid user id with 401', async () => {
     const { controller } = controllerWith();
     await expect(
@@ -171,7 +238,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     },
   );
 
-  it('keeps the documented query parameters of GET /faults/indicators', () => {
+  it('keeps the query parameter metadata of GET /faults/indicators and lists the export ones in order', () => {
     const names = (method: string): string[] =>
       (
         Reflect.getMetadata(
@@ -180,19 +247,95 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
         ) as Array<{ name: string }>
       ).map((parameter) => parameter.name);
 
-    // Same order as the former stacked @ApiQuery decorators (applied bottom-up).
-    const indicators = [
-      'min_duration_minutes',
-      'min_duration_filter',
-      'node_id',
-      'circuit_id',
-      'substation_id',
-      'zone_id',
-      'to',
-      'from',
-    ];
-    expect(names('getIndicators')).toEqual(indicators);
-    expect(names('downloadIndicatorsCsv')).toEqual(indicators);
-    expect(names('downloadIndicatorsXlsx')).toEqual(indicators);
+    // GET /faults/indicators: same metadata as the former stacked @ApiQuery decorators (bottom-up).
+    expect(names('getIndicators')).toEqual([...QUERY_PARAMETERS].reverse());
+    expect(names('downloadIndicatorsCsv')).toEqual(QUERY_PARAMETERS);
+    expect(names('downloadIndicatorsXlsx')).toEqual(QUERY_PARAMETERS);
+  });
+});
+
+const QUERY_PARAMETERS = [
+  'from',
+  'to',
+  'zone_id',
+  'substation_id',
+  'circuit_id',
+  'node_id',
+  'min_duration_filter',
+  'min_duration_minutes',
+];
+
+interface OperationDocument {
+  parameters: Array<{ name: string; in: string; required: boolean; schema: object }>;
+  responses: Record<string, { content?: Record<string, { schema: object }> }>;
+}
+
+describe('FaultsController OpenAPI document (SCRUM-327)', () => {
+  let app: INestApplication;
+  let document: OpenAPIObject;
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [FaultsController],
+      providers: [
+        { provide: ActiveFaultsService, useValue: {} },
+        { provide: ScopeService, useValue: {} },
+        { provide: FaultIndicatorsService, useValue: {} },
+        { provide: HistoryReportService, useValue: {} },
+      ],
+    })
+      .overrideGuard(AuthGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
+    app = moduleRef.createNestApplication();
+    document = SwaggerModule.createDocument(app, new DocumentBuilder().build());
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const operation = (path: string) =>
+    document.paths[path].get as unknown as OperationDocument;
+  const contentTypes = (path: string) =>
+    Object.fromEntries(
+      Object.entries(operation(path).responses).map(([status, response]) => [
+        status,
+        Object.keys(response.content ?? {}),
+      ]),
+    );
+
+  it('documents GET /faults/indicators as before: parameters in order, JSON responses', () => {
+    expect(operation('/faults/indicators').parameters.map((p) => p.name)).toEqual(
+      QUERY_PARAMETERS,
+    );
+    expect(contentTypes('/faults/indicators')).toEqual({
+      '200': ['application/json'],
+      '400': ['application/json'],
+      '401': ['application/json'],
+    });
+  });
+
+  it.each([
+    ['/faults/indicators/csv', 'text/csv; charset=utf-8'],
+    [
+      '/faults/indicators/xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ],
+  ])('documents %s: the parameters of the indicators, a file download and JSON errors', (path, type) => {
+    expect(operation(path).parameters).toEqual(operation('/faults/indicators').parameters);
+    expect(contentTypes(path)).toEqual({
+      '200': [type],
+      '400': ['application/json'],
+      '401': ['application/json'],
+      '404': ['application/json'],
+    });
+    expect(operation(path).responses['200'].content?.[type].schema).toEqual({
+      type: 'string',
+      format: 'binary',
+    });
+    expect(operation(path).responses['404'].content?.['application/json'].schema).toEqual({
+      $ref: '#/components/schemas/ErrorResponseDto',
+    });
   });
 });

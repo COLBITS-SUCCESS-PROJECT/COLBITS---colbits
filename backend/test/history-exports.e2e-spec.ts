@@ -17,6 +17,7 @@ import {
   SELECTION_NOT_FOUND,
   SET_A,
   SET_B,
+  SET_C,
   UNKNOWN_CIRCUIT,
   USERS,
 } from './support/history-report-fixture';
@@ -169,11 +170,25 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
   });
 
-  it('shows the minimum-duration threshold when the filter is active', async () => {
+  it('declares the minimum-duration filter active, with its threshold, in both files (F-54)', async () => {
     const threshold = started?.app.get(FaultsService).getMinDurationMinutes();
+    const active = `Active (${threshold} minutes)`;
     const lines = await csvOf('node1', [['min_duration_filter', 'true']]);
-    expect(lines).toContain(`"Minimum duration filter (minutes)",${threshold}`);
+    expect(lines).toContain(`"Minimum duration filter","${active}"`);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
+
+    const reportSheet = (await xlsxOf('node1', [['min_duration_filter', 'true']]))[
+      'xl/worksheets/sheet1.xml'
+    ];
+    expect(reportSheet).toMatch(
+      new RegExp(
+        '<t xml:space="preserve">Minimum duration filter</t></is></c>' +
+          `<c r="B\\d+" t="inlineStr"><is><t xml:space="preserve">Active \\(${threshold} minutes\\)</t>`,
+      ),
+    );
+    expect((await xlsxOf('node1'))['xl/worksheets/sheet1.xml']).not.toContain(
+      'Minimum duration filter',
+    );
   });
 
   it('gives a single-fuse user only that fuse, in rows, totals and coverage (F-08, F-10)', async () => {
@@ -197,6 +212,37 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     const lines = await csvOf('circuit1', [['circuit_id', String(CIRCUIT_1)]]);
     expect(lines).toContain(`"Scope filter","Circuit: HRPE2E circuit 1 (${CIRCUIT_1})"`);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
+  });
+
+  it('gives a circuit-1 user no record or metric of circuit 2 in either file (F-80)', async () => {
+    const admin = await csvOf('admin');
+    expect(admin.some((line) => line.startsWith(`"${SET_C}:`))).toBe(true);
+
+    const lines = await csvOf('circuit1');
+    expect(lines).toContain('"Total faults",2');
+    expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
+    expect(lines.join('\n')).not.toContain('HRPE2E circuit 2');
+
+    const workbook = Object.values(await xlsxOf('circuit1')).join('\n');
+    expect(workbook).not.toContain('HRPE2E circuit 2');
+    expect(workbook).not.toContain(`${SET_C}:`);
+  });
+
+  it('repeats the same files for a past period, apart from the generation time (F-79)', async () => {
+    const generated = (line: string) => line.startsWith('"Generated at');
+    const [first, second] = [await csvOf('node1'), await csvOf('node1')];
+    expect(second.filter((line) => !generated(line))).toEqual(first.filter((line) => !generated(line)));
+
+    const withoutGeneratedRow = (parts: Record<string, string>) =>
+      Object.fromEntries(
+        Object.entries(parts).map(([path, xml]) => [
+          path,
+          xml.replaceAll(/<row r="\d+">(?:(?!<\/row>).)*Generated at(?:(?!<\/row>).)*<\/row>/g, ''),
+        ]),
+      );
+    const [book1, book2] = [await xlsxOf('node1'), await xlsxOf('node1')];
+    expect(book1['xl/worksheets/sheet1.xml']).toContain('Generated at');
+    expect(withoutGeneratedRow(book2)).toEqual(withoutGeneratedRow(book1));
   });
 
   it('gives an empty scope a complete file without faults and n/a coverage', async () => {
@@ -237,6 +283,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     ['two scope filters', `?${exportQuery([['circuit_id', String(CIRCUIT_1)], ['node_id', NODE_1]])}`, 'Select at most one of'],
     ['a repeated parameter', `?${exportQuery([['circuit_id', '1'], ['circuit_id', '2']])}`, 'circuit_id must be a single value'],
     ['an invalid id', `?${exportQuery([['circuit_id', 'abc']])}`, 'circuit_id must be a positive integer'],
+    ['367 inclusive days', '?from=2024-03-31T00:00:00-05:00&to=2025-04-01T23:59:59.999-05:00', 'must not exceed 366 days'],
   ])('answers %s with a JSON 400', async (_label, query, message) => {
     for (const path of [CSV_PATH, XLSX_PATH]) {
       const response = await request(server())
@@ -246,6 +293,32 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       expect(response.headers['content-type']).toMatch(/^application\/json/);
       expect(JSON.stringify(response.body)).toContain(message);
     }
+  });
+
+  it('accepts the longest frontend period, 366 inclusive days, while GET /faults/indicators keeps no limit', async () => {
+    const year = new URLSearchParams([
+      ['from', '2024-04-01T00:00:00-05:00'],
+      ['to', '2025-04-01T23:59:59.999-05:00'],
+    ]).toString();
+    const csv = await request(server())
+      .get(`${CSV_PATH}?${year}`)
+      .set('Authorization', `Bearer ${tokens.node1 as string}`)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    const lines = csvLines(csv.body as Buffer);
+    expect(lines).toContain('"Period from (America/Bogota)","2024-04-01 00:00:00"');
+    expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
+    await request(server())
+      .get(`${XLSX_PATH}?${year}`)
+      .set('Authorization', `Bearer ${tokens.node1 as string}`)
+      .expect(200);
+
+    const twoYears = await request(server())
+      .get('/faults/indicators?from=2023-04-01T00:00:00-05:00&to=2025-04-01T23:59:59.999-05:00')
+      .set('Authorization', `Bearer ${tokens.node1 as string}`)
+      .expect(200);
+    expect(twoYears.body.total_faults).toBe(2);
   });
 
   it('answers an unauthorized and an unknown filter with the same JSON 404, never naming it', async () => {
