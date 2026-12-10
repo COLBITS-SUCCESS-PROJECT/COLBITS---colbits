@@ -87,6 +87,39 @@
     },
     "unclassified": "Unclassified"
   },
+  "transformers": {
+    "load": {
+      "title": "Transformer load distribution",
+      "subtitle": "Transformers by peak load in the period",
+      "range": {
+        "OPTIMAL": "< {{high}}%",
+        "HIGH": "{{high}}–{{overload}}%",
+        "OVERLOAD": "> {{overload}}%"
+      },
+      "band": {
+        "OPTIMAL": "Optimal load",
+        "HIGH": "High load",
+        "OVERLOAD": "Overload / risk"
+      },
+      "total": "Total",
+      "chartLabel": "Optimal load {{OPTIMAL}}, high load {{HIGH}}, overload or risk {{OVERLOAD}}",
+      "withoutLoad": "Transformers with no load readings in the period: {{count}}."
+    },
+    "critical": {
+      "title": "Critical transformers",
+      "subtitle": "Highest overload and unbalance for preventive maintenance",
+      "column": {
+        "transformer": "Transformer",
+        "peakLoad": "Peak load",
+        "voltageUnbalance": "Voltage unb.",
+        "currentUnbalance": "Current unb."
+      },
+      "aboveThreshold": "above the threshold",
+      "thresholds": "Thresholds: load {{overload}}, voltage imbalance {{voltage}}, current imbalance {{current}}.",
+      "noThreshold": "no threshold configured"
+    },
+    "empty": "No transformer readings in this period and scope."
+  },
   "state": {
     "unavailable": "Phase distribution is not available yet.",
     "loading": "Loading history…",

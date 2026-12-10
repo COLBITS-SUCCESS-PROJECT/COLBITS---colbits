@@ -7,6 +7,7 @@ import { historyHandlers } from './history.handlers'
 import { indicatorsHandlers } from './indicators.handlers'
 import { nodesHandlers } from './nodes.handlers'
 import { scenariosHandlers } from './scenarios.handlers'
+import { transformersHandlers } from './transformers.handlers'
 import { usersHandlers } from './users.handlers'
 
 export const handlers: RequestHandler[] = [
@@ -15,6 +16,7 @@ export const handlers: RequestHandler[] = [
   ...faultsHandlers,
   ...historyHandlers,
   ...indicatorsHandlers,
+  ...transformersHandlers,
   ...deviceHandlers,
   ...scenariosHandlers,
   ...usersHandlers,

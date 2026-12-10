@@ -1,4 +1,4 @@
-/** Historical Analysis page — period & scope selector, fault trend, phase distribution and fault indicators (US20, US21 · F-64 to F-70). */
+/** Historical Analysis page — period & scope selector, fault trend, phase distribution, fault indicators and transformer indicators (US20, US21, US22 · F-64 to F-71). */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChartCard, type ChartCardStatus } from '../components/ChartCard/ChartCard'
@@ -6,6 +6,7 @@ import { FaultTrendChart } from '../components/FaultTrendChart/FaultTrendChart'
 import { IndicatorsPanel } from '../components/IndicatorsPanel/IndicatorsPanel'
 import { PeriodScopeSelector } from '../components/PeriodScopeSelector/PeriodScopeSelector'
 import { PhaseDistributionChart } from '../components/PhaseDistributionChart/PhaseDistributionChart'
+import { TransformerIndicatorsPanel } from '../components/TransformerIndicatorsPanel/TransformerIndicatorsPanel'
 import { useFaultHistoryQuery } from '../hooks/useFaultHistoryQuery'
 import { useHistoryFilters } from '../hooks/useHistoryFilters'
 import { useScopeNodesQuery } from '../hooks/useScopeNodesQuery'
@@ -81,6 +82,7 @@ export function HistoricalAnalysisPage() {
           scope={filters.scope}
           minDurationFilter={filters.minDurationFilter}
         />
+        <TransformerIndicatorsPanel range={filters.range} scope={filters.scope} />
       </div>
     </div>
   )
