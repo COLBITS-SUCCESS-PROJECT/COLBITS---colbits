@@ -14,6 +14,11 @@ const RESPONSE = {
   interval: 'day',
   filters: [],
   fuse_grouping_window_minutes: 5,
+  minimum_duration_filter: {
+    active: false,
+    threshold_minutes: 1,
+    threshold_seconds: 60,
+  },
   totals: { fuse_faults: 0, voltage_alarms: 0 },
   series: [],
 };
@@ -128,6 +133,8 @@ describe('HistoryController (SCRUM-283 · US20 · GET /history)', () => {
     ['a bracket array key', { from: FROM, to: TO, 'circuit_id[]': ['1', '2'] }],
     ['an indexed array key', { from: FROM, to: TO, 'circuit_id[0]': '1' }],
     ['an arbitrary unknown parameter', { from: FROM, to: TO, page: '2' }],
+    ['an invalid min_duration_filter', { from: FROM, to: TO, min_duration_filter: 'yes' }],
+    ['a non-positive min_duration_minutes', { from: FROM, to: TO, min_duration_minutes: '0' }],
   ])(
     'rejects %s with 400 before resolving the scope',
     async (_label, rawQuery) => {
@@ -165,6 +172,21 @@ describe('HistoryController (SCRUM-283 · US20 · GET /history)', () => {
     expect(scopeService.resolve).not.toHaveBeenCalled();
   });
 
+  it('forwards min_duration_filter and min_duration_minutes to HistoryService (SCRUM-331)', async () => {
+    const { controller, historyService } = controllerWith();
+
+    await controller.findHistory(requestFor({ sub: 2 }), {
+      from: FROM,
+      to: TO,
+      min_duration_filter: 'true',
+      min_duration_minutes: '5',
+    });
+
+    const [, query] = historyService.history.mock.calls[0];
+    expect(query.minDurationFilter).toBe(true);
+    expect(query.minDurationMinutes).toBe(5);
+  });
+
   it('protects both history endpoints with AuthGuard', () => {
     expect(guardNamesOf('findHistory')).toContain('AuthGuard');
     expect(guardNamesOf('findTransformerIndicators')).toContain('AuthGuard');
@@ -200,6 +222,12 @@ describe('HistoryController (SCRUM-323 · F-71 · GET /history/transformers)', (
       'unknown parameter (400)',
       { sub: 2 },
       { from: FROM, to: TO, node_id: '0000100001' },
+      BadRequestException,
+    ],
+    [
+      'min_duration_filter not accepted on transformers endpoint (400)',
+      { sub: 2 },
+      { from: FROM, to: TO, min_duration_filter: 'true' },
       BadRequestException,
     ],
     ['missing params before auth (400)', undefined, {}, BadRequestException],

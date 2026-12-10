@@ -108,6 +108,7 @@ function serviceWith(options?: {
   noVoltageRows?: HistoryNoVoltageStartRow[];
   deviceRows?: unknown[];
   windowMinutes?: number;
+  minDurationMinutes?: number | (() => number);
 }) {
   const { builder, recorded } = fakeQueryBuilder(options?.nodeNames ?? []);
   // Each read answers with its own rows, keyed by the SQL constant (as active-faults.service.spec).
@@ -133,6 +134,10 @@ function serviceWith(options?: {
   };
   const faultsService = {
     getGroupingWindowMinutes: () => options?.windowMinutes ?? 5,
+    getMinDurationMinutes: () =>
+      typeof options?.minDurationMinutes === 'function'
+        ? options.minDurationMinutes()
+        : (options?.minDurationMinutes ?? 1),
   };
   const service = new HistoryService(
     nodesRepository as unknown as Repository<Node>,
@@ -146,11 +151,17 @@ const selectionOf = (parts: Partial<HistorySelection>): HistorySelection => ({
   ...parts,
 });
 
-const queryOf = (selection: HistorySelection = NO_SELECTION): HistoryQuery => ({
+const queryOf = (
+  selection: HistorySelection = NO_SELECTION,
+  overrides: Partial<
+    Pick<HistoryQuery, 'minDurationFilter' | 'minDurationMinutes'>
+  > = {},
+): HistoryQuery => ({
   from: new Date('2026-10-21T05:00:00.000Z'),
   to: new Date('2026-10-24T05:00:00.000Z'),
   interval: 'day',
   selection,
+  ...overrides,
 });
 
 describe('HistoryService.resolveNodes (SCRUM-283 · US20)', () => {
@@ -460,6 +471,11 @@ describe('HistoryService.history (SCRUM-283 · US20)', () => {
         { type: 'node', id: 'n1' },
       ],
       fuse_grouping_window_minutes: 5,
+      minimum_duration_filter: {
+        active: false,
+        threshold_minutes: 1,
+        threshold_seconds: 60,
+      },
       totals: { fuse_faults: 0, voltage_alarms: 0 },
       phase_distribution: {
         single_phase: 0,
@@ -968,6 +984,98 @@ describe('HistoryService.history with historical events (F-66, F-67)', () => {
       two_phase: 1,
       three_phase: 1,
       unclassified: 1,
+    });
+  });
+
+  describe('minimum-duration filter (SCRUM-331 · F-52, F-53, F-54, NF-10)', () => {
+    const faultPair = (
+      setId: number,
+      fuseId: string,
+      phase: string,
+      startIso: string,
+      durationSeconds: number,
+    ): HistoryFuseEventRow[] => {
+      const endIso = new Date(
+        Date.parse(startIso) + durationSeconds * 1000,
+      ).toISOString();
+      return [
+        {
+          fuses_set_id: String(setId),
+          fuse_id: fuseId,
+          phase,
+          is_set: true,
+          recorded_at: startIso,
+        },
+        {
+          fuses_set_id: String(setId),
+          fuse_id: fuseId,
+          phase,
+          is_set: false,
+          recorded_at: endIso,
+        },
+      ];
+    };
+
+    it('counts 20s and 10min faults when off, only 10min at 1min, and excludes 3min when config changes 1 -> 5min', async () => {
+      let configuredMinutes = 1;
+      const fuseRows: HistoryFuseEventRow[] = [
+        ...faultPair(1, 'n1-R', 'R', '2026-10-21T10:00:00.000Z', 20), // 20s momentary
+        ...faultPair(2, 'n2-R', 'R', '2026-10-22T10:00:00.000Z', 180), // 3min
+        ...faultPair(3, 'n3-R', 'R', '2026-10-23T10:00:00.000Z', 600), // 10min
+      ];
+      const { service } = serviceWith({
+        nodeNames: ['n1', 'n2', 'n3'],
+        fuseRows,
+        noVoltageRows: [{ started_at: '2026-10-21T12:00:00.000Z' }],
+        minDurationMinutes: () => configuredMinutes,
+      });
+
+      const off = await service.history(
+        UNRESTRICTED,
+        queryOf(NO_SELECTION, { minDurationFilter: false }),
+        NOW,
+      );
+      expect(off.minimum_duration_filter).toEqual({
+        active: false,
+        threshold_minutes: 1,
+        threshold_seconds: 60,
+      });
+      expect(off.totals).toEqual({ fuse_faults: 3, voltage_alarms: 1 });
+      expect(off.phase_distribution.single_phase).toBe(3);
+
+      const onAtOneMin = await service.history(
+        UNRESTRICTED,
+        queryOf(NO_SELECTION, { minDurationFilter: true }),
+        NOW,
+      );
+      expect(onAtOneMin.minimum_duration_filter).toEqual({
+        active: true,
+        threshold_minutes: 1,
+        threshold_seconds: 60,
+      });
+      expect(onAtOneMin.totals).toEqual({ fuse_faults: 2, voltage_alarms: 1 });
+      expect(onAtOneMin.series.map((bucket) => bucket.fuse_faults)).toEqual([
+        0, 1, 1,
+      ]);
+      expect(onAtOneMin.phase_distribution.single_phase).toBe(2);
+
+      // NF-10: raise threshold from 1 to 5 minutes via config without code changes
+      configuredMinutes = 5;
+      const onAtFiveMin = await service.history(
+        UNRESTRICTED,
+        queryOf(NO_SELECTION, { minDurationFilter: true }),
+        NOW,
+      );
+      expect(onAtFiveMin.minimum_duration_filter).toEqual({
+        active: true,
+        threshold_minutes: 5,
+        threshold_seconds: 300,
+      });
+      expect(onAtFiveMin.totals).toEqual({ fuse_faults: 1, voltage_alarms: 1 });
+      expect(onAtFiveMin.series.map((bucket) => bucket.fuse_faults)).toEqual([
+        0, 0, 1,
+      ]);
+      expect(onAtFiveMin.phase_distribution.single_phase).toBe(1);
     });
   });
 });
