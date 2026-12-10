@@ -92,6 +92,13 @@ export interface PdfReportData {
  * half-open [from, to + 1 ms), and the interval is chosen as GET /history chooses it. For the
  * frontend's day ranges (to = last day 23:59:59.999) this is [first midnight, next midnight), the
  * same request the screen's charts make.
+ *
+ * Precision: the API and JavaScript dates have millisecond precision, recorded_at (timestamptz)
+ * has microsecond precision. The indicators read up to `to` inclusive (recorded_at <= to), the
+ * charts up to `to + 1 ms` exclusive, so the two differ only for an event in the last
+ * sub-millisecond of the period (after to, before to + 1 ms): the charts count it, the indicators
+ * do not. Telemetry and alarms are stored in whole seconds (none of the 6.3 million perf366
+ * records has a fraction), so with the frontend's 23:59:59.999 ends both read the same events.
  */
 export function chartQuery(
   query: Pick<FaultIndicatorsQuery, 'from' | 'to'>,
