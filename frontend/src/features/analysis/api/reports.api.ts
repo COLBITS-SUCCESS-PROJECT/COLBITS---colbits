@@ -1,4 +1,4 @@
-/** Provisional binary download adapter pending SCRUM-327 and SCRUM-329. */
+/** Downloads scoped historical reports as binary files. */
 import { ENV } from '@/config/env'
 import { httpClient } from '@/services/http/httpClient'
 import type { DateRange, ScopeFilter } from '../model/history.types'
