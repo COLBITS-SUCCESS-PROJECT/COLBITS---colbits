@@ -12,7 +12,7 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | `auth` | `/login` | [FEATURE.md](./auth/FEATURE.md) | IN_PROGRESS | Paola |
 | `dashboard` | Live Monitoring · `/dashboard` | [FEATURE.md](./dashboard/FEATURE.md) | IN_PROGRESS | Sofia |
 | `analysis` | Historical Analysis · `/analysis` | [FEATURE.md](./analysis/FEATURE.md) | IN_PROGRESS | Sofia |
-| `reports` | Reports · `/reports` | [FEATURE.md](./reports/FEATURE.md) | PLANNED | TBD |
+| `reports` | Historical exports · `/analysis` · Reports · `/reports` | [FEATURE.md](./reports/FEATURE.md) | IN_PROGRESS | TBD |
 | `users` | User Management · `/users` (admin) | [FEATURE.md](./users/FEATURE.md) | IN_PROGRESS | Monica |
 | `chatbot` | Floating assistant (every page) | [FEATURE.md](./chatbot/FEATURE.md) | PLANNED | TBD |
 
@@ -48,6 +48,8 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | SCRUM-288 | `analysis` | [F-64, F-65] Date presets, custom range and scope filter | [SCRUM-288.md](./analysis/SCRUM-288.md) | IN_REVIEW | Sofia |
 | SCRUM-289 | `analysis` | [F-66, F-67] Fault trend and phase distribution charts | [SCRUM-289.md](./analysis/SCRUM-289.md) | IN_REVIEW | Sofia |
 | SCRUM-290 | `analysis` | [F-68, F-69, F-70] Indicators panel: counts, durations and rankings | [SCRUM-290.md](./analysis/SCRUM-290.md) | IN_REVIEW | Paola |
+| SCRUM-328 | `reports` | US25 · XLSX and CSV downloads from Historical Analysis (F-76, F-78–F-80) | [SCRUM-328.md](./reports/SCRUM-328.md) | IN_PROGRESS | Sofia |
+
 ## Shared foundation (no feature spec)
 
 Design system and app shell work, tracked in Jira under SCRUM-128.
