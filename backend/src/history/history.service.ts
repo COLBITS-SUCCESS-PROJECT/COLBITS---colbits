@@ -7,6 +7,12 @@ import {
   type FuseFault,
   groupFuseFaults,
 } from '../faults/fault-grouping';
+import {
+  faultDurationSeconds,
+  filterByMinimumDuration,
+  openFaultReferenceEnd,
+  resolveMinimumDurationFilter,
+} from '../faults/fault-duration-filter';
 import { FaultsService } from '../faults/faults.service';
 import { Node } from '../nodes/node.entity';
 import { applyNodeScope } from '../scope/scope-query.helper';
@@ -104,16 +110,29 @@ export class HistoryService {
   ): Promise<HistoryResponseDto> {
     const area = await this.resolveArea(scope, query.selection);
     const buckets = bucketsBetween(query.from, query.to, query.interval);
+    const minimumDurationFilter = resolveMinimumDurationFilter(
+      {
+        minDurationFilter: query.minDurationFilter ?? false,
+        minDurationMinutes: query.minDurationMinutes,
+      },
+      this.faultsService.getMinDurationMinutes(),
+    );
     const { fuseFaults, voltageAlarmStarts } = await this.startsIn(
       area,
       query,
       now,
     );
+    const openReferenceEnd = openFaultReferenceEnd(query.to, now);
+    const includedFaults = filterByMinimumDuration(
+      fuseFaults,
+      minimumDurationFilter,
+      (fault) => faultDurationSeconds(fault, openReferenceEnd),
+    );
     const series = buildSeries(
       buckets,
       query.from,
       query.to,
-      fuseFaults.map((fault) => fault.startedAt),
+      includedFaults.map((fault) => fault.startedAt),
       voltageAlarmStarts,
     );
 
@@ -126,11 +145,12 @@ export class HistoryService {
       filters: toFilterDtos(query.selection),
       fuse_grouping_window_minutes:
         this.faultsService.getGroupingWindowMinutes(),
+      minimum_duration_filter: minimumDurationFilter,
       totals: {
         fuse_faults: series.totals.fuseFaults,
         voltage_alarms: series.totals.voltageAlarms,
       },
-      phase_distribution: countPhaseDistribution(fuseFaults),
+      phase_distribution: countPhaseDistribution(includedFaults),
       series: series.buckets.map((item) => ({
         start: item.bucket.start.toISOString(),
         end: item.bucket.end.toISOString(),

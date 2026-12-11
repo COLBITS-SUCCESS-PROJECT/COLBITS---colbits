@@ -27,8 +27,10 @@ import {
   HISTORY_QUERY_PARAMETERS,
   MAX_NODE_NAME_LENGTH,
   MAX_SELECTED_ELEMENTS,
+  TRANSFORMER_HISTORY_QUERY_PARAMETERS,
   type RawHistoryQuery,
   parseHistoryQuery,
+  parseTransformerHistoryQuery,
 } from './history-params';
 import { HistoryService } from './history.service';
 
@@ -61,35 +63,39 @@ const badRequest = (message: string) => ({
   error: 'Bad Request',
 });
 
-const BAD_REQUEST_DESCRIPTION = `A query parameter other than ${HISTORY_QUERY_PARAMETERS.join(', ')} was sent (including node_id or bracket forms such as circuit_id[]); from or to is missing, repeated or not an ISO 8601 instant with an offset; from is not earlier than to; the range exceeds 366 days; an id filter is not a positive int4 integer; a node name is empty or longer than ${MAX_NODE_NAME_LENGTH} characters; or more than ${MAX_SELECTED_ELEMENTS} elements are selected in total.`;
+function badRequestDescription(allowed: readonly string[]): string {
+  return `A query parameter other than ${allowed.join(', ')} was sent (including node_id or bracket forms such as circuit_id[]); from or to is missing, repeated or not an ISO 8601 instant with an offset; from is not earlier than to; the range exceeds 366 days; an id filter is not a positive int4 integer; a node name is empty or longer than ${MAX_NODE_NAME_LENGTH} characters; more than ${MAX_SELECTED_ELEMENTS} elements are selected in total; or a minimum-duration parameter is invalid.`;
+}
 
-const BAD_REQUEST_EXAMPLES = {
-  unknownParameter: {
-    summary: 'Unknown parameter (node_id instead of node)',
-    value: badRequest(
-      `Unknown query parameter "node_id". Allowed parameters: ${HISTORY_QUERY_PARAMETERS.join(', ')}`,
-    ),
-  },
-  invalidInstant: {
-    summary: 'from without a time zone offset',
-    value: badRequest(
-      'from must be an ISO 8601 date-time with a time zone offset, for example 2026-10-21T00:00:00-05:00',
-    ),
-  },
-  rangeTooLong: {
-    summary: 'Range longer than 366 days',
-    value: badRequest(
-      'The range between from and to must not exceed 366 days',
-    ),
-  },
-  invalidId: {
-    summary: 'Id filter that is not a positive integer',
-    value: badRequest('circuit_id must be a positive integer id'),
-  },
-};
+function badRequestExamples(allowed: readonly string[]) {
+  return {
+    unknownParameter: {
+      summary: 'Unknown parameter (node_id instead of node)',
+      value: badRequest(
+        `Unknown query parameter "node_id". Allowed parameters: ${allowed.join(', ')}`,
+      ),
+    },
+    invalidInstant: {
+      summary: 'from without a time zone offset',
+      value: badRequest(
+        'from must be an ISO 8601 date-time with a time zone offset, for example 2026-10-21T00:00:00-05:00',
+      ),
+    },
+    rangeTooLong: {
+      summary: 'Range longer than 366 days',
+      value: badRequest(
+        'The range between from and to must not exceed 366 days',
+      ),
+    },
+    invalidId: {
+      summary: 'Id filter that is not a positive integer',
+      value: badRequest('circuit_id must be a positive integer id'),
+    },
+  };
+}
 
 /** Shared Swagger query parameters and 400/401/404 responses for historical endpoints. */
-function ApiHistoryQueryDocs() {
+function ApiHistoryQueryDocs(allowed: readonly string[]) {
   return applyDecorators(
     ApiBearerAuth(),
     ApiQuery({
@@ -140,8 +146,8 @@ function ApiHistoryQueryDocs() {
     }),
     ApiBadRequestResponse({
       type: ErrorResponseDto,
-      description: BAD_REQUEST_DESCRIPTION,
-      examples: BAD_REQUEST_EXAMPLES,
+      description: badRequestDescription(allowed),
+      examples: badRequestExamples(allowed),
     }),
     ApiUnauthorizedResponse({
       type: ErrorResponseDto,
@@ -157,10 +163,9 @@ function ApiHistoryQueryDocs() {
 }
 
 /**
- * SCRUM-283 · US20 (F-64, F-65, F-66) & SCRUM-323 (F-71): GET /history and
- * GET /history/transformers. The query is parsed and validated first (a 400 never touches the
- * database), then the scope of the user in the token is resolved. The whole query object is read,
- * so that parameters other than HISTORY_QUERY_PARAMETERS are rejected.
+ * SCRUM-283 · US20 (F-64, F-65, F-66), SCRUM-323 (F-71) & SCRUM-331 · US28 (F-52, F-53, F-54, NF-10):
+ * GET /history and GET /history/transformers. The query is parsed and validated first (a 400 never
+ * touches the database), then the scope of the user in the token is resolved.
  */
 @Controller('history')
 @ApiTags('history')
@@ -172,17 +177,33 @@ export class HistoryController {
 
   @Get()
   @UseGuards(AuthGuard)
-  @ApiHistoryQueryDocs()
+  @ApiHistoryQueryDocs(HISTORY_QUERY_PARAMETERS)
+  @ApiQuery({
+    name: 'min_duration_filter',
+    required: false,
+    type: Boolean,
+    example: false,
+    description:
+      'Optional minimum-duration filter (F-52, F-53, F-54). When false or omitted, momentary openings are counted. When true, only fuse faults strictly longer than the threshold (min_duration_minutes or FAULT_MIN_DURATION_MINUTES, NF-10) are included in fuse_faults and phase_distribution, and minimum_duration_filter.active is true.',
+  })
+  @ApiQuery({
+    name: 'min_duration_minutes',
+    required: false,
+    type: Number,
+    example: 1,
+    description:
+      'Optional positive threshold in minutes when min_duration_filter is active; defaults to FAULT_MIN_DURATION_MINUTES (1 minute, NF-10).',
+  })
   @ApiOperation({
     summary:
-      'Historical series of fuse faults and loss-of-voltage alarms inside the authenticated user scope (US20: F-64, F-65, F-66).',
+      'Historical series of fuse faults and loss-of-voltage alarms inside the authenticated user scope (US20: F-64, F-65, F-66; US28: F-52, F-53, F-54, NF-10).',
     description:
-      'Counts fuse-opening faults and loss-of-voltage alarms per time bucket over the half-open range [from, to). from and to are required ISO 8601 instants with a time zone offset, from must be earlier than to and the range cannot exceed 366 days. Buckets are Bogota calendar days or weeks (America/Bogota, fixed UTC-05:00, weeks start Monday 00:00); the interval is automatic: day when the range is at most 62 days, otherwise week. Each bucket is returned with its full calendar boundaries as half-open [start, end) UTC instants; is_partial marks a first or last bucket that sticks out of the range, and counting only includes starts inside [max(start, from), min(end, to)). Each fault or alarm is counted once, in the bucket of its start, only when its start is in [from, to): anything already active before from is excluded. voltage_alarms counts loss of voltage only (NO_VOLTAGE, Falcon event code 13xx21); SMAC phase drop and phase out of range are not included. Optional filters zone_id, substation_id, circuit_id (positive integer ids) and node (node name) are repeatable and can be mixed: the covered area is the union of the selected elements (an element covers everything under it) intersected with the scope of the user, and without filters it is the whole scope. A device-level assignment covers only that device: the events of the other devices of its node are not counted. At most 100 elements can be selected in total, over all four filters together (after removing duplicates). Repeat a filter to select several elements (form style, exploded: ?circuit_id=1&circuit_id=2); comma lists are invalid. Only the parameters from, to, zone_id, substation_id, circuit_id and node are accepted: any other parameter, including node_id and bracket forms such as circuit_id[] or circuit_id[0], is rejected with 400 (this endpoint only). If any selected element does not exist, has no overlap with the scope of the user, or any filter is sent by a user with no scope, the whole request is 404 with the same body. A selected parent that overlaps the scope is valid and yields the intersection. A valid selection with no nodes or no events returns a series whose buckets all have zero counts. Clients must ignore unknown response fields: further aggregate fields may be added.',
+      'Counts fuse-opening faults and loss-of-voltage alarms per time bucket over the half-open range [from, to). Momentary openings count when min_duration_filter is off (F-52). When min_duration_filter=true, fuse faults whose duration is less than or equal to the threshold (min_duration_minutes or FAULT_MIN_DURATION_MINUTES, default 1 minute, NF-10) are excluded from series[].fuse_faults, totals.fuse_faults, and phase_distribution, and minimum_duration_filter.active is returned as true (F-53, F-54). Only the parameters from, to, zone_id, substation_id, circuit_id, node, min_duration_filter and min_duration_minutes are accepted: any other parameter is rejected with 400.',
   })
   @ApiOkResponse({
     type: HistoryResponseDto,
     description:
-      'Series of fuse faults and loss-of-voltage alarms per bucket, with totals, for the selected area inside the scope. Every bucket of the range is present, including buckets whose counts are zero.',
+      'Series of fuse faults and loss-of-voltage alarms per bucket, with totals, phase distribution, and minimum-duration filter status for the selected area inside the scope.',
   })
   async findHistory(
     @Req() request: Request,
@@ -196,12 +217,12 @@ export class HistoryController {
 
   @Get('transformers')
   @UseGuards(AuthGuard)
-  @ApiHistoryQueryDocs()
+  @ApiHistoryQueryDocs(TRANSFORMER_HISTORY_QUERY_PARAMETERS)
   @ApiOperation({
     summary:
       'Scoped historical transformer load and voltage/current imbalance indicators (SCRUM-323: F-71).',
     description:
-      'Aggregates SMAC load_percent, vuf_percent, and cuf_percent records (smac_vc_values) over the half-open period [from, to) for the authorized transformers in scope. Uses the same query parameters, Bogota calendar bucketing (day <= 62 days, otherwise week), scope intersection, device-level isolation, and 400/404 semantics as GET /history. Values are read by stable trafos.custom_id (F-75) and never recomputed (TD-08); missing values remain null and are never coerced to 0. Threshold exceedances use the live NF-22 settings (SMAC_OVERLOAD_PERCENT, SMAC_VOLTAGE_UNBALANCE_PERCENT, SMAC_CURRENT_UNBALANCE_PERCENT).',
+      'Aggregates SMAC load_percent, vuf_percent, and cuf_percent records (smac_vc_values) over the half-open period [from, to) for the authorized transformers in scope. Uses the same date/scope query parameters, Bogota calendar bucketing (day <= 62 days, otherwise week), scope intersection, device-level isolation, and 400/404 semantics as GET /history. Values are read by stable trafos.custom_id (F-75) and never recomputed (TD-08); missing values remain null and are never coerced to 0. Threshold exceedances use the live NF-22 settings (SMAC_OVERLOAD_PERCENT, SMAC_VOLTAGE_UNBALANCE_PERCENT, SMAC_CURRENT_UNBALANCE_PERCENT).',
   })
   @ApiOkResponse({
     type: TransformerHistoryIndicatorsResponseDto,
@@ -212,7 +233,7 @@ export class HistoryController {
     @Req() request: Request,
     @Query() rawQuery: RawHistoryQuery,
   ): Promise<TransformerHistoryIndicatorsResponseDto> {
-    const query = parseHistoryQuery(rawQuery ?? {});
+    const query = parseTransformerHistoryQuery(rawQuery ?? {});
     const scope = await this.scopeService.resolve(userIdOf(request));
 
     return this.historyService.transformerIndicators(scope, query);

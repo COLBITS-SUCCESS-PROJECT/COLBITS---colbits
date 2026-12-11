@@ -9,11 +9,18 @@ import {
   FaultDurationSummaryDto,
   FaultIndicatorsResponseDto,
   LongestFaultDto,
+  MinimumDurationFilterDto,
   NodeFaultRankingDto,
   SubstationFaultCountDto,
 } from './dto/fault-indicators.dto';
 import { ALERT_TYPE_DEFINITIONS } from './fault-alert-types';
 import { canonicalPhases, classifyFault } from './fault-classification';
+import {
+  faultDurationSeconds,
+  filterByMinimumDuration,
+  openFaultReferenceEnd,
+  resolveMinimumDurationFilter,
+} from './fault-duration-filter';
 import { FuseEvent, FuseFault, groupFuseFaults } from './fault-grouping';
 import { FaultsService } from './faults.service';
 
@@ -155,15 +162,16 @@ export class FaultIndicatorsService {
     query: FaultIndicatorsQuery,
     now: Date = new Date(),
   ): Promise<FaultIndicatorsResponseDto> {
-    const thresholdMinutes =
-      query.minDurationMinutes ?? this.faultsService.getMinDurationMinutes();
-    const thresholdSeconds = Math.round(thresholdMinutes * 60);
+    const minimumDurationFilter = resolveMinimumDurationFilter(
+      query,
+      this.faultsService.getMinDurationMinutes(),
+    );
 
     if (
       area.nodes.length === 0 ||
       (area.fuses !== null && area.fuses.length === 0)
     ) {
-      return buildResponse(now, query, thresholdMinutes, thresholdSeconds, []);
+      return buildResponse(now, query, minimumDurationFilter, []);
     }
 
     const baseParameters = [
@@ -183,7 +191,7 @@ export class FaultIndicatorsService {
           ]);
 
     if (rows.length === 0) {
-      return buildResponse(now, query, thresholdMinutes, thresholdSeconds, []);
+      return buildResponse(now, query, minimumDurationFilter, []);
     }
 
     const { sets, events } = collectHistoricalEvents(rows);
@@ -194,7 +202,7 @@ export class FaultIndicatorsService {
 
     const fromMs = query.from.getTime();
     const toMs = query.to.getTime();
-    const openReferenceEnd = toMs < now.getTime() ? query.to : now;
+    const openReferenceEnd = openFaultReferenceEnd(query.to, now);
 
     const overlappingFaults: EnrichedFault[] = grouped
       .filter(
@@ -210,19 +218,13 @@ export class FaultIndicatorsService {
         };
       });
 
-    const included = query.minDurationFilter
-      ? overlappingFaults.filter(
-          (item) => item.dto.duration_seconds > thresholdSeconds,
-        )
-      : overlappingFaults;
-
-    return buildResponse(
-      now,
-      query,
-      thresholdMinutes,
-      thresholdSeconds,
-      included,
+    const included = filterByMinimumDuration(
+      overlappingFaults,
+      minimumDurationFilter,
+      (item) => item.dto.duration_seconds,
     );
+
+    return buildResponse(now, query, minimumDurationFilter, included);
   }
 
   private async filteredNodesInScope(
@@ -304,8 +306,7 @@ function collectHistoricalEvents(rows: readonly HistoricalEventRow[]): {
 function buildResponse(
   now: Date,
   query: FaultIndicatorsQuery,
-  thresholdMinutes: number,
-  thresholdSeconds: number,
+  minimumDurationFilter: MinimumDurationFilterDto,
   items: readonly EnrichedFault[],
 ): FaultIndicatorsResponseDto {
   const dtos = items.map((item) => item.dto);
@@ -316,11 +317,7 @@ function buildResponse(
       from: query.from.toISOString(),
       to: query.to.toISOString(),
     },
-    minimum_duration_filter: {
-      active: query.minDurationFilter,
-      threshold_minutes: thresholdMinutes,
-      threshold_seconds: thresholdSeconds,
-    },
+    minimum_duration_filter: minimumDurationFilter,
     total_faults: dtos.length,
     duration: computeDurationSummary(dtos),
     by_substation: countBy<EnrichedFault, number, SubstationFaultCountDto>(
@@ -394,11 +391,7 @@ function toLongestFaultDto(
 ): LongestFaultDto {
   const rawPhases = fault.openings.map((opening) => opening.phase);
   const classification = classifyFault(rawPhases);
-  const endInstant = fault.endedAt ?? openReferenceEnd;
-  const durationSeconds = Math.max(
-    0,
-    Math.floor((endInstant.getTime() - fault.startedAt.getTime()) / 1000),
-  );
+  const durationSeconds = faultDurationSeconds(fault, openReferenceEnd);
 
   return {
     id: `${fault.fusesSetId}:${fault.startedAt.toISOString()}`,

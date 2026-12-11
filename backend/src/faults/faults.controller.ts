@@ -33,6 +33,10 @@ import {
   type ResolvedWindow,
 } from './dto/faults.dto';
 import {
+  parseOptionalMinDurationFilter,
+  parseOptionalMinDurationMinutes,
+} from './fault-duration-filter';
+import {
   FaultIndicatorsQuery,
   FaultIndicatorsService,
 } from './fault-indicators.service';
@@ -455,14 +459,8 @@ function parseIndicatorsQuery(raw: {
       raw.nodeId === undefined || raw.nodeId.trim() === ''
         ? undefined
         : raw.nodeId.trim(),
-    minDurationFilter: parseOptionalBoolean(
-      'min_duration_filter',
-      raw.minDurationFilter,
-    ),
-    minDurationMinutes: parseOptionalPositiveNumber(
-      'min_duration_minutes',
-      raw.minDurationMinutes,
-    ),
+    minDurationFilter: parseOptionalMinDurationFilter(raw.minDurationFilter),
+    minDurationMinutes: parseOptionalMinDurationMinutes(raw.minDurationMinutes),
   };
 }
 
@@ -489,27 +487,7 @@ function parseOptionalPositiveInt(
   return parsed;
 }
 
-function parseOptionalPositiveNumber(
-  name: string,
-  value: string | undefined,
-): number | undefined {
-  if (value === undefined || value === '') return undefined;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new BadRequestException(`${name} must be a positive number`);
-  }
-  return parsed;
-}
 
-function parseOptionalBoolean(
-  name: string,
-  value: string | undefined,
-): boolean {
-  if (value === undefined || value === '') return false;
-  if (value === 'true' || value === '1') return true;
-  if (value === 'false' || value === '0') return false;
-  throw new BadRequestException(`${name} must be true or false`);
-}
 
 /** User id from the verified token, or 401 (same rule as NodesController; the guard checked the signature). */
 function userIdOf(request: Request): number {

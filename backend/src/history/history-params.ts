@@ -1,16 +1,22 @@
 import { BadRequestException } from '@nestjs/common';
+import {
+  MIN_DURATION_QUERY_PARAMETERS,
+  parseOptionalMinDurationFilter,
+  parseOptionalMinDurationMinutes,
+} from '../faults/fault-duration-filter';
 
 /**
- * SCRUM-283 · US20 (F-64, F-65, F-66): request parsing and validation of GET /history.
+ * SCRUM-283 · US20 (F-64, F-65, F-66) & SCRUM-331 · US28 (F-52, F-53, NF-10):
+ * request parsing and validation of GET /history and GET /history/transformers.
  *
  * Pure functions, no Nest DI and no database: every 400 is decided here, before the scope is read.
  * The range is a half-open instant interval [from, to); the bucket interval (day or week) is not a
  * request parameter: it is derived from the range length (autoInterval). Filters are repeatable
  * multi-select ids/names; their union is resolved against the user scope by HistoryService.
  *
- * Only the parameters in HISTORY_QUERY_PARAMETERS are accepted. Any other key is a 400, so a
+ * Only the allowed parameters for each endpoint are accepted. Any other key is a 400, so a
  * misspelled or differently serialized filter (node_id, circuit_id[], circuit_id[0]) can never be
- * dropped silently and widen the answer to the whole scope. This applies to GET /history only.
+ * dropped silently and widen the answer to the whole scope.
  */
 
 export const HISTORY_INTERVALS = ['day', 'week'] as const;
@@ -46,16 +52,24 @@ export interface HistoryQuery {
   to: Date;
   interval: HistoryInterval;
   selection: HistorySelection;
+  minDurationFilter?: boolean;
+  minDurationMinutes?: number;
 }
 
-/** The query parameters GET /history accepts; any other key is rejected with 400. */
-export const HISTORY_QUERY_PARAMETERS = [
+/** The query parameters GET /history/transformers accepts; any other key is rejected with 400. */
+export const TRANSFORMER_HISTORY_QUERY_PARAMETERS = [
   'from',
   'to',
   'zone_id',
   'substation_id',
   'circuit_id',
   'node',
+] as const;
+
+/** The query parameters GET /history accepts; any other key is rejected with 400. */
+export const HISTORY_QUERY_PARAMETERS = [
+  ...TRANSFORMER_HISTORY_QUERY_PARAMETERS,
+  ...MIN_DURATION_QUERY_PARAMETERS,
 ] as const;
 
 /** At most this many unknown names are quoted in the 400 message, each cut to this length. */
@@ -209,9 +223,11 @@ export function isEmptySelection(selection: HistorySelection): boolean {
   return selectionSize(selection) === 0;
 }
 
-/** 400 when the query holds any key other than HISTORY_QUERY_PARAMETERS (checked before anything else). */
-export function assertKnownParameters(raw: RawHistoryQuery): void {
-  const allowed: readonly string[] = HISTORY_QUERY_PARAMETERS;
+/** 400 when the query holds any key outside `allowed` (checked before anything else). */
+export function assertKnownParameters(
+  raw: RawHistoryQuery,
+  allowed: readonly string[] = HISTORY_QUERY_PARAMETERS,
+): void {
   const unknown = Object.keys(raw).filter((key) => !allowed.includes(key));
   if (unknown.length === 0) return;
 
@@ -220,12 +236,15 @@ export function assertKnownParameters(raw: RawHistoryQuery): void {
     .map((key) => JSON.stringify(key.slice(0, MAX_REPORTED_NAME_LENGTH)));
   if (unknown.length > MAX_REPORTED_UNKNOWN) quoted.push('…');
   throw new BadRequestException(
-    `Unknown query parameter${unknown.length === 1 ? '' : 's'} ${quoted.join(', ')}. Allowed parameters: ${HISTORY_QUERY_PARAMETERS.join(', ')}`,
+    `Unknown query parameter${unknown.length === 1 ? '' : 's'} ${quoted.join(', ')}. Allowed parameters: ${allowed.join(', ')}`,
   );
 }
 
-export function parseHistoryQuery(raw: RawHistoryQuery): HistoryQuery {
-  assertKnownParameters(raw);
+function parseBaseHistoryQuery(
+  raw: RawHistoryQuery,
+  allowed: readonly string[],
+): Omit<HistoryQuery, 'minDurationFilter' | 'minDurationMinutes'> {
+  assertKnownParameters(raw, allowed);
   const from = parseInstant('from', raw.from);
   const to = parseInstant('to', raw.to);
 
@@ -251,4 +270,21 @@ export function parseHistoryQuery(raw: RawHistoryQuery): HistoryQuery {
   }
 
   return { from, to, interval: autoInterval(from, to), selection };
+}
+
+export function parseHistoryQuery(raw: RawHistoryQuery): HistoryQuery {
+  const base = parseBaseHistoryQuery(raw, HISTORY_QUERY_PARAMETERS);
+  return {
+    ...base,
+    minDurationFilter: parseOptionalMinDurationFilter(raw.min_duration_filter),
+    minDurationMinutes: parseOptionalMinDurationMinutes(
+      raw.min_duration_minutes,
+    ),
+  };
+}
+
+export function parseTransformerHistoryQuery(
+  raw: RawHistoryQuery,
+): HistoryQuery {
+  return parseBaseHistoryQuery(raw, TRANSFORMER_HISTORY_QUERY_PARAMETERS);
 }
