@@ -1,4 +1,8 @@
-import { pdfPageCount, pdfTextLines } from '../../../test/support/pdf-text';
+import {
+  pdfEmbeddedFonts,
+  pdfPageCount,
+  pdfTextLines,
+} from '../../../test/support/pdf-text';
 import type { LongestFaultDto } from '../dto/fault-indicators.dto';
 import {
   CHARTS_RULE,
@@ -6,7 +10,12 @@ import {
   type PdfReportData,
 } from './pdf-report-data';
 import { metadataRows } from './report-columns';
-import { formatDuration, pdfText, phaseShares, reportPdf } from './report-pdf';
+import {
+  formatDuration,
+  phaseShares,
+  printableText,
+  reportPdf,
+} from './report-pdf';
 
 const DAY = 86_400_000;
 const START = Date.parse('2025-04-01T00:00:00-05:00');
@@ -191,22 +200,47 @@ async function printed(report: PdfReportData): Promise<string> {
     .replace(/\s+/g, ' ');
 }
 
-describe('pdfText (SCRUM-329 · what the built-in fonts can print)', () => {
-  it('keeps every Spanish letter and the Windows-1252 punctuation', () => {
+describe('printableText (SCRUM-329 · what the report fonts can print)', () => {
+  it('keeps every Spanish letter and the Windows-1252 punctuation in the built-in font', () => {
     const text = 'Ñandú, Peñón, Ávila, Güepsa, ¿qué? ¡sí! — “citas” € °C';
-    expect(pdfText(text)).toBe(text);
+    expect(printableText(text)).toEqual({ text, unicode: false });
   });
 
   it('composes decomposed accents (NFD) into the printable letter', () => {
-    expect(pdfText('Pérez Nuñez')).toBe('Pérez Nuñez');
+    expect(printableText('Pe\u0301rez Nun\u0303ez')).toEqual({
+      text: 'Pérez Nuñez',
+      unicode: false,
+    });
   });
 
-  it('prints one "?" per character of another script, symbol or emoji, never corrupt bytes', () => {
-    expect(pdfText('Planta 中文 → 🙂 é')).toBe('Planta ?? ? ? é');
+  it('keeps other Latin scripts, Greek and Cyrillic, with the embedded Unicode font', () => {
+    for (const name of [
+      'Łukasz Żółć',
+      'Antonín Dvořák',
+      'Ştefan Țară',
+      'Nguyễn Thị Ánh',
+      'Αλέξανδρος',
+      'Дмитрий Иванов',
+    ]) {
+      expect(printableText(name)).toEqual({ text: name, unicode: true });
+    }
+    expect(printableText('Łukasz', 'Helvetica-Bold').unicode).toBe(true);
+  });
+
+  it('prints one "?" per character neither font can draw, or written right to left', () => {
+    expect(printableText('Planta 中文 → 🙂 é')).toEqual({
+      text: 'Planta ?? → ? é',
+      unicode: true,
+    });
+    // Nothing left that needs the embedded font: the built-in font draws it.
+    expect(printableText('דוד محمد राहुल 김민준 👍')).toEqual({
+      text: '??? ???? ????? ??? ?',
+      unicode: false,
+    });
   });
 
   it('turns line breaks and tabs into spaces and drops other control characters', () => {
-    expect(pdfText('A\nB\tC\u0000D\u007f')).toBe('A B CD');
+    expect(printableText('A\nB\tC\u0000D\u007f').text).toBe('A B CD');
   });
 });
 
@@ -312,6 +346,49 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
       data({ requestedBy: 'Eve\n(x) Tj\\ <ff> =1+1 中' }),
     );
     expect(text).toContain('Eve (x) Tj\\ <ff> =1+1 ?');
+  });
+
+  it('keeps Spanish-only reports in the built-in fonts, embedding no font file', async () => {
+    expect(pdfEmbeddedFonts(await reportPdf(data()))).toEqual([]);
+  });
+
+  it('prints a requesting user outside Windows-1252 exactly, with the embedded font (F-78)', async () => {
+    const name = 'Łukasz Nguyễn Dvořák Ştefan Αλέξανδρος Дмитрий';
+    const pdf = await reportPdf(data({ requestedBy: name }), {
+      compress: false,
+    });
+
+    const lines = pdfTextLines(pdf);
+    expect(lines).toContain(name);
+    expect(lines).toContain('Requested by');
+    expect(pdfEmbeddedFonts(pdf)).toEqual([
+      expect.stringMatching(/^[A-Z]{6}\+DejaVuSans$/),
+    ]);
+    // Document properties are UTF-16 (BOM FE FF), so the author keeps every character.
+    const utf16 = Buffer.from(`﻿${name}`, 'utf16le')
+      .swap16()
+      .toString('latin1')
+      // PDF string escapes, as pdfkit writes them.
+      .replace(/[\n\r\t\b\f\\()]/g, (character) =>
+        character === '\\' || character === '(' || character === ')'
+          ? `\\${character}`
+          : JSON.stringify(character).slice(1, -1),
+      );
+    const source = pdf.toString('latin1');
+    const author = source.match(/\/Author (\d+) 0 R/)?.[1];
+    expect(source).toContain(`\n${author} 0 obj\n(${utf16})\nendobj`);
+  });
+
+  it('wraps a long name in the embedded font, and marks what it cannot draw', async () => {
+    const name = `Łukasz ${'Żółć '.repeat(30)}王 Nguyễn`;
+    const lines = pdfTextLines(await reportPdf(data({ requestedBy: name })));
+
+    expect(lines.join('').replace(/\s+/g, '')).toContain(
+      name.replace('王', '?').replace(/\s+/g, ''),
+    );
+    expect(lines.filter((line) => line.includes('Żółć')).length).toBeGreaterThan(
+      1,
+    );
   });
 
   it('states the counting rule of each section: indicators vs charts', async () => {

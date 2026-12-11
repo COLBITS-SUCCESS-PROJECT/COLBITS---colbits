@@ -89,7 +89,9 @@ const PDF_DESCRIPTION =
   'alarms and coverage to the authorized devices. At most one scope filter (400 otherwise); an unknown element and ' +
   'one outside the scope give the same 404; the range may not exceed 366 days (400). Times are America/Bogota. ' +
   'A past period gives the same content on every export except the generation time (F-79). Text is never cut: long ' +
-  'values wrap. Labels are in English; characters outside Windows-1252 (other scripts, emoji) print as "?". ' +
+  'values wrap. Labels are in English. Names in Latin, Greek and Cyrillic scripts print as stored (an embedded ' +
+  'DejaVu Sans font covers what Windows-1252 does not); CJK, Indic, Thai, right-to-left scripts and most emoji ' +
+  'print as "?". ' +
   'Responses are not cached (Cache-Control: no-store); errors are JSON.';
 
 /**

@@ -232,4 +232,29 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
 
     expect(await lines()).toEqual(await lines());
   });
+
+  // Last: it renames the circuit-1 user, which no other test reads the name of.
+  it('prints a requesting user whose name is outside Windows-1252 as the user API stored it (F-78)', async () => {
+    const name = 'Łukasz Nguyễn Δημήτρης Дмитрий 王';
+    if (!started) throw new Error(`${LABEL} app did not start`);
+    const [{ id }] = (await started.dataSource.query(
+      'SELECT id FROM users WHERE username = $1',
+      [USERS.circuit1],
+    )) as Array<{ id: number }>;
+    const admin = await token('admin');
+    await request(server())
+      .patch(`/users/${id}`)
+      .set('Authorization', `Bearer ${admin}`)
+      .send({ full_name: name })
+      .expect(200);
+
+    const body = (
+      await pdf('circuit1', { ...RANGE, circuit_id: String(CIRCUIT_1) })
+    ).body as Buffer;
+
+    // Every character the embedded font has, and "?" for the Chinese one it does not.
+    expect(printed(body)).toContain(
+      'Requested by Łukasz Nguyễn Δημήτρης Дмитрий ?',
+    );
+  });
 });

@@ -1,3 +1,4 @@
+import { type Font, openSync } from 'fontkit';
 import PDFDocument from 'pdfkit';
 import { toBogotaIso } from './history-report.service';
 import type { PdfReportData, ReportSectionRules } from './pdf-report-data';
@@ -10,8 +11,10 @@ import { cleanText } from './report-text';
  * the Historical Analysis screen, phase shares as its phase chart, instants in Bogotá local time).
  *
  * Text is never truncated: long values wrap inside their cell and rows move to the next page whole.
- * The built-in Helvetica covers Windows-1252 (WinAnsi), which holds every Spanish letter; any other
- * character (another script, emoji) is printed as "?" instead of corrupting the text (pdfText).
+ * The built-in Helvetica covers Windows-1252 (WinAnsi), which holds every Spanish letter, so it draws
+ * every label and almost every name. A text with any other character (for example "Łukasz",
+ * "Nguyễn", Greek or Cyrillic) is drawn whole in DejaVu Sans of the same weight, embedded with only
+ * the characters used; see printableText for what still prints as "?".
  */
 
 export const PDF_CONTENT_TYPE = 'application/pdf';
@@ -48,18 +51,70 @@ const MAX_AXIS_LABELS = 6;
 // Windows-1252 characters of 0x80–0x9F; with 0x20–0x7E and 0xA0–0xFF, what WinAnsi can print.
 const WIN_ANSI_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ');
 
-/** cleanText, composed (NFC), then "?" for each character the built-in fonts cannot print. */
-export function pdfText(value: string): string {
-  let result = '';
-  for (const character of cleanText(value).normalize('NFC')) {
-    const code = character.codePointAt(0) as number;
-    const printable =
-      (code >= 0x20 && code <= 0x7e) ||
-      (code >= 0xa0 && code <= 0xff) ||
-      WIN_ANSI_EXTRA.has(character);
-    result += printable ? character : '?';
+/**
+ * The embedded Unicode fonts: DejaVu Sans 2.37 (Bitstream Vera license with public-domain changes;
+ * the npm files are identical to the official release), one per built-in font it stands in for.
+ */
+const UNICODE_FONT_FILES: Record<string, string> = {
+  [FONT.regular]: 'DejaVuSans.ttf',
+  [FONT.bold]: 'DejaVuSans-Bold.ttf',
+  [FONT.italic]: 'DejaVuSans-Oblique.ttf',
+};
+const unicodeFonts = new Map<string, { path: string; font: Font }>();
+
+/** pdfkit lays text out left to right only: a right-to-left script would print its letters reversed. */
+const RIGHT_TO_LEFT =
+  /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Samaritan}\p{Script=Mandaic}]/u;
+
+function isWinAnsi(character: string): boolean {
+  const code = character.codePointAt(0) as number;
+  return (
+    (code >= 0x20 && code <= 0x7e) ||
+    (code >= 0xa0 && code <= 0xff) ||
+    WIN_ANSI_EXTRA.has(character)
+  );
+}
+
+/** The Unicode font file standing in for a built-in font, read once on first use. */
+function unicodeFont(builtIn: string): { path: string; font: Font } {
+  let entry = unicodeFonts.get(builtIn);
+  if (entry === undefined) {
+    const path = require.resolve(
+      `dejavu-fonts-ttf/ttf/${UNICODE_FONT_FILES[builtIn]}`,
+    );
+    entry = { path, font: openSync(path) };
+    unicodeFonts.set(builtIn, entry);
   }
-  return result;
+  return entry;
+}
+
+/**
+ * The text as drawn with `builtIn` or its Unicode font: cleanText, composed (NFC), and "?" for each
+ * character neither can draw (CJK, most emoji, Indic and Thai scripts) or that is written right to
+ * left (Hebrew, Arabic). `unicode` says whether the Unicode font is needed; text that Windows-1252
+ * covers keeps the built-in font, so its layout does not change.
+ */
+export function printableText(
+  value: string,
+  builtIn: string = FONT.regular,
+): { text: string; unicode: boolean } {
+  // One entry per code point: each one is looked up in the font on its own.
+  const characters = Array.from(cleanText(value).normalize('NFC'));
+  if (characters.every(isWinAnsi)) {
+    return { text: characters.join(''), unicode: false };
+  }
+  const font = unicodeFont(builtIn).font;
+  const printed = characters.map((character) =>
+    isWinAnsi(character) ||
+    (!RIGHT_TO_LEFT.test(character) &&
+      font.hasGlyphForCodePoint(character.codePointAt(0) as number))
+      ? character
+      : '?',
+  );
+  return {
+    text: printed.join(''),
+    unicode: !printed.every(isWinAnsi),
+  };
 }
 
 /** As on the screen (indicatorFormat.ts): "45 s" under a minute, then "7 min" or "2 h 03 min". */
@@ -130,6 +185,8 @@ interface Column {
 class PdfReportWriter {
   readonly doc: PDFKit.PDFDocument;
   private readonly width: number;
+  /** The built-in font of the current style. */
+  private font = FONT.regular;
 
   constructor(doc: PDFKit.PDFDocument) {
     this.doc = doc;
@@ -145,11 +202,21 @@ class PdfReportWriter {
   }
 
   private style(font: string, size: number, color: string = COLOR.text): void {
+    this.font = font;
     this.doc.font(font).fontSize(size).fillColor(color);
   }
 
+  /** Selects the font that can draw `text` in the current style and returns the text to draw. */
+  private printable(text: string): string {
+    const printable = printableText(text, this.font);
+    this.doc.font(
+      printable.unicode ? unicodeFont(this.font).path : this.font,
+    );
+    return printable.text;
+  }
+
   private height(text: string, width: number): number {
-    return this.doc.heightOfString(pdfText(text), { width });
+    return this.doc.heightOfString(this.printable(text), { width });
   }
 
   private write(
@@ -159,7 +226,7 @@ class PdfReportWriter {
     width: number,
     align: 'left' | 'right' | 'center' = 'left',
   ): void {
-    this.doc.text(pdfText(text), x, y, { width, align });
+    this.doc.text(this.printable(text), x, y, { width, align });
   }
 
   title(text: string, subtitle: string): void {
@@ -338,7 +405,7 @@ class PdfReportWriter {
       this.doc.rect(legendX, legendY + 1, 8, 8).fill(color);
       this.style(FONT.regular, SIZE.body);
       this.write(label, legendX + 12, legendY, 200);
-      legendX += 12 + this.doc.widthOfString(pdfText(label)) + 18;
+      legendX += 12 + this.doc.widthOfString(this.printable(label)) + 18;
     }
 
     const top = legendY + 18;
@@ -423,7 +490,8 @@ export function reportPdf(
     compress: options.compress ?? true,
     info: {
       Title: 'Colbits historical fault report',
-      Author: pdfText(metadata.requested_by),
+      // Document properties are UTF-16 text: any character is kept, no font is needed.
+      Author: cleanText(metadata.requested_by).normalize('NFC'),
       Subject: `${localDateTime(metadata.period.from)} to ${localDateTime(metadata.period.to)} (America/Bogota)`,
       Creator: 'Colbits',
       CreationDate: new Date(metadata.generated_at),
