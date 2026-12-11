@@ -47,7 +47,7 @@ From `COLBITS_Requirements_Specification_v2.md` (F-71). Tests: `src/features/ana
 
 ## 6. Data and endpoints
 
-GET /history/transformers (SCRUM-323). It takes exactly the parameters of GET /history (`from` and `to` half-open with the Bogotá offset, `zone_id`, `substation_id`, `circuit_id`, `node`) and answers 400 to any other one, so the frontend builds its query with `historyQueryString` and never sends `min_duration_filter`.
+GET /history/transformers (SCRUM-323). It takes the date and scope parameters of GET /history (`from` and `to` half-open with the Bogotá offset, `zone_id`, `substation_id`, `circuit_id`, `node`) and answers 400 to any other one, so the frontend builds its query with `historyQueryString` and never sends `min_duration_filter`, which only GET /history takes (SCRUM-331).
 
 From the response the view uses:
 - `thresholds`: `overload_percent` (SMAC_OVERLOAD_PERCENT, 90 by default, CL-05), `voltage_unbalance_percent` (2, TD-09) and `current_unbalance_percent` (null while TD-10 has no value).
