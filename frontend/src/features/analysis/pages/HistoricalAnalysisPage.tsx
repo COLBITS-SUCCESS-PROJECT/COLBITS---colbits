@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChartCard, type ChartCardStatus } from '../components/ChartCard/ChartCard'
 import { FaultTrendChart } from '../components/FaultTrendChart/FaultTrendChart'
+import { HistoryDownloads } from '../components/HistoryDownloads'
 import { IndicatorsPanel } from '../components/IndicatorsPanel/IndicatorsPanel'
 import { PeriodScopeSelector } from '../components/PeriodScopeSelector/PeriodScopeSelector'
 import { PhaseDistributionChart } from '../components/PhaseDistributionChart/PhaseDistributionChart'
@@ -50,6 +51,11 @@ export function HistoricalAnalysisPage() {
         scopeOptions={scopeOptions}
         maxDate={toIsoDate(today)}
         hasScopeError={nodesQuery.isError}
+      />
+      <HistoryDownloads
+        range={filters.range}
+        scope={filters.scope}
+        minDurationFilter={filters.minDurationFilter}
       />
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] gap-5">
         <ChartCard
