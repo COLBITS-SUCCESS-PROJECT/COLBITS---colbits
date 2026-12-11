@@ -87,6 +87,39 @@
     },
     "unclassified": "Sin clasificar"
   },
+  "transformers": {
+    "load": {
+      "title": "Distribución de carga de transformadores",
+      "subtitle": "Transformadores según su carga pico en el periodo",
+      "range": {
+        "OPTIMAL": "< {{high}}%",
+        "HIGH": "{{high}}–{{overload}}%",
+        "OVERLOAD": "> {{overload}}%"
+      },
+      "band": {
+        "OPTIMAL": "Carga óptima",
+        "HIGH": "Carga alta",
+        "OVERLOAD": "Sobrecarga / riesgo"
+      },
+      "total": "Total",
+      "chartLabel": "Carga óptima {{OPTIMAL}}, carga alta {{HIGH}}, sobrecarga o riesgo {{OVERLOAD}}",
+      "withoutLoad": "Transformadores sin lecturas de carga en el periodo: {{count}}."
+    },
+    "critical": {
+      "title": "Transformadores críticos",
+      "subtitle": "Mayor sobrecarga y desbalance, para mantenimiento preventivo",
+      "column": {
+        "transformer": "Transformador",
+        "peakLoad": "Carga pico",
+        "voltageUnbalance": "Desb. tensión",
+        "currentUnbalance": "Desb. corriente"
+      },
+      "aboveThreshold": "por encima del umbral",
+      "thresholds": "Umbrales: carga {{overload}}, desbalance de tensión {{voltage}}, desbalance de corriente {{current}}.",
+      "noThreshold": "sin umbral configurado"
+    },
+    "empty": "No hay lecturas de transformadores en este periodo y alcance."
+  },
   "state": {
     "unavailable": "La distribución por fases aún no está disponible.",
     "loading": "Cargando historial…",

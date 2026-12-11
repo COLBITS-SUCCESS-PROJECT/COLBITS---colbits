@@ -1,6 +1,22 @@
-/** Unit — indicator texts: durations from seconds and days of an instant, in both languages. */
+/** Unit — indicator texts: durations from seconds, days of an instant and percentages, in both languages. */
 import { describe, it, expect } from 'vitest'
-import { formatDay, formatSeconds } from './indicatorFormat'
+import { formatDay, formatNumber, formatPercent, formatSeconds } from './indicatorFormat'
+
+describe('formatPercent', () => {
+  it('shows a stored percentage as recorded, with up to two decimals', () => {
+    // Whether a space goes before % depends on the CLDR data of the runtime, so the test allows both.
+    expect(formatPercent(80.1, 'es-CO')).toMatch(/^80,1\s?%$/)
+    expect(formatPercent(2.04, 'es-CO')).toMatch(/^2,04\s?%$/)
+    expect(formatPercent(104, 'en')).toBe('104%')
+  })
+})
+
+describe('formatNumber', () => {
+  it('uses the decimal separator of the language', () => {
+    expect(formatNumber(92.5, 'es-CO')).toBe('92,5')
+    expect(formatNumber(50, 'en')).toBe('50')
+  })
+})
 
 describe('formatSeconds', () => {
   it('shows seconds under a minute instead of "0 min"', () => {
