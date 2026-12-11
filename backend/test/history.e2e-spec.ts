@@ -381,6 +381,11 @@ interface HistoryBody {
   interval: string;
   filters: Array<{ type: string; id: string }>;
   fuse_grouping_window_minutes: number;
+  minimum_duration_filter: {
+    active: boolean;
+    threshold_minutes: number;
+    threshold_seconds: number;
+  };
   totals: { fuse_faults: number; voltage_alarms: number };
   phase_distribution: {
     single_phase: number;
@@ -841,9 +846,9 @@ describe('GET /history (SCRUM-283 · F-64, F-65, F-66)', () => {
       );
     });
 
-    describe('only the six documented parameters are accepted', () => {
+    describe('only the eight documented parameters are accepted', () => {
       const ALLOWED =
-        'Allowed parameters: from, to, zone_id, substation_id, circuit_id, node';
+        'Allowed parameters: from, to, zone_id, substation_id, circuit_id, node, min_duration_filter, min_duration_minutes';
 
       it('rejects node_id (instead of node), even for a node in scope', async () => {
         await badRequest(
@@ -904,10 +909,20 @@ describe('GET /history (SCRUM-283 · F-64, F-65, F-66)', () => {
     it('answers the exact body for a three-day range with no filter', async () => {
       const body = await getOk(historyPath(FROM, TO), tokens.circuitsAB);
 
-      const { generated_at, fuse_grouping_window_minutes, ...rest } = body;
+      const {
+        generated_at,
+        fuse_grouping_window_minutes,
+        minimum_duration_filter,
+        ...rest
+      } = body;
       expect(Number.isNaN(new Date(generated_at).getTime())).toBe(false);
       expect(new Date(generated_at).toISOString()).toBe(generated_at);
       expect(fuse_grouping_window_minutes).toBeGreaterThan(0);
+      expect(minimum_duration_filter.active).toBe(false);
+      expect(minimum_duration_filter.threshold_minutes).toBeGreaterThan(0);
+      expect(minimum_duration_filter.threshold_seconds).toBe(
+        Math.round(minimum_duration_filter.threshold_minutes * 60),
+      );
       expect(rest).toEqual({
         from: '2025-03-03T05:00:00.000Z',
         to: '2025-03-06T05:00:00.000Z',
@@ -2405,6 +2420,101 @@ describe('19. phase distribution (SCRUM-284 ? F-67)', () => {
         three_phase: 0,
         unclassified: 0,
       });
+    });
+  });
+
+  describe('20. minimum-duration filter (SCRUM-331 · F-52, F-53, F-54, NF-10)', () => {
+    const D_FROM = '2025-02-10T00:00:00-05:00';
+    const D_TO = '2025-02-13T00:00:00-05:00';
+
+    beforeAll(async () => {
+      const db = dataSource();
+      const { FUSE } = CODES;
+      // Node 0003 has all fuses closed in February 2025.
+      const events: Array<[string, AlarmType, string]> = [
+        // Day 1: 20s momentary opening
+        [fuseName(3, 'R'), 'SET', '2025-02-10T15:00:00Z'],
+        [fuseName(3, 'R'), 'CLEAR', '2025-02-10T15:00:20Z'],
+        // Day 2: 3-minute fault
+        [fuseName(3, 'R'), 'SET', '2025-02-11T15:00:00Z'],
+        [fuseName(3, 'R'), 'CLEAR', '2025-02-11T15:03:00Z'],
+        // Day 3: 10-minute fault
+        [fuseName(3, 'R'), 'SET', '2025-02-12T15:00:00Z'],
+        [fuseName(3, 'R'), 'CLEAR', '2025-02-12T15:10:00Z'],
+      ];
+      for (const [customId, type, at] of events) {
+        await alarm(db, customId, FUSE, type, at);
+      }
+    }, 60_000);
+
+    it('counts 20s momentary openings when off, excludes them at 1min, and excludes 3min at 5min', async () => {
+      const off = await getOk(
+        historyPath(D_FROM, D_TO, [
+          ...nodeFilter(3),
+          ['min_duration_filter', 'false'],
+        ]),
+        tokens.admin,
+      );
+      expect(off.minimum_duration_filter.active).toBe(false);
+      expect(off.totals.fuse_faults).toBe(3);
+      expect(off.series.map((bucket) => bucket.fuse_faults)).toEqual([1, 1, 1]);
+      expect(off.phase_distribution.single_phase).toBe(3);
+
+      const atOneMin = await getOk(
+        historyPath(D_FROM, D_TO, [
+          ...nodeFilter(3),
+          ['min_duration_filter', 'true'],
+          ['min_duration_minutes', '1'],
+        ]),
+        tokens.admin,
+      );
+      expect(atOneMin.minimum_duration_filter).toEqual({
+        active: true,
+        threshold_minutes: 1,
+        threshold_seconds: 60,
+      });
+      expect(atOneMin.totals.fuse_faults).toBe(2);
+      expect(atOneMin.series.map((bucket) => bucket.fuse_faults)).toEqual([
+        0, 1, 1,
+      ]);
+      expect(atOneMin.phase_distribution.single_phase).toBe(2);
+
+      const atFiveMin = await getOk(
+        historyPath(D_FROM, D_TO, [
+          ...nodeFilter(3),
+          ['min_duration_filter', 'true'],
+          ['min_duration_minutes', '5'],
+        ]),
+        tokens.admin,
+      );
+      expect(atFiveMin.minimum_duration_filter).toEqual({
+        active: true,
+        threshold_minutes: 5,
+        threshold_seconds: 300,
+      });
+      expect(atFiveMin.totals.fuse_faults).toBe(1);
+      expect(atFiveMin.series.map((bucket) => bucket.fuse_faults)).toEqual([
+        0, 0, 1,
+      ]);
+      expect(atFiveMin.phase_distribution.single_phase).toBe(1);
+    });
+
+    it('rejects invalid min_duration_filter and min_duration_minutes with 400', async () => {
+      const invalidFlag = await get(
+        historyPath(D_FROM, D_TO, [['min_duration_filter', 'yes']]),
+        tokens.admin,
+      ).expect(400);
+      expect((invalidFlag.body as ErrorBody).message).toBe(
+        'min_duration_filter must be true or false',
+      );
+
+      const invalidMinutes = await get(
+        historyPath(D_FROM, D_TO, [['min_duration_minutes', '0']]),
+        tokens.admin,
+      ).expect(400);
+      expect((invalidMinutes.body as ErrorBody).message).toBe(
+        'min_duration_minutes must be a positive number',
+      );
     });
   });
 });

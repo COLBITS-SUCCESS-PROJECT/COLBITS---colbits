@@ -8,6 +8,6 @@ From Historical Analysis, export the current period and deepest selected network
 |---|---|
 | Each download uses the active range, scope and duration-filter state | Simulated HTTP response and query assertions in `HistoryDownloads.integration.test.tsx` |
 | Invalid dates and missing endpoint configuration disable the affected actions | Component verification |
-| The generated XLSX and CSV contain matching records and required metadata within the user's scope | Pending backend SCRUM-327 and a signed-in download |
+| The XLSX and CSV contain matching records and the traceability header within the user's scope | Signed-in Chrome check against PostgreSQL. Both files contained the two faults displayed for the selected test circuit and day, including the requesting name, generation time, scope, period, grouping window, coverage and active duration filter. |
 
-The provisional adapter uses the history indicators query shape and API-relative paths configured in `.env.example`. Confirm date boundaries, scope keys and media types with SCRUM-327 before enabling the endpoints.
+The adapter uses `/faults/indicators/xlsx` and `/faults/indicators/csv` from SCRUM-327. It sends inclusive Bogotá dates, the deepest selected scope, and `min_duration_filter=true` when enabled. `.env.example` lists both default paths and supports overrides.

@@ -78,6 +78,26 @@ export function bucketsBetween(
  * [from, to) are ignored (also inside a partial bucket). The buckets must be contiguous and sorted
  * (as bucketsBetween returns them); the starts need not be sorted.
  */
+/** Binary search for the bucket containing `instantMs`, or -1 when outside all buckets. */
+export function findBucketIndex(
+  buckets: readonly HistoryBucket[],
+  instantMs: number,
+): number {
+  let low = 0;
+  let high = buckets.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (instantMs < buckets[middle].start.getTime()) {
+      high = middle - 1;
+    } else if (instantMs >= buckets[middle].end.getTime()) {
+      low = middle + 1;
+    } else {
+      return middle;
+    }
+  }
+  return -1;
+}
+
 export function buildSeries(
   buckets: readonly HistoryBucket[],
   from: Date,
@@ -91,22 +111,6 @@ export function buildSeries(
     voltageAlarms: 0,
   }));
 
-  const indexOf = (instant: number): number => {
-    let low = 0;
-    let high = buckets.length - 1;
-    while (low <= high) {
-      const middle = (low + high) >> 1;
-      if (instant < buckets[middle].start.getTime()) {
-        high = middle - 1;
-      } else if (instant >= buckets[middle].end.getTime()) {
-        low = middle + 1;
-      } else {
-        return middle;
-      }
-    }
-    return -1;
-  };
-
   const count = (
     starts: readonly Date[],
     field: 'fuseFaults' | 'voltageAlarms',
@@ -114,7 +118,7 @@ export function buildSeries(
     for (const start of starts) {
       const instant = start.getTime();
       if (instant < from.getTime() || instant >= to.getTime()) continue;
-      const index = indexOf(instant);
+      const index = findBucketIndex(buckets, instant);
       if (index >= 0) counts[index][field] += 1;
     }
   };

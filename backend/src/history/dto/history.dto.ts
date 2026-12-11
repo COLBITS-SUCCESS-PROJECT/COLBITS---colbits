@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { MinimumDurationFilterDto } from '../../faults/dto/fault-indicators.dto';
 import {
   HISTORY_FILTER_TYPES,
   HISTORY_INTERVALS,
@@ -165,6 +166,13 @@ export class HistoryResponseDto {
       'FAULT_GROUPING_WINDOW_MINUTES used to group fuse openings into faults (NF-09): openings of the same fuse set less than this many minutes apart are one fault.',
   })
   fuse_grouping_window_minutes: number;
+
+  @ApiProperty({
+    type: () => MinimumDurationFilterDto,
+    description:
+      'SCRUM-331 · US28 (F-52, F-53, F-54, NF-10): Minimum-duration filter state and threshold applied to fuse_faults and phase_distribution.',
+  })
+  minimum_duration_filter: MinimumDurationFilterDto;
 
   @ApiProperty({
     type: () => HistoryTotalsDto,

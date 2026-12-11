@@ -4,7 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
-import { User } from './user.entity';
+import { User, USERS_FULL_NAME_COLUMN_SQL } from './user.entity';
 import { TokenBlacklist } from './token-blacklist.entity';
 import * as bcrypt from 'bcrypt';
 import { INVALID_CREDENTIALS } from './auth.constants';
@@ -40,8 +40,12 @@ export class AuthService implements OnModuleInit {
     this.settings = sessionSecuritySettings(config);
   }
 
-  /** Creates the session and lockout tables on a database loaded before they existed. */
+  /**
+   * Brings a database loaded before these changes up to date: the users.full_name column
+   * (SCRUM-340) and the session and lockout tables. Both statements are idempotent.
+   */
   async onModuleInit(): Promise<void> {
+    await this.dataSource.query(USERS_FULL_NAME_COLUMN_SQL);
     await this.dataSource.query(SESSION_SECURITY_TABLES_SQL);
   }
 

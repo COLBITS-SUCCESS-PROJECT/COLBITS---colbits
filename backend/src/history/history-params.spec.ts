@@ -2,10 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 import {
   DAY_MS,
   HISTORY_QUERY_PARAMETERS,
+  TRANSFORMER_HISTORY_QUERY_PARAMETERS,
   assertKnownParameters,
   autoInterval,
   isEmptySelection,
   parseHistoryQuery,
+  parseTransformerHistoryQuery,
   parseIdList,
   parseInstant,
   parseNodeList,
@@ -240,14 +242,24 @@ describe('assertKnownParameters (strict query of GET /history)', () => {
   const FROM = '2026-10-21T00:00:00-05:00';
   const TO = '2026-11-20T00:00:00-05:00';
   const ALLOWED =
-    'Allowed parameters: from, to, zone_id, substation_id, circuit_id, node';
+    'Allowed parameters: from, to, zone_id, substation_id, circuit_id, node, min_duration_filter, min_duration_minutes';
 
   /** node:querystring (Express 5's "simple" parser) returns objects without a prototype. */
   const parsed = (entries: Record<string, unknown>) =>
     Object.assign(Object.create(null) as Record<string, unknown>, entries);
 
-  it('accepts exactly the six documented parameters', () => {
+  it('accepts the eight documented parameters on GET /history and six on GET /history/transformers', () => {
     expect(HISTORY_QUERY_PARAMETERS).toEqual([
+      'from',
+      'to',
+      'zone_id',
+      'substation_id',
+      'circuit_id',
+      'node',
+      'min_duration_filter',
+      'min_duration_minutes',
+    ]);
+    expect(TRANSFORMER_HISTORY_QUERY_PARAMETERS).toEqual([
       'from',
       'to',
       'zone_id',
@@ -264,6 +276,8 @@ describe('assertKnownParameters (strict query of GET /history)', () => {
           substation_id: '3',
           circuit_id: ['4', '5'],
           node: ['a', 'b'],
+          min_duration_filter: 'true',
+          min_duration_minutes: '5',
         }),
       ),
     ).not.toThrow();
@@ -349,7 +363,47 @@ describe('parseHistoryQuery', () => {
 
   it('rejects an unknown parameter before checking anything else', () => {
     expect(messageOf(() => parseHistoryQuery({ node_id: 'n1' }))).toBe(
-      'Unknown query parameter "node_id". Allowed parameters: from, to, zone_id, substation_id, circuit_id, node',
+      'Unknown query parameter "node_id". Allowed parameters: from, to, zone_id, substation_id, circuit_id, node, min_duration_filter, min_duration_minutes',
+    );
+  });
+
+  it('parses optional min_duration_filter and min_duration_minutes (SCRUM-331)', () => {
+    const defaults = parseHistoryQuery({ from: FROM, to: TO });
+    expect(defaults.minDurationFilter).toBe(false);
+    expect(defaults.minDurationMinutes).toBeUndefined();
+
+    const active = parseHistoryQuery({
+      from: FROM,
+      to: TO,
+      min_duration_filter: 'true',
+      min_duration_minutes: '5',
+    });
+    expect(active.minDurationFilter).toBe(true);
+    expect(active.minDurationMinutes).toBe(5);
+
+    expect(
+      messageOf(() =>
+        parseHistoryQuery({ from: FROM, to: TO, min_duration_filter: 'yes' }),
+      ),
+    ).toBe('min_duration_filter must be true or false');
+    expect(
+      messageOf(() =>
+        parseHistoryQuery({ from: FROM, to: TO, min_duration_minutes: '0' }),
+      ),
+    ).toBe('min_duration_minutes must be a positive number');
+  });
+
+  it('keeps GET /history/transformers strict on its six parameters', () => {
+    expect(
+      messageOf(() =>
+        parseTransformerHistoryQuery({
+          from: FROM,
+          to: TO,
+          min_duration_filter: 'true',
+        }),
+      ),
+    ).toBe(
+      'Unknown query parameter "min_duration_filter". Allowed parameters: from, to, zone_id, substation_id, circuit_id, node',
     );
   });
 
