@@ -16,6 +16,8 @@ export interface IndicatorFaultFixture {
 }
 
 const SECONDS_PER_MINUTE = 60
+/** FAULT_MIN_DURATION_MINUTES of the backend's .env.example: the threshold of the mock services. */
+export const MOCK_MIN_DURATION_MINUTES = 1
 const HOURS_PER_DAY = 24
 const MINUTES_PER_HOUR = 60
 const HASH_RANGE = 100

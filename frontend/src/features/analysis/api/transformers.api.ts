@@ -11,7 +11,7 @@ export const TRANSFORMER_INDICATORS_ENDPOINT = '/history/transformers'
 
 /**
  * Load and imbalance peaks of the transformers of the range and scope element (F-71). The endpoint takes
- * exactly the query of GET /history and rejects any other parameter, the minimum-duration filter included.
+ * the date and scope query of GET /history and rejects any other parameter, the minimum-duration filter included.
  */
 export async function fetchTransformerIndicators(
   range: DateRange,

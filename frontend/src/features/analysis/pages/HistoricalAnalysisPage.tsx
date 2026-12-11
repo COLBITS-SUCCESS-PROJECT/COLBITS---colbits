@@ -1,4 +1,4 @@
-/** Historical Analysis page — period & scope selector, fault trend, phase distribution, fault indicators and transformer indicators (US20, US21, US22 · F-64 to F-71). */
+/** Historical Analysis page — period & scope selector, fault trend, phase distribution, fault indicators and transformer indicators, with the optional minimum-duration filter (US20, US21, US22, US28 · F-52 to F-54, F-64 to F-71). */
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChartCard, type ChartCardStatus } from '../components/ChartCard/ChartCard'
@@ -9,6 +9,7 @@ import { PhaseDistributionChart } from '../components/PhaseDistributionChart/Pha
 import { TransformerIndicatorsPanel } from '../components/TransformerIndicatorsPanel/TransformerIndicatorsPanel'
 import { useFaultHistoryQuery } from '../hooks/useFaultHistoryQuery'
 import { useHistoryFilters } from '../hooks/useHistoryFilters'
+import { useMinDurationTexts } from '../hooks/useMinDurationTexts'
 import { useScopeNodesQuery } from '../hooks/useScopeNodesQuery'
 import { PHASE_CLASSIFICATIONS } from '../model/history.constants'
 import type { HistorySummary } from '../model/history.types'
@@ -29,7 +30,8 @@ export function HistoricalAnalysisPage() {
   const [today] = useState(() => new Date())
   const filters = useHistoryFilters(today)
   const nodesQuery = useScopeNodesQuery()
-  const history = useFaultHistoryQuery(filters.range, filters.scope)
+  const history = useFaultHistoryQuery(filters.range, filters.scope, filters.minDurationFilter)
+  const durationTexts = useMinDurationTexts(history.data?.minimumDuration)
   const scopeOptions = useMemo(
     () => deriveScopeOptions(nodesQuery.data ?? [], filters.scope),
     [nodesQuery.data, filters.scope]
@@ -55,7 +57,11 @@ export function HistoricalAnalysisPage() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] gap-5">
         <ChartCard
           title={t('trend.title')}
-          subtitle={t(`trend.subtitle.${summary?.interval ?? 'DAY'}`)}
+          // Only the fuse openings are filtered: the voltage alarms keep their count.
+          subtitle={durationTexts.subtitle(
+            `trend.subtitle.${summary?.interval ?? 'DAY'}`,
+            'trend.minDurationOnly'
+          )}
           status={statusOf('trend')}
           onRetry={retry}
         >
@@ -63,9 +69,10 @@ export function HistoricalAnalysisPage() {
         </ChartCard>
         <ChartCard
           title={t('phase.title')}
-          subtitle={t('phase.subtitle')}
+          subtitle={durationTexts.subtitle('phase.subtitle')}
           status={statusOf('phase')}
           onRetry={retry}
+          emptyText={durationTexts.emptyText}
         >
           {(expanded) =>
             summary?.phaseDistribution && (

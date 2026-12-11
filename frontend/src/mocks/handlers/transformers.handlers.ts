@@ -27,7 +27,7 @@ const MAX_DAILY_DAYS = 62
 const DAYS_PER_WEEK = 7
 const DECIMALS = 100
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
-/** The parameters of GET /history: the backend answers 400 to any other one. */
+/** The date and scope parameters of GET /history: the backend answers 400 to any other one. */
 const ALLOWED_PARAMS = new Set(['from', 'to', 'zone_id', 'substation_id', 'circuit_id', 'node'])
 
 /** NF-22 defaults of the backend; SMAC_CURRENT_UNBALANCE_PERCENT is unset on the VPS (TD-10). */

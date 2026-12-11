@@ -39,10 +39,19 @@ export interface TrendPoint {
 /** Same grouping rule as live monitoring (F-48 to F-50). */
 export type PhaseClassification = 'MONOPHASIC' | 'BIPHASIC' | 'TRIPHASIC'
 
+/** The minimum-duration filter as the backend applied it (F-53, F-69, NF-10). */
+export interface MinimumDurationFilter {
+  isActive: boolean
+  /** Configured on the server (FAULT_MIN_DURATION_MINUTES), so the UI never hardcodes it. */
+  thresholdSeconds: number
+}
+
 export interface HistorySummary {
   interval: TrendInterval
   trend: TrendPoint[]
   totals: { fuseOpenings: number; voltageAbsences: number }
   unclassified: number
   phaseDistribution: Record<PhaseClassification, number> | null
+  /** What GET /history applied to the fuse faults; `null` when the service does not say (before SCRUM-331). */
+  minimumDuration: MinimumDurationFilter | null
 }

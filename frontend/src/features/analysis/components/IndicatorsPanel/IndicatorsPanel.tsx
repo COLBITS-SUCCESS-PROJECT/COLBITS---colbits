@@ -3,6 +3,7 @@ import type { UseQueryResult } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/design-system/atoms'
 import { useFaultIndicatorsQuery } from '../../hooks/useFaultIndicatorsQuery'
+import { useMinDurationTexts } from '../../hooks/useMinDurationTexts'
 import type { DateRange, ScopeFilter } from '../../model/history.types'
 import { formatDay, formatSeconds } from '../../model/indicatorFormat'
 import { COUNT_BAR_CLASS, RANKING_ROWS } from '../../model/indicators.constants'
@@ -31,19 +32,8 @@ export function IndicatorsPanel({ range, scope, minDurationFilter }: IndicatorsP
   const locale = i18n.language
 
   // The texts follow the data on screen, which says whether the filter was applied to it (F-69).
-  const threshold = indicators?.minimumDuration.isActive
-    ? formatSeconds(indicators.minimumDuration.thresholdSeconds, locale)
-    : null
-  const subtitle = (key: string) =>
-    threshold === null
-      ? t(key)
-      : `${t(key)} · ${t('indicators.minDuration.only', { duration: threshold })}`
-  const card = {
-    status: statusOf(query),
-    onRetry: () => void query.refetch(),
-    emptyText:
-      threshold === null ? undefined : t('indicators.minDuration.empty', { duration: threshold }),
-  }
+  const { subtitle, emptyText } = useMinDurationTexts(indicators?.minimumDuration)
+  const card = { status: statusOf(query), onRetry: () => void query.refetch(), emptyText }
 
   const nodeRows = (data: FaultIndicators) =>
     data.nodeRanking.slice(0, RANKING_ROWS).map((row) => ({

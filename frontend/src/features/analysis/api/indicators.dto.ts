@@ -1,4 +1,5 @@
 /** Wire format of GET /faults/indicators (backend/src/faults/dto/fault-indicators.dto.ts · SCRUM-285, SCRUM-286). */
+import type { MinimumDurationFilterDto } from './history.dto'
 
 export type FaultClassificationDto = 'MONOPHASIC' | 'BIPHASIC' | 'TRIPHASIC'
 
@@ -43,7 +44,7 @@ export interface FaultIndicatorsResponseDto {
   generated_at: string
   /** Inclusive start and end of the queried period. */
   period: { from: string; to: string }
-  minimum_duration_filter: { active: boolean; threshold_minutes: number; threshold_seconds: number }
+  minimum_duration_filter: MinimumDurationFilterDto
   total_faults: number
   /** Both null when no fault is included. */
   duration: { average_seconds: number | null; max_seconds: number | null }

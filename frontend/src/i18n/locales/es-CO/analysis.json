@@ -36,6 +36,7 @@
       "WEEK": "Aperturas de fusible y ausencias de tensión por semana",
       "MONTH": "Aperturas de fusible y ausencias de tensión por mes"
     },
+    "minDurationOnly": "solo aperturas de más de {{duration}}",
     "fuseOpenings": "Aperturas de fusible",
     "voltageAbsences": "Ausencias de tensión",
     "tableCaption": "Fallas por intervalo",

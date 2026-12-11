@@ -36,6 +36,7 @@
       "WEEK": "Fuse openings and voltage absences per week",
       "MONTH": "Fuse openings and voltage absences per month"
     },
+    "minDurationOnly": "only openings longer than {{duration}}",
     "fuseOpenings": "Fuse openings",
     "voltageAbsences": "Voltage absences",
     "tableCaption": "Faults per interval",
