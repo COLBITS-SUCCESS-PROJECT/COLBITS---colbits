@@ -1,8 +1,11 @@
 /** Node service calls — one function per endpoint. */
 import { httpClient } from '@/services/http/httpClient'
 import type { NetworkNode } from '../model/liveMonitoring.types'
+import type { NodeAlarmHistory } from '../model/nodeAlarms.types'
 import type { NodeDetail } from '../model/nodeDetail.types'
 import type { NodeTelemetry } from '../model/nodeTelemetry.types'
+import type { NodeAlarmsResponseDto } from './nodeAlarms.dto'
+import { toNodeAlarmHistory } from './nodeAlarms.mapper'
 import type { NodeDetailResponseDto } from './nodeDetail.dto'
 import { toNodeDetail } from './nodeDetail.mapper'
 import type { NodeTelemetryResponseDto } from './nodeTelemetry.dto'
@@ -47,4 +50,21 @@ export async function fetchNodeTelemetry(
     { signal }
   )
   return toNodeTelemetry(response)
+}
+
+/**
+ * Faults, alarms and device silences of one node over [from, to) (F-43, F-74).
+ * PROVISIONAL — not in the backend yet; the mock (MSW) answers it meanwhile. 404 outside the scope (F-10).
+ */
+export async function fetchNodeAlarms(
+  nodeId: string,
+  range: { from: Date; to: Date },
+  signal?: AbortSignal
+): Promise<NodeAlarmHistory> {
+  const query = new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString() })
+  const response = await httpClient<NodeAlarmsResponseDto>(
+    `${NODES_ENDPOINT}/${encodeURIComponent(nodeId)}/alarms?${query.toString()}`,
+    { signal }
+  )
+  return toNodeAlarmHistory(response)
 }
