@@ -7,7 +7,7 @@ import type {
 } from '@/features/analysis/api/indicators.dto'
 import type { PhaseClassification } from '@/features/analysis/model/history.types'
 import { dayNumber } from '../data/history.fixtures'
-import { indicatorFaultsOf } from '../data/indicators.fixtures'
+import { indicatorFaultsOf, MOCK_MIN_DURATION_MINUTES } from '../data/indicators.fixtures'
 import { MOCK_SCOPES, NODE_FIXTURES } from '../data/nodes.fixtures'
 import { isTokenRevoked } from '../data/revokedTokens'
 import { bearerToken } from './bearerToken'
@@ -17,8 +17,6 @@ const BAD_REQUEST = 400
 const MS_PER_DAY = 86_400_000
 const MS_PER_SECOND = 1000
 const SECONDS_PER_MINUTE = 60
-/** FAULT_MIN_DURATION_MINUTES of the backend's .env.example. */
-const THRESHOLD_MINUTES = 1
 const AVERAGE_DECIMALS = 2
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 const PHASES: Record<PhaseClassification, string[]> = {
@@ -98,7 +96,7 @@ export function faultIndicatorsOf(
   to: string,
   minDurationFilter: boolean
 ): FaultIndicatorsResponseDto {
-  const thresholdSeconds = THRESHOLD_MINUTES * SECONDS_PER_MINUTE
+  const thresholdSeconds = MOCK_MIN_DURATION_MINUTES * SECONDS_PER_MINUTE
   const all = faultsOf(nodes, from, to)
   const faults = minDurationFilter
     ? all.filter((fault) => fault.duration_seconds > thresholdSeconds)
@@ -123,7 +121,7 @@ export function faultIndicatorsOf(
     period: { from, to },
     minimum_duration_filter: {
       active: minDurationFilter,
-      threshold_minutes: THRESHOLD_MINUTES,
+      threshold_minutes: MOCK_MIN_DURATION_MINUTES,
       threshold_seconds: thresholdSeconds,
     },
     total_faults: faults.length,

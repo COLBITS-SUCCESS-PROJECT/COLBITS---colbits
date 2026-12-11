@@ -21,7 +21,21 @@ describe('toHistorySummary', () => {
       totals: { fuseOpenings: 10, voltageAbsences: 1 },
       unclassified: 4,
       phaseDistribution: { MONOPHASIC: 1, BIPHASIC: 2, TRIPHASIC: 3 },
+      minimumDuration: null,
     })
+  })
+
+  it('keeps the minimum-duration filter that the service applied (SCRUM-331)', () => {
+    const summary = toHistorySummary({
+      from: '2026-09-01',
+      to: '2026-09-02',
+      interval: 'day',
+      totals: { fuse_faults: 2, voltage_alarms: 0 },
+      series: [],
+      minimum_duration_filter: { active: true, threshold_minutes: 5, threshold_seconds: 300 },
+    })
+
+    expect(summary.minimumDuration).toEqual({ isActive: true, thresholdSeconds: 300 })
   })
 })
 

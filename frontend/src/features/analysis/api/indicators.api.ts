@@ -1,6 +1,6 @@
 /** Fault-indicator service call (US21 · F-68 to F-70). */
 import { httpClient } from '@/services/http/httpClient'
-import { ALL } from '../model/history.constants'
+import { ALL, MIN_DURATION_FILTER_PARAM } from '../model/history.constants'
 import type { DateRange, ScopeFilter } from '../model/history.types'
 import { BOGOTA_OFFSET, DAY_END, DAY_START } from '../model/indicators.constants'
 import type { FaultIndicators } from '../model/indicators.types'
@@ -34,7 +34,7 @@ export function indicatorsQueryString(
   const level = DEEPEST_LEVEL_FIRST.find((key) => scope[key] !== ALL)
   if (level) params.set(SCOPE_PARAM[level], scope[level])
   // Off is the backend default, so the parameter is only sent when the filter is on.
-  if (minDurationFilter) params.set('min_duration_filter', 'true')
+  if (minDurationFilter) params.set(MIN_DURATION_FILTER_PARAM, 'true')
   return params.toString()
 }
 
