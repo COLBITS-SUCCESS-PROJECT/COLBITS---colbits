@@ -9,6 +9,7 @@ import { useDraggablePanel } from '../../hooks/useDraggablePanel'
 import { useNodeDetailQuery } from '../../hooks/useNodeDetailQuery'
 import type { NodeDetail } from '../../model/nodeDetail.types'
 import { DemoScenarioPanel } from '../DemoScenarioPanel/DemoScenarioPanel'
+import { NodeAlarmHistory } from '../NodeAlarmHistory/NodeAlarmHistory'
 import { NodeTimeSeries } from '../NodeTimeSeries/NodeTimeSeries'
 import { FuseSetCard } from '../FuseSetCard/FuseSetCard'
 import { TransformerCard } from '../TransformerCard/TransformerCard'
@@ -22,7 +23,7 @@ export interface NodeDetailPanelProps {
 const SKELETON_ROWS = 4
 const ID_PREFIX = 'node-detail'
 /** F-28: the history lives in the node view tabs, never on the map itself. */
-const TABS = ['live', 'series'] as const
+const TABS = ['live', 'series', 'alarms'] as const
 type NodeTab = (typeof TABS)[number]
 
 /** Over the map: bottom sheet on phones, a side panel from md, left of the fault panel on xl (360 px). */
@@ -98,6 +99,7 @@ export function NodeDetailPanel({ nodeId, onClose, className }: NodeDetailPanelP
         className="flex flex-col gap-3"
       >
         {tab === 'series' && <NodeTimeSeries nodeId={nodeId} />}
+        {tab === 'alarms' && <NodeAlarmHistory nodeId={nodeId} />}
         {tab === 'live' && (
           <>
             {query.isPending && (
