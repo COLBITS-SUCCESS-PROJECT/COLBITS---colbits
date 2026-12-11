@@ -255,7 +255,8 @@
     "tabsLabel": "Node views",
     "tab": {
       "live": "Live status",
-      "series": "Time series"
+      "series": "Time series",
+      "alarms": "Alarm history"
     }
   },
   "scenarios": {
@@ -386,5 +387,27 @@
     "customId": "custom_id: {{id}} · history kept after hardware swaps",
     "emptyLane": "No records",
     "emptyTransformer": "This transformer has no SMAC records in this period."
+  },
+  "nodeAlarms": {
+    "loading": "Loading the alarm history",
+    "error": "The alarm history could not be loaded.",
+    "list": "Alarm history for this node",
+    "empty": "No faults or alarms in this period.",
+    "duration": "Duration {{duration}} · ended {{end}}",
+    "durationOpen": "Duration {{duration}} · still open",
+    "inactivity": {
+      "title": "Total accumulated communication inactivity",
+      "total": "{{duration}} · {{period}}",
+      "perDevice": "Inactivity per device"
+    },
+    "period": {
+      "24h": "last 24 hours",
+      "7d": "last 7 days",
+      "30d": "last 30 days"
+    },
+    "kind": {
+      "FALCON": "Falcon",
+      "SMAC": "SMAC"
+    }
   }
 }
