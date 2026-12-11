@@ -255,7 +255,8 @@
     "tabsLabel": "Vistas del nodo",
     "tab": {
       "live": "Estado actual",
-      "series": "Series de tiempo"
+      "series": "Series de tiempo",
+      "alarms": "Historial de alarmas"
     }
   },
   "scenarios": {
@@ -386,5 +387,27 @@
     "customId": "custom_id: {{id}} · el historial se conserva tras cambios de hardware",
     "emptyLane": "Sin registros",
     "emptyTransformer": "Este transformador no tiene registros SMAC en este periodo."
+  },
+  "nodeAlarms": {
+    "loading": "Cargando el historial de alarmas",
+    "error": "No se pudo cargar el historial de alarmas.",
+    "list": "Historial de alarmas de este nodo",
+    "empty": "No hay fallas ni alarmas en este periodo.",
+    "duration": "Duración {{duration}} · terminó {{end}}",
+    "durationOpen": "Duración {{duration}} · sigue abierta",
+    "inactivity": {
+      "title": "Inactividad de comunicación acumulada",
+      "total": "{{duration}} · {{period}}",
+      "perDevice": "Inactividad por dispositivo"
+    },
+    "period": {
+      "24h": "últimas 24 horas",
+      "7d": "últimos 7 días",
+      "30d": "últimos 30 días"
+    },
+    "kind": {
+      "FALCON": "Falcon",
+      "SMAC": "SMAC"
+    }
   }
 }
