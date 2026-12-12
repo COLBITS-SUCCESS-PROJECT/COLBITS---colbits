@@ -78,8 +78,29 @@ export function worksheetXml(sheet: ReportTable): string {
   ];
   return (
     `${XML_DECLARATION}<worksheet xmlns="${MAIN_NS}">` +
+    '<sheetViews><sheetView workbookViewId="0">' +
+    '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+    '</sheetView></sheetViews>' +
+    columnWidthsXml(sheet) +
     `<sheetData>${rows.join('')}</sheetData></worksheet>`
   );
+}
+
+/** Keep identifiers and headers readable, while wrapping long metadata at a bounded width. */
+function columnWidthsXml(sheet: ReportTable): string {
+  const widths = sheet.headers.map((header) => header.length);
+  for (const row of sheet.rows) {
+    row.forEach((value, index) => {
+      if (value !== null && index < widths.length) {
+        widths[index] = Math.max(widths[index], String(value).length);
+      }
+    });
+  }
+  const columns = widths.map((width, index) => {
+    const column = index + 1;
+    return `<col min="${column}" max="${column}" width="${Math.min(64, Math.max(12, width + 3))}" customWidth="1"/>`;
+  });
+  return `<cols>${columns.join('')}</cols>`;
 }
 
 function rowXml(
@@ -182,18 +203,20 @@ function workbookRelsXml(sheetCount: number): string {
   );
 }
 
-/** Two cell formats: 0 default, 1 bold (column headers); the Normal cell style readers expect. */
+/** Two cell formats: 0 wrapped body, 1 navy headers with white text. */
 function stylesXml(): string {
   return (
     `${XML_DECLARATION}<styleSheet xmlns="${MAIN_NS}">` +
     '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-    '<fills count="2"><fill><patternFill patternType="none"/></fill>' +
-    '<fill><patternFill patternType="gray125"/></fill></fills>' +
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="3"><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF1B2A4A"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
     '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
-    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+    '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1">' +
+    '<alignment vertical="top" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
     '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
     '</styleSheet>'
   );

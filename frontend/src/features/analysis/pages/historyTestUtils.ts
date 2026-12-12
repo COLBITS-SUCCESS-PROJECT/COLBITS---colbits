@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { server } from '@/mocks/server'
 import { useAuthStore } from '@/stores/auth.store'
 import { FAULT_HISTORY_ENDPOINT } from '../api/history.api'
-import { HistoricalAnalysisPage } from './HistoricalAnalysisPage'
+import { AnalysisRoutes } from '../AnalysisRoutes'
 
 /** "Today" of the tests: 19 Nov 2026, so "last month" is 19 Oct → 19 Nov (31 days). */
 export const TEST_TODAY = new Date(2026, 10, 19, 10, 0, 0)
@@ -29,7 +29,7 @@ export async function openHistoryAs(token: string, waitForCharts = true) {
     createElement(
       QueryClientProvider,
       { client },
-      createElement(MemoryRouter, null, createElement(HistoricalAnalysisPage))
+      createElement(MemoryRouter, null, createElement(AnalysisRoutes))
     )
   )
   if (waitForCharts) await screen.findByRole('table', { name: 'Fallas por intervalo' })

@@ -1,19 +1,13 @@
 /** Historical Analysis page — period & scope selector, fault trend, phase distribution and fault indicators (US20, US21 · F-64 to F-70). */
-import { useMemo, useState } from 'react'
+import type { HistoryFilters } from '../hooks/useHistoryFilters'
 import { useTranslation } from 'react-i18next'
 import { ChartCard, type ChartCardStatus } from '../components/ChartCard/ChartCard'
 import { FaultTrendChart } from '../components/FaultTrendChart/FaultTrendChart'
-import { HistoryDownloads } from '../components/HistoryDownloads'
 import { IndicatorsPanel } from '../components/IndicatorsPanel/IndicatorsPanel'
-import { PeriodScopeSelector } from '../components/PeriodScopeSelector/PeriodScopeSelector'
 import { PhaseDistributionChart } from '../components/PhaseDistributionChart/PhaseDistributionChart'
 import { useFaultHistoryQuery } from '../hooks/useFaultHistoryQuery'
-import { useHistoryFilters } from '../hooks/useHistoryFilters'
-import { useScopeNodesQuery } from '../hooks/useScopeNodesQuery'
 import { PHASE_CLASSIFICATIONS } from '../model/history.constants'
 import type { HistorySummary } from '../model/history.types'
-import { toIsoDate } from '../model/periodRange'
-import { deriveScopeOptions } from '../model/scopeOptions'
 
 type Section = 'trend' | 'phase'
 
@@ -24,17 +18,13 @@ const HAS_DATA: Record<Section, (summary: HistorySummary) => boolean> = {
     (unclassified > 0 || PHASE_CLASSIFICATIONS.some((key) => phaseDistribution[key] > 0)),
 }
 
-export function HistoricalAnalysisPage() {
-  const { t } = useTranslation('analysis')
-  const [today] = useState(() => new Date())
-  const filters = useHistoryFilters(today)
-  const nodesQuery = useScopeNodesQuery()
-  const history = useFaultHistoryQuery(filters.range, filters.scope)
-  const scopeOptions = useMemo(
-    () => deriveScopeOptions(nodesQuery.data ?? [], filters.scope),
-    [nodesQuery.data, filters.scope]
-  )
+interface HistoricalAnalysisPageProps {
+  filters: HistoryFilters
+}
 
+export function HistoricalAnalysisPage({ filters }: HistoricalAnalysisPageProps) {
+  const { t } = useTranslation('analysis')
+  const history = useFaultHistoryQuery(filters.range, filters.scope)
   const summary = history.data
   const statusOf = (section: Section): ChartCardStatus => {
     if (history.isError) return 'error'
@@ -45,49 +35,36 @@ export function HistoricalAnalysisPage() {
   const retry = () => void history.refetch()
 
   return (
-    <div className="flex flex-col gap-5 p-4 lg:p-6">
-      <PeriodScopeSelector
-        filters={filters}
-        scopeOptions={scopeOptions}
-        maxDate={toIsoDate(today)}
-        hasScopeError={nodesQuery.isError}
-      />
-      <HistoryDownloads
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] gap-5">
+      <ChartCard
+        title={t('trend.title')}
+        subtitle={t(`trend.subtitle.${summary?.interval ?? 'DAY'}`)}
+        status={statusOf('trend')}
+        onRetry={retry}
+      >
+        {(expanded) => summary && <FaultTrendChart summary={summary} expanded={expanded} />}
+      </ChartCard>
+      <ChartCard
+        title={t('phase.title')}
+        subtitle={t('phase.subtitle')}
+        status={statusOf('phase')}
+        onRetry={retry}
+      >
+        {(expanded) =>
+          summary?.phaseDistribution && (
+            <PhaseDistributionChart
+              distribution={summary.phaseDistribution}
+              unclassified={summary.unclassified}
+              expanded={expanded}
+            />
+          )
+        }
+      </ChartCard>
+      <IndicatorsPanel
         range={filters.range}
         scope={filters.scope}
         minDurationFilter={filters.minDurationFilter}
       />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,27rem),1fr))] gap-5">
-        <ChartCard
-          title={t('trend.title')}
-          subtitle={t(`trend.subtitle.${summary?.interval ?? 'DAY'}`)}
-          status={statusOf('trend')}
-          onRetry={retry}
-        >
-          {(expanded) => summary && <FaultTrendChart summary={summary} expanded={expanded} />}
-        </ChartCard>
-        <ChartCard
-          title={t('phase.title')}
-          subtitle={t('phase.subtitle')}
-          status={statusOf('phase')}
-          onRetry={retry}
-        >
-          {(expanded) =>
-            summary?.phaseDistribution && (
-              <PhaseDistributionChart
-                distribution={summary.phaseDistribution}
-                unclassified={summary.unclassified}
-                expanded={expanded}
-              />
-            )
-          }
-        </ChartCard>
-        <IndicatorsPanel
-          range={filters.range}
-          scope={filters.scope}
-          minDurationFilter={filters.minDurationFilter}
-        />
-      </div>
     </div>
   )
 }

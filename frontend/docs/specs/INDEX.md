@@ -49,6 +49,7 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | SCRUM-289 | `analysis` | [F-66, F-67] Fault trend and phase distribution charts | [SCRUM-289.md](./analysis/SCRUM-289.md) | IN_REVIEW | Sofia |
 | SCRUM-290 | `analysis` | [F-68, F-69, F-70] Indicators panel: counts, durations and rankings | [SCRUM-290.md](./analysis/SCRUM-290.md) | IN_REVIEW | Paola |
 | SCRUM-328 | `reports` | US25 · XLSX and CSV downloads from Historical Analysis (F-76, F-78–F-80) | [SCRUM-328.md](./reports/SCRUM-328.md) | IN_PROGRESS | Sofia |
+| SCRUM-330 | `reports` | US26 · Historical PDF preview and download (F-77–F-80) | [SCRUM-330.md](./reports/SCRUM-330.md) | IN_PROGRESS | Sofia |
 
 ## Shared foundation (no feature spec)
 

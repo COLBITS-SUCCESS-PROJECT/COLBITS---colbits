@@ -25,12 +25,13 @@ describe('HistoryDownloads', () => {
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ],
     ['csv', '/faults/indicators/csv', 'text/csv; charset=utf-8'],
-    ['pdf', '/simulated/export', 'application/pdf'],
+    ['pdf', '/faults/indicators/pdf', 'application/pdf'],
   ] as const)('downloads %s using the active filters', async (format, endpoint, mime) => {
-    if (format === 'pdf') Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: endpoint })
     const fetch = vi.fn(
       async (_input: RequestInfo | URL) =>
-        new Response('simulated bytes', { headers: { 'Content-Type': mime } })
+        new Response(format === 'pdf' ? '%PDF-1.7' : 'simulated bytes', {
+          headers: { 'Content-Type': mime },
+        })
     )
     vi.stubGlobal('fetch', fetch)
     const createObjectURL = vi.fn(() => 'blob:report')
@@ -57,6 +58,50 @@ describe('HistoryDownloads', () => {
     expect(params.get('min_duration_filter')).toBe('true')
   })
 
+  it('confirms a report card download and offers the same file again', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { csv: '/simulated/export' })
+    const fetch = vi.fn(
+      async () => new Response('node,count', { headers: { 'Content-Type': 'text/csv' } })
+    )
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: () => 'blob:receipt',
+        revokeObjectURL: vi.fn(),
+      })
+    )
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    // jsdom has no native dialog layout.
+    const proto = HTMLDialogElement.prototype
+    Object.defineProperty(proto, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      },
+    })
+    Object.defineProperty(proto, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      },
+    })
+    try {
+      render(<HistoryDownloads cards range={range} scope={scope} minDurationFilter />)
+      await userEvent.click(screen.getByRole('button', { name: 'Descargar CSV' }))
+      expect(await screen.findByRole('dialog', { name: 'Reporte generado' })).toBeVisible()
+      const link = screen.getByRole('link', { name: 'Descargar de nuevo' })
+      expect(link).toHaveAttribute('download', 'colbits-2026-12-01-2026-12-03.csv')
+      expect(link).toHaveAttribute('href', 'blob:receipt')
+      expect(fetch).toHaveBeenCalledTimes(1)
+      await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      Reflect.deleteProperty(proto, 'showModal')
+      Reflect.deleteProperty(proto, 'close')
+    }
+  })
+
   it('shows a retryable error for an unexpected JSON response', async () => {
     Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
     vi.stubGlobal(
@@ -74,5 +119,53 @@ describe('HistoryDownloads', () => {
     render(<HistoryDownloads range={null} scope={scope} minDurationFilter={false} />)
     expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'PDF' })).toBeDisabled()
+  })
+
+  it('opens a PDF preview for the selection and removes it when filters change', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('%PDF-1.7', {
+            headers: { 'Content-Type': 'application/pdf' },
+          })
+      )
+    )
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => 'blob:preview'),
+        revokeObjectURL,
+      })
+    )
+    const { rerender } = render(<HistoryDownloads range={range} scope={scope} minDurationFilter />)
+    await userEvent.click(screen.getByRole('button', { name: 'Preparar vista previa del PDF' }))
+    const preview = await screen.findByRole('link', { name: 'Abrir vista previa en otra pestaña' })
+    expect(preview).toHaveAttribute('href', 'blob:preview')
+    expect(preview).toHaveAttribute('target', '_blank')
+    rerender(<HistoryDownloads range={range} scope={scope} minDurationFilter={false} />)
+    expect(preview).not.toBeInTheDocument()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+  })
+
+  it('rejects content mislabeled as PDF and allows a retry', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response('<html>error</html>', {
+            headers: { 'Content-Type': 'application/pdf' },
+          })
+      )
+    )
+    render(<HistoryDownloads range={range} scope={scope} minDurationFilter />)
+    const prepare = screen.getByRole('button', { name: 'Preparar vista previa del PDF' })
+    await userEvent.click(prepare)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(prepare).toBeEnabled()
+    expect(screen.queryByRole('link', { name: 'Abrir vista previa en otra pestaña' })).toBeNull()
   })
 })

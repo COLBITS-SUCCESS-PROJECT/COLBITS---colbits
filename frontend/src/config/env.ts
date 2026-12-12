@@ -19,7 +19,7 @@ export const ENV = {
     xlsx:
       (import.meta.env.VITE_HISTORY_XLSX_PATH as string | undefined) ?? '/faults/indicators/xlsx',
     csv: (import.meta.env.VITE_HISTORY_CSV_PATH as string | undefined) ?? '/faults/indicators/csv',
-    pdf: import.meta.env.VITE_HISTORY_PDF_PATH as string | undefined,
+    pdf: (import.meta.env.VITE_HISTORY_PDF_PATH as string | undefined) ?? '/faults/indicators/pdf',
   },
   APP_ENV: (import.meta.env['VITE_APP_ENV'] ?? 'development') as 'development' | 'production',
   /** Mock API in the browser (MSW). Dev only — the worker is never started in production. */

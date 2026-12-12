@@ -1,11 +1,14 @@
 /** Report actions for the currently selected history filters (SCRUM-328, SCRUM-330). */
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Button } from '@/design-system/atoms'
+import { Button, Icon } from '@/design-system/atoms'
 import { downloadReport, reportFormats, reportPath, type ReportFormat } from '../api/reports.api'
 import type { DateRange, ScopeFilter } from '../model/history.types'
+import { HistoryPdfPreview } from './HistoryPdfPreview'
+import { ReportReceipt, type ReportFile } from './ReportReceipt'
 
 interface HistoryDownloadsProps {
+  cards?: boolean
   range: DateRange | null
   scope: ScopeFilter
   minDurationFilter: boolean
@@ -13,19 +16,28 @@ interface HistoryDownloadsProps {
 
 const REVOKE_DELAY_MS = 1000
 
-export function HistoryDownloads({ range, scope, minDurationFilter }: HistoryDownloadsProps) {
+export function HistoryDownloads({
+  range,
+  scope,
+  minDurationFilter,
+  cards = false,
+}: HistoryDownloadsProps) {
   const { t } = useTranslation('analysis')
-  const inFlight = useRef(false)
+  const [file, setFile] = useState<ReportFile | null>(null)
+  const inFlight = useRef<AbortController | null>(null)
+  useEffect(() => () => inFlight.current?.abort(), [])
   const [pending, setPending] = useState<ReportFormat | null>(null)
   const [failed, setFailed] = useState(false)
 
   const download = async (format: ReportFormat) => {
     if (!range || !reportPath(format) || inFlight.current) return
-    inFlight.current = true
+    const controller = new AbortController()
+    inFlight.current = controller
     setPending(format)
     setFailed(false)
     try {
-      const blob = await downloadReport(format, range, scope, minDurationFilter)
+      const blob = await downloadReport(format, range, scope, minDurationFilter, controller.signal)
+      if (controller.signal.aborted) return
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -33,38 +45,80 @@ export function HistoryDownloads({ range, scope, minDurationFilter }: HistoryDow
       document.body.append(link)
       try {
         link.click()
+        if (cards) setFile({ name: link.download, blob })
       } finally {
         link.remove()
-        window.setTimeout(() => URL.revokeObjectURL(url), REVOKE_DELAY_MS)
+        window.setTimeout(URL.revokeObjectURL.bind(URL), REVOKE_DELAY_MS, url)
       }
     } catch {
-      setFailed(true)
+      if (!controller.signal.aborted) setFailed(true)
     } finally {
-      inFlight.current = false
-      setPending(null)
+      inFlight.current = null
+      if (!controller.signal.aborted) setPending(null)
     }
   }
 
   return (
     <section aria-label={t('downloads.title')} className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">{t('downloads.title')}</span>
-        {reportFormats.map((format) => (
-          <Button
-            key={format}
-            variant="outline"
-            iconLeft="download"
-            isLoading={pending === format}
-            disabled={!range || !reportPath(format) || pending !== null}
-            onClick={() => void download(format)}
-            label={
-              pending === format
-                ? t('downloads.pending', { format: format.toUpperCase() })
-                : t('downloads.formats.' + format)
-            }
-          />
-        ))}
+      {cards && (
+        <h2 className="text-lg font-semibold text-text-heading">{t('reportView.formats')}</h2>
+      )}
+      <div className={cards ? 'grid gap-4 md:grid-cols-3' : 'flex flex-wrap items-center gap-2'}>
+        {!cards && <span className="text-sm font-semibold">{t('downloads.title')}</span>}
+        {reportFormats.map((format) => {
+          const name = t('downloads.formats.' + format)
+          const action = (
+            <Button
+              key={format}
+              variant={cards && format === 'pdf' ? 'primary' : 'outline'}
+              iconLeft="download"
+              isLoading={pending === format}
+              disabled={!range || !reportPath(format) || pending !== null}
+              onClick={() => void download(format)}
+              label={
+                pending === format
+                  ? t('downloads.pending', { format: name })
+                  : cards
+                    ? t('reportView.download', { format: name })
+                    : name
+              }
+            />
+          )
+          if (!cards) return action
+          return (
+            <article
+              key={format}
+              className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border-default bg-bg-surface p-5"
+            >
+              <span
+                className={
+                  format === 'pdf'
+                    ? 'rounded-lg bg-feedback-danger-bg p-3 text-action-primary'
+                    : 'rounded-lg bg-bg-surface-alt p-3 text-action-link'
+                }
+              >
+                <Icon name="file" size="xl" />
+              </span>
+              <h3 className="font-bold text-text-heading">{name}</h3>
+              <p className="mb-auto text-sm text-text-secondary">
+                {t('reportView.description.' + format)}
+              </p>
+              {action}
+            </article>
+          )
+        })}
       </div>
+      {file && <ReportReceipt file={file} onClose={() => setFile(null)} />}
+      {range && reportPath('pdf') && (
+        <HistoryPdfPreview
+          key={JSON.stringify([range, scope, minDurationFilter])}
+          range={range}
+          scope={scope}
+          minDurationFilter={minDurationFilter}
+          embedded={cards}
+          disabled={pending !== null}
+        />
+      )}
       {reportFormats.some((format) => !reportPath(format)) && (
         <p className="text-sm text-text-secondary">{t('downloads.unavailable')}</p>
       )}

@@ -457,7 +457,12 @@ describe('reportXlsx (SCRUM-327 · F-76, F-78)', () => {
       expect(files['xl/_rels/workbook.xml.rels']).toContain(
         `Target="worksheets/sheet${index}.xml"`,
       );
+      const sheet = files[`xl/worksheets/sheet${index}.xml`];
+      expect(sheet).toContain('topLeftCell="A2"');
+      expect(sheet).toContain('customWidth="1"');
     }
+    expect(files['xl/styles.xml']).toContain('rgb="FF1B2A4A"');
+    expect(files['xl/styles.xml']).toContain('wrapText="1"');
   });
 
   it('writes the same header fields and fault rows as the CSV, as typed cells', () => {

@@ -5,9 +5,6 @@ import { RequireAuth } from './guards/RequireAuth'
 import { RedirectIfAuthenticated } from './guards/RedirectIfAuthenticated'
 import { RequireRole } from './guards/RequireRole'
 
-const loadComingSoon = () =>
-  import('@/layouts/ComingSoonPage').then((m) => ({ Component: m.ComingSoonPage }))
-
 export const appRoutes: RouteObject[] = [
   {
     path: ROUTES.home,
@@ -24,13 +21,14 @@ export const appRoutes: RouteObject[] = [
             lazy: () =>
               import('@/features/dashboard').then((m) => ({ Component: m.DashboardRoutes })),
           },
-          // Replace each placeholder with its feature's routes when the story enters the sprint.
           {
-            path: `${ROUTES.analysis}/*`,
             lazy: () =>
               import('@/features/analysis').then((m) => ({ Component: m.AnalysisRoutes })),
+            children: [
+              { path: ROUTES.analysis + '/*', element: <></> },
+              { path: ROUTES.reports + '/*', element: <></> },
+            ],
           },
-          { path: `${ROUTES.reports}/*`, lazy: loadComingSoon },
           // User management is for the Colbits administrator only (F-05, US19 — Sprint 5).
           {
             element: <RequireRole roles={['ADMIN']} />,

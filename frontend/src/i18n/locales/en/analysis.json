@@ -1,7 +1,30 @@
 {
   "chart": { "expand": "Expand", "expandNamed": "Expand {{title}}", "close": "Close" },
+  "reportView": {
+    "open": "Go to reports",
+    "formats": "Export format",
+    "download": "Download {{format}}",
+    "selection": "Request details",
+    "requester": "Requested by",
+    "scope": "Network scope",
+    "all": "All authorized nodes",
+    "on": "Enabled",
+    "off": "Disabled",
+    "ready": "Report generated",
+    "again": "Download again",
+    "done": "Done",
+    "description": {
+      "xlsx": "Analyze fault records in a spreadsheet.",
+      "csv": "Import the selected records into another tool.",
+      "pdf": "Share a formatted report with charts and indicators."
+    },
+    "scopeItem": "{{level}} · {{name}}"
+  },
   "downloads": {
     "title": "Download selected history",
+    "preparePreview": "Prepare PDF preview",
+    "openPreview": "Open preview in a new tab",
+    "previewError": "The preview could not be prepared. Try again.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparing {{format}}…",
     "unavailable": "Some report formats are currently unavailable.",
