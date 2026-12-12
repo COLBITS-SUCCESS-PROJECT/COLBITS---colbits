@@ -5,7 +5,30 @@ import {
   InactiveDevicesService,
   NodeDeviceSilences,
 } from '../device/inactive-devices.service';
+import {
+  type LowEnergyEpisode,
+  LowEnergyAlertsService,
+} from '../device/low-energy-alerts.service';
+import {
+  FREE_FALL_ALERTS_SQL,
+  FREE_FALL_ALERT_PARAMETERS,
+  type FalconAlertRow,
+  OVERLOAD_ALERTS_SQL,
+  type OverloadAlertRow,
+  RESOLVED_FREE_FALL_ALERTS_SQL,
+  RESOLVED_OVERLOAD_ALERTS_SQL,
+  RESOLVED_SOLAR_PANEL_ALERTS_SQL,
+  type ResolvedFalconAlertRow,
+  type ResolvedOverloadAlertRow,
+  SOLAR_PANEL_ALERTS_SQL,
+  toFalconAlertDto,
+  toOverloadAlertDto,
+  toResolvedFalconAlertDto,
+  toResolvedOverloadAlertDto,
+} from '../faults/device-alert-queries';
+import type { ActiveFaultDto } from '../faults/dto/faults.dto';
 import { classifyFault } from '../faults/fault-classification';
+import { FaultsService } from '../faults/faults.service';
 import type { FuseFault } from '../faults/fault-grouping';
 import {
   ACTIVE_SOURCE_ALARMS_SQL,
@@ -29,6 +52,12 @@ import { NodeTelemetryWindow } from './node-telemetry-params';
 
 const MINUTE_MS = 60_000;
 
+/** A source or device alarm with the kind of element it belongs to (fuse or transformer). */
+interface SourcedAlarm {
+  device: 'FALCON' | 'SMAC';
+  alarm: NodeAlarmDto;
+}
+
 /** What a user may read of one node: null = every fuse / transformer of it. */
 interface NodeArea {
   fuses: readonly string[] | null;
@@ -40,7 +69,11 @@ interface NodeArea {
  * already exist, so this view never disagrees with the live list or the history:
  *   - fuse faults: HistoryService.fuseFaultsStartedIn (F-48 grouping and classification);
  *   - source alarms (NO_VOLTAGE, PHASE_LOSS, PHASE_OUT_OF_RANGE): the source-alarm queries;
- *   - device silences: InactiveDevicesService.deviceSilencesOf (F-38, F-39).
+ *   - device alarms (FREE_FALL, SOLAR_PANEL_FAILURE, OVERLOAD_UNBALANCE, LOW_ENERGY): the queries
+ *     and mappers of the live / resolved lists and LowEnergyAlertsService.episodesOf. They are what
+ *     tells a device problem from a network one, the purpose of the view;
+ *   - device silences: InactiveDevicesService.deviceSilencesOf (F-38, F-39). They are the summary
+ *     of the tab, so DEVICE_INACTIVITY is not repeated in the list.
  * A fault or alarm is listed when it STARTS in [from, to), the rule of the history (US20); one
  * that opened before `from` is not listed even while still open. Silences are every one that
  * touches the range, unclipped. A restricted user with device-level assignments only sees the
@@ -55,6 +88,8 @@ export class NodeAlarmsService {
     private readonly nodesRepository: Repository<Node>,
     private readonly historyService: HistoryService,
     private readonly inactiveDevicesService: InactiveDevicesService,
+    private readonly lowEnergyAlertsService: LowEnergyAlertsService,
+    private readonly faultsService: FaultsService,
   ) {}
 
   async alarmsOf(
@@ -66,26 +101,36 @@ export class NodeAlarmsService {
     const { from, to } = window;
     const area = await this.areaOf(nodeName, scope);
 
-    const [fuseFaults, episodes, devices] = await Promise.all([
+    const [fuseFaults, episodes, deviceAlarms, devices] = await Promise.all([
       this.historyService.fuseFaultsStartedIn(
         { nodes: [nodeName], fuses: area.fuses },
         { from, to, asOf: now },
       ),
       this.sourceAlarmEpisodes(nodeName, from),
+      this.deviceAlarms(nodeName, from, now),
       this.inactiveDevicesService.deviceSilencesOf(nodeName, from, to),
     ]);
 
+    // Source and device alarms: one per fuse (Falcon) or transformer (SMAC), checked against both.
+    const sourced: SourcedAlarm[] = [
+      ...episodes.map((episode) => ({
+        device: episode.fuse === null ? ('SMAC' as const) : ('FALCON' as const),
+        alarm: sourceAlarm(episode, now),
+      })),
+      ...deviceAlarms,
+    ];
+
     const alarms = [
       ...fuseFaults.map((fault) => fuseFaultAlarm(fault, now)),
-      ...episodes
-        .filter((episode) => startsIn(episode.startedAt, window))
-        .filter((episode) =>
+      ...sourced
+        .filter(({ alarm }) => startsIn(new Date(alarm.start), window))
+        .filter(({ device, alarm }) =>
           isAllowed(
-            episode.fuse === null ? area.transformers : area.fuses,
-            episode.sourceId,
+            device === 'FALCON' ? area.fuses : area.transformers,
+            alarm.source_id,
           ),
         )
-        .map((episode) => sourceAlarm(episode, now)),
+        .map(({ alarm }) => alarm),
     ].sort(newestFirst);
 
     return {
@@ -134,6 +179,95 @@ export class NodeAlarmsService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Device alarms of the node, open and resolved (resolved ones ending in [from, now]), with the
+   * queries and mappers of the live and resolved fault lists (FREE_FALL, SOLAR_PANEL_FAILURE,
+   * OVERLOAD_UNBALANCE) and of the low-energy panel (LOW_ENERGY, F-44, F-45). DEVICE_INACTIVITY is
+   * not listed: the silences are the `devices` of the response.
+   */
+  private async deviceAlarms(
+    nodeName: string,
+    from: Date,
+    now: Date,
+  ): Promise<SourcedAlarm[]> {
+    const nodes = [nodeName];
+    const window = [from.toISOString(), now.toISOString()];
+    const { thresholds, warnings } =
+      this.faultsService.getDeviceAlertThresholds();
+    warnings.forEach((warning) => this.logger.debug(warning));
+    const limits = [
+      thresholds.overloadPercent,
+      thresholds.voltageUnbalancePercent,
+      thresholds.currentUnbalancePercent,
+    ];
+
+    const [
+      freeFall,
+      solar,
+      overload,
+      resolvedFreeFall,
+      resolvedSolar,
+      resolvedOverload,
+      lowEnergy,
+    ]: [
+      FalconAlertRow[],
+      FalconAlertRow[],
+      OverloadAlertRow[],
+      ResolvedFalconAlertRow[],
+      ResolvedFalconAlertRow[],
+      ResolvedOverloadAlertRow[],
+      LowEnergyEpisode[],
+    ] = await Promise.all([
+      this.nodesRepository.query(FREE_FALL_ALERTS_SQL, [
+        nodes,
+        ...FREE_FALL_ALERT_PARAMETERS,
+      ]),
+      this.nodesRepository.query(SOLAR_PANEL_ALERTS_SQL, [nodes]),
+      this.nodesRepository.query(OVERLOAD_ALERTS_SQL, [nodes, ...limits]),
+      this.nodesRepository.query(RESOLVED_FREE_FALL_ALERTS_SQL, [
+        nodes,
+        ...FREE_FALL_ALERT_PARAMETERS,
+        ...window,
+      ]),
+      this.nodesRepository.query(RESOLVED_SOLAR_PANEL_ALERTS_SQL, [
+        nodes,
+        ...window,
+      ]),
+      this.nodesRepository.query(RESOLVED_OVERLOAD_ALERTS_SQL, [
+        nodes,
+        ...limits,
+        ...window,
+      ]),
+      this.lowEnergyAlertsService.episodesOf(nodeName, from, now),
+    ]);
+
+    const faults: ActiveFaultDto[] = [
+      ...freeFall.map((row) => toFalconAlertDto('FREE_FALL', row, now)),
+      ...solar.map((row) => toFalconAlertDto('SOLAR_PANEL_FAILURE', row, now)),
+      ...overload
+        .map((row) => toOverloadAlertDto(row, thresholds, now))
+        .filter((dto): dto is ActiveFaultDto => dto !== null),
+      ...resolvedFreeFall.map((row) =>
+        toResolvedFalconAlertDto('FREE_FALL', row),
+      ),
+      ...resolvedSolar.map((row) =>
+        toResolvedFalconAlertDto('SOLAR_PANEL_FAILURE', row),
+      ),
+      ...resolvedOverload.map((row) => toResolvedOverloadAlertDto(row)),
+    ];
+
+    return [
+      ...faults.map((dto) => ({
+        device: dto.device,
+        alarm: faultAlarm(dto, now),
+      })),
+      ...lowEnergy.map((episode) => ({
+        device: episode.kind,
+        alarm: lowEnergyAlarm(episode, now),
+      })),
+    ];
   }
 
   /** Open and resolved source-alarm episodes of the node; resolved ones only if they end at or after `from`. */
@@ -219,6 +353,42 @@ export function sourceAlarm(
     classification: null,
     source_id: episode.sourceId,
     channel: episode.channel,
+    start: episode.startedAt.toISOString(),
+    end: episode.endedAt?.toISOString() ?? null,
+    duration_minutes: durationMinutes(episode.startedAt, episode.endedAt, now),
+  };
+}
+
+/**
+ * A device alert as the live and resolved fault lists build it (same id, start and end), as a row
+ * of the node history. The duration is recomputed against `now` like every other row.
+ */
+export function faultAlarm(dto: ActiveFaultDto, now: Date): NodeAlarmDto {
+  const start = new Date(dto.started_at);
+  const end = dto.ended_at === null ? null : new Date(dto.ended_at);
+  return {
+    id: dto.id,
+    type: dto.alert_type,
+    classification: null,
+    source_id: dto.source_id ?? '',
+    channel: dto.channel,
+    start: start.toISOString(),
+    end: end?.toISOString() ?? null,
+    duration_minutes: durationMinutes(start, end, now),
+  };
+}
+
+/** A low-energy episode (F-44 supercapacitors, F-45 battery), with the device-alert id pattern. */
+export function lowEnergyAlarm(
+  episode: LowEnergyEpisode,
+  now: Date,
+): NodeAlarmDto {
+  return {
+    id: `LOW_ENERGY:${episode.sourceId}:${episode.startedAt.toISOString()}`,
+    type: 'LOW_ENERGY',
+    classification: null,
+    source_id: episode.sourceId,
+    channel: null,
     start: episode.startedAt.toISOString(),
     end: episode.endedAt?.toISOString() ?? null,
     duration_minutes: durationMinutes(episode.startedAt, episode.endedAt, now),

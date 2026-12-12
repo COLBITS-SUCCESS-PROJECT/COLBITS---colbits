@@ -20,9 +20,12 @@ const ALARMS: Array<[number, number | null, NodeAlarmDto['type'], NodeAlarmDto['
     [0.1, null, 'FUSE_OPENING', 'BIPHASIC'],
     [3, 8, 'FUSE_OPENING', 'MONOPHASIC'],
     [8, 86, 'FUSE_OPENING', 'TRIPHASIC'],
+    // Device alarms (F-74): a device problem, not a network one.
+    [10, 95, 'FREE_FALL', null],
     [12, 41, 'NO_VOLTAGE', null],
     [14, 52, 'PHASE_LOSS', null],
     [16, 4, 'FUSE_OPENING', 'MONOPHASIC'],
+    [20, 300, 'LOW_ENERGY', null],
     [25, 35, 'FUSE_OPENING', 'BIPHASIC'],
   ]
 

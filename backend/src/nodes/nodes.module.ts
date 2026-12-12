@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { DeviceModule } from '../device/device.module';
+import { FaultsService } from '../faults/faults.service';
 import { HistoryModule } from '../history/history.module';
 import { ScopeModule } from '../scope/scope.module';
 import { Node } from './node.entity';
@@ -29,6 +30,8 @@ import { TokenBlacklist } from '../auth/token-blacklist.entity';
     NodeDetailService,
     NodeTelemetryService,
     NodeAlarmsService,
+    // Stateless (only the global ConfigService): device-alert thresholds, as in HistoryModule.
+    FaultsService,
   ],
   exports: [NodesService],
 })

@@ -19,7 +19,7 @@ export class NodeAlarmDto {
     enum: ALERT_TYPES,
     example: 'FUSE_OPENING',
     description:
-      'FUSE_OPENING for grouped fuse faults (F-48); NO_VOLTAGE, PHASE_LOSS or PHASE_OUT_OF_RANGE for source alarms.',
+      'FUSE_OPENING for grouped fuse faults (F-48); NO_VOLTAGE, PHASE_LOSS or PHASE_OUT_OF_RANGE for source alarms; FREE_FALL, SOLAR_PANEL_FAILURE, OVERLOAD_UNBALANCE or LOW_ENERGY for device alarms. DEVICE_INACTIVITY is never listed: the silences are in devices.',
   })
   type: AlertType;
 
@@ -35,7 +35,7 @@ export class NodeAlarmDto {
   @ApiProperty({
     example: '0000100002-A-R, 0000100002-A-S',
     description:
-      'custom_id of what raised it: the opened fuses of a fuse fault (in opening order), the fuse of a NO_VOLTAGE alarm, or the transformer of a SMAC alarm.',
+      'custom_id of what raised it: the opened fuses of a fuse fault (in opening order), the fuse of a NO_VOLTAGE, FREE_FALL or SOLAR_PANEL_FAILURE alarm, the transformer of a SMAC alarm, or the fuse / transformer of a LOW_ENERGY alarm.',
   })
   source_id: string;
 

@@ -1,6 +1,13 @@
 import { NotFoundException } from '@nestjs/common';
 import { Repository } from 'typeorm';
 import { InactiveDevicesService } from '../device/inactive-devices.service';
+import { LowEnergyAlertsService } from '../device/low-energy-alerts.service';
+import {
+  FREE_FALL_ALERTS_SQL,
+  RESOLVED_FREE_FALL_ALERTS_SQL,
+  RESOLVED_OVERLOAD_ALERTS_SQL,
+} from '../faults/device-alert-queries';
+import { FaultsService } from '../faults/faults.service';
 import type { FuseFault } from '../faults/fault-grouping';
 import {
   ACTIVE_SOURCE_ALARMS_SQL,
@@ -101,11 +108,66 @@ const silences = [
   },
 ];
 
+const falconAlertRow = (overrides: Record<string, unknown> = {}) => ({
+  source_id: `${NODE}-A-S`,
+  node_id: NODE,
+  circuit_id: 1,
+  circuit_name: 'CTO 1',
+  fuses_set_id: 12,
+  branch: 'A',
+  phase: 'S',
+  started_at: '2026-09-25T08:00:00Z',
+  ...overrides,
+});
+
+/** Device alarms: an open free fall, a resolved overload, and a free fall that started before `from`. */
+const DEVICE_ROWS = new Map<string, unknown[]>([
+  [FREE_FALL_ALERTS_SQL, [falconAlertRow()]],
+  [
+    RESOLVED_FREE_FALL_ALERTS_SQL,
+    [
+      falconAlertRow({
+        started_at: '2026-08-31T23:00:00Z',
+        ended_at: '2026-09-01T01:00:00Z',
+      }),
+    ],
+  ],
+  [
+    RESOLVED_OVERLOAD_ALERTS_SQL,
+    [
+      {
+        source_id: `${NODE}-T1`,
+        node_id: NODE,
+        circuit_id: 1,
+        circuit_name: 'CTO 1',
+        started_at: '2026-09-15T12:00:00Z',
+        ended_at: '2026-09-15T14:30:00Z',
+      },
+    ],
+  ],
+]);
+
+const LOW_ENERGY_EPISODES = [
+  {
+    kind: 'SMAC' as const,
+    sourceId: `${NODE}-T1`,
+    startedAt: d('2026-09-05T00:00:00Z'),
+    endedAt: d('2026-09-06T00:00:00Z'),
+  },
+];
+
+const THRESHOLDS = {
+  overloadPercent: 80,
+  voltageUnbalancePercent: 3,
+  currentUnbalancePercent: null,
+};
+
 function serviceWith(
   options: {
     fuses?: string[] | null;
     transformers?: string[] | null;
     resolveError?: Error;
+    withDeviceAlarms?: boolean;
   } = {},
 ) {
   const repository = {
@@ -115,7 +177,9 @@ function serviceWith(
           ? [sourceRow()]
           : sql === RESOLVED_SOURCE_ALARMS_SQL
             ? [smacEpisode, episodeStartedBefore]
-            : [],
+            : options.withDeviceAlarms
+              ? (DEVICE_ROWS.get(sql) ?? [])
+              : [],
       ),
     ),
   };
@@ -136,12 +200,30 @@ function serviceWith(
   const inactiveDevicesService = {
     deviceSilencesOf: jest.fn().mockResolvedValue(silences),
   };
+  const lowEnergyAlertsService = {
+    episodesOf: jest
+      .fn()
+      .mockResolvedValue(options.withDeviceAlarms ? LOW_ENERGY_EPISODES : []),
+  };
+  const faultsService = {
+    getDeviceAlertThresholds: jest
+      .fn()
+      .mockReturnValue({ thresholds: THRESHOLDS, warnings: [] }),
+  };
   const service = new NodeAlarmsService(
     repository as unknown as Repository<Node>,
     historyService as unknown as HistoryService,
     inactiveDevicesService as unknown as InactiveDevicesService,
+    lowEnergyAlertsService as unknown as LowEnergyAlertsService,
+    faultsService as unknown as FaultsService,
   );
-  return { service, repository, historyService, inactiveDevicesService };
+  return {
+    service,
+    repository,
+    historyService,
+    inactiveDevicesService,
+    lowEnergyAlertsService,
+  };
 }
 
 const WINDOW = { from: FROM, to: TO };
@@ -231,6 +313,71 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
     );
   });
 
+  it('lists the device alarms that start in the range with the live-list ids (F-74: device problems)', async () => {
+    const { service } = serviceWith({ withDeviceAlarms: true });
+
+    const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+    const deviceAlarms = result.alarms.filter((alarm) =>
+      ['FREE_FALL', 'OVERLOAD_UNBALANCE', 'LOW_ENERGY'].includes(alarm.type),
+    );
+
+    expect(deviceAlarms).toEqual([
+      {
+        id: `FREE_FALL:${NODE}-A-S:2026-09-25T08:00:00.000Z`,
+        type: 'FREE_FALL',
+        classification: null,
+        source_id: `${NODE}-A-S`,
+        channel: null,
+        start: '2026-09-25T08:00:00.000Z',
+        end: null,
+        duration_minutes: 136 * 60,
+      },
+      {
+        id: `OVERLOAD_UNBALANCE:${NODE}-T1:2026-09-15T12:00:00.000Z`,
+        type: 'OVERLOAD_UNBALANCE',
+        classification: null,
+        source_id: `${NODE}-T1`,
+        channel: null,
+        start: '2026-09-15T12:00:00.000Z',
+        end: '2026-09-15T14:30:00.000Z',
+        duration_minutes: 150,
+      },
+      {
+        id: `LOW_ENERGY:${NODE}-T1:2026-09-05T00:00:00.000Z`,
+        type: 'LOW_ENERGY',
+        classification: null,
+        source_id: `${NODE}-T1`,
+        channel: null,
+        start: '2026-09-05T00:00:00.000Z',
+        end: '2026-09-06T00:00:00.000Z',
+        duration_minutes: 24 * 60,
+      },
+    ]);
+    // The free fall that started before `from` is not listed, though it ended inside the range.
+    expect(result.alarms.map((alarm) => alarm.start)).not.toContain(
+      '2026-08-31T23:00:00.000Z',
+    );
+    expect(result.alarms.map((alarm) => alarm.type)).not.toContain(
+      'DEVICE_INACTIVITY',
+    );
+  });
+
+  it('reads the device alarms of this node only, resolved ones ending in [from, now]', async () => {
+    const { service, repository, lowEnergyAlertsService } = serviceWith();
+
+    await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(repository.query).toHaveBeenCalledWith(
+      RESOLVED_OVERLOAD_ALERTS_SQL,
+      [[NODE], 80, 3, null, FROM.toISOString(), NOW.toISOString()],
+    );
+    expect(lowEnergyAlertsService.episodesOf).toHaveBeenCalledWith(
+      NODE,
+      FROM,
+      NOW,
+    );
+  });
+
   it('returns every device with its silences, unclipped (the client merges them, F-74)', async () => {
     const { service } = serviceWith();
 
@@ -261,6 +408,7 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
     const { service, historyService } = serviceWith({
       fuses: [`${NODE}-B-T`],
       transformers: [],
+      withDeviceAlarms: true,
     });
 
     const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
@@ -269,7 +417,7 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
       { nodes: [NODE], fuses: [`${NODE}-B-T`] },
       expect.anything(),
     );
-    // The voltage alarm of fuse A-R and the SMAC alarm are not assigned; fuse faults are filtered upstream.
+    // Fuse A-S, fuse A-R and the transformer are not assigned, whatever the alarm; fuse faults are filtered upstream.
     expect(result.alarms.map((alarm) => alarm.type)).toEqual([
       'FUSE_OPENING',
       'FUSE_OPENING',

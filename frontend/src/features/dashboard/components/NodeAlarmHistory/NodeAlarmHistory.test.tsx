@@ -48,6 +48,16 @@ const RESPONSE: NodeAlarmsResponseDto = {
       end: '2026-09-19T19:21:00.000Z',
       duration_minutes: 86,
     },
+    {
+      id: `FREE_FALL:${NODE}-A-S:2026-09-12T08:00:00.000Z`,
+      type: 'FREE_FALL',
+      classification: null,
+      source_id: `${NODE}-A-S`,
+      channel: null,
+      start: '2026-09-12T08:00:00.000Z',
+      end: '2026-09-12T09:35:00.000Z',
+      duration_minutes: 95,
+    },
   ],
   devices: [
     {
@@ -139,6 +149,20 @@ describe('NodeAlarmHistory (F-43, F-74)', () => {
     expect(
       within(phaseLoss).getByText(/Pérdida de fase · ND04821A07-T1 · Canal A/)
     ).toBeInTheDocument()
+  })
+
+  it('F-74: lists the device alarms too, with no phase classification', async () => {
+    answerWith(RESPONSE)
+    openAlarmHistory()
+
+    const list = await screen.findByRole('region', { name: 'Historial de alarmas de este nodo' })
+    const freeFall = within(list).getAllByRole('listitem')[2]
+
+    expect(
+      within(freeFall).getByText(`Caída libre o movimiento anormal · ${NODE}-A-S`)
+    ).toBeInTheDocument()
+    expect(within(freeFall).getByText('Resuelta')).toBeInTheDocument()
+    expect(within(freeFall).queryByText(/fásica/)).not.toBeInTheDocument()
   })
 
   it('says so when the node has no faults, alarms nor devices in the period', async () => {
