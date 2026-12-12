@@ -14,7 +14,7 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | `analysis` | Historical Analysis · `/analysis` | [FEATURE.md](./analysis/FEATURE.md) | IN_PROGRESS | Sofia |
 | `reports` | Historical exports · `/analysis` · Reports · `/reports` | [FEATURE.md](./reports/FEATURE.md) | IN_PROGRESS | TBD |
 | `users` | User Management · `/users` (admin) | [FEATURE.md](./users/FEATURE.md) | IN_PROGRESS | Monica |
-| `chatbot` | Floating assistant (every page) | [FEATURE.md](./chatbot/FEATURE.md) | PLANNED | TBD |
+| `chatbot` | Floating assistant (every page) | [FEATURE.md](./chatbot/FEATURE.md) | IN_PROGRESS | Sofi |
 
 ## Stories
 

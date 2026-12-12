@@ -1,5 +1,6 @@
 /** Integration test — the real route tree sends visitors without a session to the login page (AC5). */
 import { describe, it, expect, beforeEach } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -50,6 +51,8 @@ describe('appRoutes', () => {
     expect(
       await screen.findByRole('status', { name: 'Cargando usuarios…' }, LAZY_ROUTE_TIMEOUT)
     ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir asistente' }))
+    expect(screen.getByRole('dialog', { name: 'Asistente Colbits' })).toBeVisible()
   })
 
   it('shows the not-found page for an unknown address', async () => {

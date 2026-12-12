@@ -11,12 +11,14 @@ export interface IconButtonProps extends Omit<ComponentProps<'button'>, 'childre
   /** Toggle state. Leave undefined for a plain (non-toggle) action button. */
   isActive?: boolean
   /** `danger` paints the glyph red for destructive actions (Figma: User Row → power). */
-  tone?: 'default' | 'danger'
+  tone?: 'default' | 'danger' | 'assistant' | 'inverse'
 }
 
 const TONE_CLASS = {
-  default: 'text-action-secondary',
-  danger: 'text-action-primary',
+  default: 'bg-bg-surface text-action-secondary enabled:hover:bg-bg-surface-alt',
+  danger: 'bg-bg-surface text-action-primary enabled:hover:bg-bg-surface-alt',
+  assistant: 'bg-action-primary text-text-inverse shadow-card enabled:hover:brightness-95',
+  inverse: 'bg-transparent text-text-inverse enabled:hover:bg-nav-item-active',
 } as const
 
 export function IconButton({
@@ -34,12 +36,12 @@ export function IconButton({
       aria-label={label}
       aria-pressed={isActive}
       className={cn(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border-strong transition-colors',
+        'inline-flex shrink-0 items-center justify-center transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus',
         'disabled:cursor-not-allowed disabled:opacity-50',
-        isActive
-          ? 'bg-action-secondary text-text-inverse'
-          : cn('bg-bg-surface enabled:hover:bg-bg-surface-alt', TONE_CLASS[tone]),
+        tone === 'assistant' ? 'size-12 rounded-full' : 'size-11 rounded-lg',
+        tone !== 'assistant' && tone !== 'inverse' && 'border border-border-strong',
+        isActive ? 'bg-action-secondary text-text-inverse' : TONE_CLASS[tone],
         className
       )}
       {...rest}
