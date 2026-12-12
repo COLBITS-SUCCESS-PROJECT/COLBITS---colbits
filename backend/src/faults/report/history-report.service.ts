@@ -32,6 +32,7 @@ import {
   type DataCoverage,
   dataCoverage,
 } from './data-coverage';
+import { chartQuery, type PdfReportData, pdfReportData } from './pdf-report-data';
 import {
   REPORT_FILTER_NAME_SQL,
   type ReportFilter,
@@ -163,6 +164,25 @@ export class HistoryReportService {
       },
       indicators,
     };
+  }
+
+  /**
+   * SCRUM-329 · US26: the data of the PDF report. build() first (scope, 404 and 400 rules, metadata
+   * and indicators), then the charts from HistoryService.history over chartQuery, with the same now.
+   */
+  async buildPdfData(
+    userId: number,
+    scope: ScopeContext,
+    query: FaultIndicatorsQuery,
+    now: Date = new Date(),
+  ): Promise<PdfReportData> {
+    const report = await this.build(userId, scope, query, now);
+    const charts = chartQuery(query, reportSelection(query).selection);
+    const history = await this.historyService.history(scope, charts, now);
+    return pdfReportData(report, history, {
+      from: toBogotaIso(charts.from),
+      to: toBogotaIso(charts.to),
+    });
   }
 
   private async requestedBy(userId: number): Promise<string> {

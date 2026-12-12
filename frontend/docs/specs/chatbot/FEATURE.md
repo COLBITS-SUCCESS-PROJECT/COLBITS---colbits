@@ -1,7 +1,7 @@
 ---
 feature: chatbot
 title: Assistant (chatbot)
-status: PLANNED
+status: IN_PROGRESS
 owner: TBD
 last_updated: 2026-10-07
 ---
@@ -24,7 +24,7 @@ A floating assistant available on every page where users can ask questions about
 
 | Story | Summary | Owner | Status |
 |---|---|---|---|
-| — | Add one row per Jira story when it enters a sprint | — | — |
+| [SCRUM-336](./SCRUM-336.md) | Floating assistant view | Sofi | IN_PROGRESS |
 
 ## 4. Design (Figma)
 Base URL: `https://www.figma.com/design/Y3dCo4cmo545kRnYyE7w8b/COLBITS-Mockups-v3?node-id=<id>`

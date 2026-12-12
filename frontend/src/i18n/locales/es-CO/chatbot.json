@@ -1,0 +1,13 @@
+{
+  "title": "Asistente Colbits",
+  "open": "Abrir asistente",
+  "close": "Minimizar asistente",
+  "preview": "Vista previa · Envío deshabilitado",
+  "example": "Conversación de ejemplo",
+  "question": "¿Qué dispositivos están inactivos en el circuito 1?",
+  "answer": "En este ejemplo hay un dispositivo inactivo en el circuito 1.",
+  "input": "Tu pregunta",
+  "placeholder": "Pregunta sobre la red…",
+  "send": "Enviar pregunta",
+  "me": "Tú"
+}

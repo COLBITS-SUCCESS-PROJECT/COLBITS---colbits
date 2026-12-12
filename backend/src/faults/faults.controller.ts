@@ -46,6 +46,7 @@ import {
 } from './report/history-report.service';
 import { reportFileName } from './report/report-columns';
 import { CSV_CONTENT_TYPE, reportCsv } from './report/report-csv';
+import { PDF_CONTENT_TYPE, reportPdf } from './report/report-pdf';
 import { XLSX_CONTENT_TYPE, reportXlsx } from './report/report-xlsx';
 
 const DEFAULT_INDICATORS_RANGE_DAYS = 30;
@@ -71,9 +72,31 @@ const EXPORT_DESCRIPTION =
   'current time changes as time passes, because open faults are measured up to now. Responses are not cached ' +
   '(Cache-Control: no-store); errors are JSON.';
 
+const PDF_DESCRIPTION =
+  'Downloads the historical fault report of the period and scope element as a PDF, generated on the server from the ' +
+  'same report data as the CSV and XLSX exports and the same query parameters as GET /faults/indicators (F-77). ' +
+  'Contents: the report header of the exports (F-78: requested by, generated at, period, scope filter, fault ' +
+  'grouping window, the minimum-duration threshold only when the filter is active, data coverage and the provisional ' +
+  'definitions); the fault indicators (total faults, average and maximum duration, faults by substation and by ' +
+  'circuit, the 5 nodes with most faults and the 5 longest faults, each with its total count); and the charts of ' +
+  'Historical Analysis (fault trend per day, or per week above 62 days, with loss-of-voltage alarms, and the phase ' +
+  'distribution). Each section prints its counting rule. Indicators: grouped fuse faults overlapping the inclusive ' +
+  'range, after the minimum-duration filter when it is active (GET /faults/indicators). Charts: grouped fuse faults ' +
+  'and loss-of-voltage alarms of the authorized fuses that start in [from, to + 1 ms), without the minimum-duration ' +
+  'filter (GET /history over that half-open range: for whole days ending at 23:59:59.999, from the first midnight to ' +
+  'the next midnight after the last day). No figure is calculated twice: both come from the server services of the ' +
+  'screen. Only data inside the user scope is included (F-10, F-80); a device-level assignment restricts faults, ' +
+  'alarms and coverage to the authorized devices. At most one scope filter (400 otherwise); an unknown element and ' +
+  'one outside the scope give the same 404; the range may not exceed 366 days (400). Times are America/Bogota. ' +
+  'A past period gives the same content on every export except the generation time (F-79). Text is never cut: long ' +
+  'values wrap. Labels are in English. Names in Latin, Greek and Cyrillic scripts print as stored (an embedded ' +
+  'DejaVu Sans font covers what Windows-1252 does not); CJK, Indic, Thai, right-to-left scripts and most emoji ' +
+  'print as "?". ' +
+  'Responses are not cached (Cache-Control: no-store); errors are JSON.';
+
 /**
- * Responses shared by the CSV and XLSX exports: only the 200 body is the file (contentType); the
- * error responses keep the default application/json of ErrorResponseDto.
+ * Responses shared by the CSV, XLSX and PDF exports: only the 200 body is the file (contentType);
+ * the error responses keep the default application/json of ErrorResponseDto.
  */
 function ApiExportResponses(contentType: string, fileDescription: string): MethodDecorator {
   return applyDecorators(
@@ -356,6 +379,37 @@ export class FaultsController {
     });
   }
 
+  @Get('indicators/pdf')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary:
+      'PDF report of the historical analysis: header, indicators and charts (US26 · SCRUM-329: F-77, F-78, F-79, F-80).',
+    description: PDF_DESCRIPTION,
+  })
+  @ApiExportQueries()
+  @ApiExportResponses(
+    PDF_CONTENT_TYPE,
+    'PDF document (application/pdf, A4) sent as an attachment.',
+  )
+  async downloadIndicatorsPdf(
+    @Req() request: Request,
+    @Query() query: Readonly<Record<string, unknown>>,
+  ): Promise<StreamableFile> {
+    const { userId, scope, parsedQuery } = await this.exportRequest(
+      request,
+      query,
+    );
+    const data = await (
+      this.historyReportService as HistoryReportService
+    ).buildPdfData(userId, scope, parsedQuery);
+    return new StreamableFile(await reportPdf(data), {
+      type: PDF_CONTENT_TYPE,
+      disposition: attachment(reportFileName(data, 'pdf')),
+    });
+  }
+
   /**
    * The report of an export request: the indicators query rules (parseIndicatorsQuery), then
    * HistoryReportService for scope, faults, metadata and coverage. It is complete before any file
@@ -365,15 +419,27 @@ export class FaultsController {
     request: Request,
     query: Readonly<Record<string, unknown>>,
   ): Promise<HistoryReport> {
-    const parsedQuery = parseIndicatorsQuery(exportQueryParameters(query));
-    assertExportRange(parsedQuery);
-    const userId = userIdOf(request);
-    const scope = await this.scopeService.resolve(userId);
+    const { userId, scope, parsedQuery } = await this.exportRequest(
+      request,
+      query,
+    );
     return (this.historyReportService as HistoryReportService).build(
       userId,
       scope,
       parsedQuery,
     );
+  }
+
+  /** Parsing and range check (400) of an export request, then the user scope: before any read. */
+  private async exportRequest(
+    request: Request,
+    query: Readonly<Record<string, unknown>>,
+  ) {
+    const parsedQuery = parseIndicatorsQuery(exportQueryParameters(query));
+    assertExportRange(parsedQuery);
+    const userId = userIdOf(request);
+    const scope = await this.scopeService.resolve(userId);
+    return { userId, scope, parsedQuery };
   }
 }
 

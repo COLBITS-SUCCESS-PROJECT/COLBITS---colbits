@@ -50,6 +50,7 @@ interface RequestOptions {
    * count as activity, so an unattended screen still ends its session after 15 minutes (NF-06).
    */
   background?: boolean
+  responseType?: 'blob'
 }
 
 export async function httpClient<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -59,6 +60,7 @@ export async function httpClient<T>(path: string, options: RequestOptions = {}):
     signal: externalSignal,
     skipAuthRedirect = false,
     background = false,
+    responseType,
   } = options
 
   const controller = new AbortController()
@@ -108,6 +110,7 @@ export async function httpClient<T>(path: string, options: RequestOptions = {}):
     }
 
     if (res.status === 204) return undefined as T
+    if (responseType === 'blob') return res.blob() as Promise<T>
     return res.json() as Promise<T>
   } catch (err) {
     clearTimeout(timeoutId)

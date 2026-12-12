@@ -12,9 +12,9 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | `auth` | `/login` | [FEATURE.md](./auth/FEATURE.md) | IN_PROGRESS | Paola |
 | `dashboard` | Live Monitoring · `/dashboard` | [FEATURE.md](./dashboard/FEATURE.md) | IN_PROGRESS | Sofia |
 | `analysis` | Historical Analysis · `/analysis` | [FEATURE.md](./analysis/FEATURE.md) | IN_PROGRESS | Sofia |
-| `reports` | Reports · `/reports` | [FEATURE.md](./reports/FEATURE.md) | PLANNED | TBD |
+| `reports` | Historical exports · `/analysis` · Reports · `/reports` | [FEATURE.md](./reports/FEATURE.md) | IN_PROGRESS | TBD |
 | `users` | User Management · `/users` (admin) | [FEATURE.md](./users/FEATURE.md) | IN_PROGRESS | Monica |
-| `chatbot` | Floating assistant (every page) | [FEATURE.md](./chatbot/FEATURE.md) | PLANNED | TBD |
+| `chatbot` | Floating assistant (every page) | [FEATURE.md](./chatbot/FEATURE.md) | IN_PROGRESS | Sofi |
 
 ## Stories
 
@@ -50,6 +50,9 @@ Status values: `PLANNED` · `IN_PROGRESS` · `IN_REVIEW` · `DONE`
 | SCRUM-290 | `analysis` | [F-68, F-69, F-70] Indicators panel: counts, durations and rankings | [SCRUM-290.md](./analysis/SCRUM-290.md) | IN_REVIEW | Paola |
 | SCRUM-324 | `analysis` | [F-71] Transformer load distribution and critical transformers | [SCRUM-324.md](./analysis/SCRUM-324.md) | IN_REVIEW | Paola |
 | SCRUM-332 | `analysis` | [F-54, NF-10] Minimum-duration filter in the fault history charts | [SCRUM-332.md](./analysis/SCRUM-332.md) | IN_REVIEW | Paola |
+| SCRUM-328 | `reports` | US25 · XLSX and CSV downloads from Historical Analysis (F-76, F-78–F-80) | [SCRUM-328.md](./reports/SCRUM-328.md) | IN_PROGRESS | Sofia |
+| SCRUM-330 | `reports` | US26 · Historical PDF preview and download (F-77–F-80) | [SCRUM-330.md](./reports/SCRUM-330.md) | IN_PROGRESS | Sofia |
+
 ## Shared foundation (no feature spec)
 
 Design system and app shell work, tracked in Jira under SCRUM-128.

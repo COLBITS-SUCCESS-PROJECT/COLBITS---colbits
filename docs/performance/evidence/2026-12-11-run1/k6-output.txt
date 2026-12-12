@@ -1,0 +1,83 @@
+time="2026-12-11T21:51:45Z" level=warning msg="Insufficient VUs, reached 50 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=warmup
+time="2026-12-11T21:52:43Z" level=warning msg="Insufficient VUs, reached 50 active VUs and cannot initialize more" executor=constant-arrival-rate scenario=main
+
+
+  █ THRESHOLDS 
+
+    dropped_iterations{phase:main}
+    ✓ 'count>=0' count=0
+
+    http_req_duration{phase:main,endpoint:history}
+    ✗ 'p(95)<=2000' p(95)=8.78s
+
+    http_req_duration{phase:main,endpoint:indicators}
+    ✗ 'p(95)<=2000' p(95)=8.01s
+
+    http_req_duration{phase:main,endpoint:node_telemetry}
+    ✗ 'p(95)<=2000' p(95)=12.44s
+
+    http_req_duration{phase:main}
+    ✗ 'p(95)<=2000' p(95)=11.4s
+
+    ok_responses{phase:main}
+    ✓ 'rate>=0' rate=100.00%
+
+    over_client_timeout{phase:main}
+    ✓ 'count>=0' count=3122
+
+    server_errors{phase:main}
+    ✓ 'count==0' count=0
+
+    transport_errors{phase:main}
+    ✓ 'count>=0' count=0
+
+    unexpected_4xx{phase:main}
+    ✓ 'count>=0' count=0
+
+
+  █ TOTAL RESULTS 
+
+    checks_total.......................: 4559    4.681667/s
+    checks_succeeded...................: 100.00% 4559 out of 4559
+    checks_failed......................: 0.00%   0 out of 4559
+
+    ✓ all three answered 200
+
+    CUSTOM
+    ok_responses....................................................................................: 100.00% 13677 out of 13677
+      { phase:main }................................................................................: 100.00% 12753 out of 12753
+    over_client_timeout.............................................................................: 3312    3.401114/s
+      { phase:main }................................................................................: 3122    3.206002/s
+    server_errors...................................................................................: 0       0/s
+      { phase:main }................................................................................: 0       0/s
+    transport_errors................................................................................: 0       0/s
+      { phase:main }................................................................................: 0       0/s
+    unexpected_4xx..................................................................................: 0       0/s
+      { phase:main }................................................................................: 0       0/s
+
+    HTTP
+    http_req_duration...............................................................................: min=37.73ms  med=7.06s  avg=7.56s  p(90)=10.92s p(95)=11.47s p(99)=13.07s max=16.76s count=13727
+      { expected_response:true }....................................................................: min=37.73ms  med=7.06s  avg=7.56s  p(90)=10.92s p(95)=11.47s p(99)=13.07s max=16.76s count=13727
+      { phase:main,endpoint:history }...............................................................: min=1.63s    med=6.61s  avg=6.58s  p(90)=8.32s  p(95)=8.78s  p(99)=9.52s  max=11.62s count=4251 
+      { phase:main,endpoint:indicators }............................................................: min=1.32s    med=5.68s  avg=5.71s  p(90)=7.5s   p(95)=8.01s  p(99)=8.9s   max=11.54s count=4251 
+      { phase:main,endpoint:node_telemetry }........................................................: min=5.28s    med=10.47s avg=10.51s p(90)=11.73s p(95)=12.44s p(99)=13.79s max=16.76s count=4251 
+      { phase:main }................................................................................: min=1.32s    med=7.08s  avg=7.6s   p(90)=10.9s  p(95)=11.4s  p(99)=12.93s max=16.76s count=12753
+    http_req_failed.................................................................................: 0.00%   0 out of 13727
+    http_reqs.......................................................................................: 13727   14.096345/s
+
+    EXECUTION
+    dropped_iterations..............................................................................: 5042    5.177663/s
+      { phase:main }................................................................................: 0       0/s
+    iteration_duration..............................................................................: min=288.41ms med=10.48s avg=10.5s  p(90)=11.87s p(95)=12.61s p(99)=14.23s max=18.16s count=4559 
+    iterations......................................................................................: 4559    4.681667/s
+    vus.............................................................................................: 4       min=0              max=80 
+    vus_max.........................................................................................: 100     min=100            max=100
+
+    NETWORK
+    data_received...................................................................................: 13 GB   13 MB/s
+    data_sent.......................................................................................: 6.8 MB  7.0 kB/s
+
+
+
+time="2026-12-11T22:07:49Z" level=error msg="thresholds on metrics 'http_req_duration{phase:main,endpoint:history}, http_req_duration{phase:main,endpoint:indicators}, http_req_duration{phase:main,endpoint:node_telemetry}, http_req_duration{phase:main}' have been crossed"
+k6 exit=99
