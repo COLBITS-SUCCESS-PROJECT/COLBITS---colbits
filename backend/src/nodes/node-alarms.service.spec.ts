@@ -85,7 +85,7 @@ const smacEpisode = sourceRow({
   phase: null,
 });
 
-/** Resolved before the range starts: its end is after `from`, but it STARTS before it. */
+/** Case C: it starts before the range and ends inside it, so it is active in it. */
 const episodeStartedBefore = sourceRow({
   started_at: '2026-08-30T00:00:00Z',
   ended_at: '2026-09-02T00:00:00Z',
@@ -120,7 +120,7 @@ const falconAlertRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-/** Device alarms: an open free fall, a resolved overload, and a free fall that started before `from`. */
+/** Device alarms: an open free fall, a resolved overload, and a free fall that started before `from` and ended inside. */
 const DEVICE_ROWS = new Map<string, unknown[]>([
   [FREE_FALL_ALERTS_SQL, [falconAlertRow()]],
   [
@@ -229,7 +229,7 @@ function serviceWith(
 const WINDOW = { from: FROM, to: TO };
 
 describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
-  it('lists the fuse faults and source alarms that start in the range, newest first', async () => {
+  it('lists the fuse faults and source alarms active in the range, newest first', async () => {
     const { service } = serviceWith();
 
     const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
@@ -278,6 +278,16 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
         end: '2026-09-19T19:21:00.000Z',
         duration_minutes: 86,
       },
+      {
+        id: `NO_VOLTAGE:${NODE}-A-R:2026-08-30T00:00:00.000Z`,
+        type: 'NO_VOLTAGE',
+        classification: null,
+        source_id: `${NODE}-A-R`,
+        channel: null,
+        start: '2026-08-30T00:00:00.000Z',
+        end: '2026-09-02T00:00:00.000Z',
+        duration_minutes: 3 * 24 * 60,
+      },
     ]);
   });
 
@@ -295,7 +305,7 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
     });
     expect(historyService.fuseFaultsStartedIn).toHaveBeenCalledWith(
       { nodes: [NODE], fuses: null },
-      { from: FROM, to: TO, asOf: NOW },
+      { from: new Date(0), to: TO, asOf: NOW },
     );
     expect(repository.query).toHaveBeenCalledWith(ACTIVE_SOURCE_ALARMS_SQL, [
       [NODE],
@@ -313,7 +323,7 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
     );
   });
 
-  it('lists the device alarms that start in the range with the live-list ids (F-74: device problems)', async () => {
+  it('lists the device alarms active in the range with the live-list ids (F-74: device problems)', async () => {
     const { service } = serviceWith({ withDeviceAlarms: true });
 
     const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
@@ -352,11 +362,17 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
         end: '2026-09-06T00:00:00.000Z',
         duration_minutes: 24 * 60,
       },
+      {
+        id: `FREE_FALL:${NODE}-A-S:2026-08-31T23:00:00.000Z`,
+        type: 'FREE_FALL',
+        classification: null,
+        source_id: `${NODE}-A-S`,
+        channel: null,
+        start: '2026-08-31T23:00:00.000Z',
+        end: '2026-09-01T01:00:00.000Z',
+        duration_minutes: 120,
+      },
     ]);
-    // The free fall that started before `from` is not listed, though it ended inside the range.
-    expect(result.alarms.map((alarm) => alarm.start)).not.toContain(
-      '2026-08-31T23:00:00.000Z',
-    );
     expect(result.alarms.map((alarm) => alarm.type)).not.toContain(
       'DEVICE_INACTIVITY',
     );
@@ -376,6 +392,38 @@ describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
       FROM,
       NOW,
     );
+  });
+
+  it('lists fuse faults opened before the range while still active in it, and drops the ones over before it', async () => {
+    const { service, historyService } = serviceWith();
+    const opened = (
+      set: number,
+      start: string,
+      end: string | null,
+    ): FuseFault => ({
+      ...openFuseFault,
+      fusesSetId: set,
+      startedAt: d(start),
+      endedAt: end === null ? null : d(end),
+      state: end === null ? 'OPEN' : 'RESOLVED',
+    });
+    historyService.fuseFaultsStartedIn.mockResolvedValue([
+      // Case D: open since before the range.
+      opened(20, '2026-07-01T00:00:00Z', null),
+      // Case C: ends inside the range.
+      opened(21, '2026-08-28T00:00:00Z', '2026-09-03T00:00:00Z'),
+      // Over before the range, and ending exactly at `from` (half-open): not listed.
+      opened(22, '2026-08-01T00:00:00Z', '2026-08-02T00:00:00Z'),
+      opened(23, '2026-08-31T00:00:00Z', FROM.toISOString()),
+    ]);
+
+    const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(
+      result.alarms
+        .filter((alarm) => alarm.type === 'FUSE_OPENING')
+        .map((alarm) => alarm.id.split(':')[0]),
+    ).toEqual(['21', '20']);
   });
 
   it('returns every device with its silences, unclipped (the client merges them, F-74)', async () => {

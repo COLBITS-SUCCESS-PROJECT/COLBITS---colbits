@@ -59,7 +59,8 @@ export function nodeAlarmsFixture(
             duration_minutes: duration,
           },
         ]
-      }).filter((alarm) => new Date(alarm.start) >= range.from)
+        // As the backend: every alarm active at some moment of the range, not only the ones starting in it.
+      }).filter((alarm) => alarm.end === null || new Date(alarm.end) > range.from)
     : []
 
   const devices: NodeDeviceInactivityDto[] = []

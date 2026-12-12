@@ -112,7 +112,7 @@ export class NodeAlarmsResponseDto {
   @ApiProperty({
     type: [NodeAlarmDto],
     description:
-      'Faults and alarms of the node that START in [from, to), newest first; the ones still open have end null.',
+      'Faults and alarms of the node active at some moment of [from, to), including the ones that started before from; newest start first; the ones still open have end null.',
   })
   alarms: NodeAlarmDto[];
 

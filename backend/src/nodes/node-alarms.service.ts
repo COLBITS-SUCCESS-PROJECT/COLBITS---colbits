@@ -51,6 +51,7 @@ import { Node } from './node.entity';
 import { NodeTelemetryWindow } from './node-telemetry-params';
 
 const MINUTE_MS = 60_000;
+const BEGINNING = new Date(0);
 
 /** A source or device alarm with the kind of element it belongs to (fuse or transformer). */
 interface SourcedAlarm {
@@ -74,9 +75,10 @@ interface NodeArea {
  *     tells a device problem from a network one, the purpose of the view;
  *   - device silences: InactiveDevicesService.deviceSilencesOf (F-38, F-39). They are the summary
  *     of the tab, so DEVICE_INACTIVITY is not repeated in the list.
- * A fault or alarm is listed when it STARTS in [from, to), the rule of the history (US20); one
- * that opened before `from` is not listed even while still open. Silences are every one that
- * touches the range, unclipped. A restricted user with device-level assignments only sees the
+ * A fault or alarm is listed when it was ACTIVE at some moment of [from, to): it started before
+ * `to` and is still open or ended after `from`, so one that began before the range is listed too,
+ * with its real start and full duration. Silences follow the same rule, unclipped. A restricted
+ * user with device-level assignments only sees the
  * fuses and transformers assigned (fails closed, as the history).
  */
 @Injectable()
@@ -104,7 +106,9 @@ export class NodeAlarmsService {
     const [fuseFaults, episodes, deviceAlarms, devices] = await Promise.all([
       this.historyService.fuseFaultsStartedIn(
         { nodes: [nodeName], fuses: area.fuses },
-        { from, to, asOf: now },
+        // From the beginning: a fault opened before the range may still be active in it. The
+        // engine only returns faults by start, and the events of one node are few.
+        { from: BEGINNING, to, asOf: now },
       ),
       this.sourceAlarmEpisodes(nodeName, from),
       this.deviceAlarms(nodeName, from, now),
@@ -121,9 +125,11 @@ export class NodeAlarmsService {
     ];
 
     const alarms = [
-      ...fuseFaults.map((fault) => fuseFaultAlarm(fault, now)),
+      ...fuseFaults
+        .map((fault) => fuseFaultAlarm(fault, now))
+        .filter((alarm) => activeIn(alarm, window)),
       ...sourced
-        .filter(({ alarm }) => startsIn(new Date(alarm.start), window))
+        .filter(({ alarm }) => activeIn(alarm, window))
         .filter(({ device, alarm }) =>
           isAllowed(
             device === 'FALCON' ? area.fuses : area.transformers,
@@ -311,8 +317,13 @@ export class NodeAlarmsService {
 const isAllowed = (allowed: readonly string[] | null, sourceId: string) =>
   allowed === null || allowed.includes(sourceId);
 
-const startsIn = (start: Date, { from, to }: NodeTelemetryWindow) =>
-  start.getTime() >= from.getTime() && start.getTime() < to.getTime();
+/** Active at some moment of [from, to): started before `to`, and open or ended after `from`. */
+const activeIn = (
+  { start, end }: NodeAlarmDto,
+  { from, to }: NodeTelemetryWindow,
+) =>
+  Date.parse(start) < to.getTime() &&
+  (end === null || Date.parse(end) > from.getTime());
 
 /** Whole minutes from start to end, or to `now` while open; never negative. */
 export function durationMinutes(
