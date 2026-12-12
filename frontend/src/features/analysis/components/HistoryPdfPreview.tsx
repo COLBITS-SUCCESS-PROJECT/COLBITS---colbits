@@ -43,8 +43,6 @@ export function HistoryPdfPreview({
     setUrl(undefined)
     try {
       const pdf = await downloadReport('pdf', range, scope, minDurationFilter, controller.signal)
-      // A mislabeled JSON or HTML response must never open as a preview.
-      if ((await pdf.slice(0, 5).text()) !== '%PDF-') throw new Error('Invalid PDF signature')
       if (!controller.signal.aborted) setUrl(URL.createObjectURL(pdf))
     } catch {
       if (!controller.signal.aborted) setFailed(true)

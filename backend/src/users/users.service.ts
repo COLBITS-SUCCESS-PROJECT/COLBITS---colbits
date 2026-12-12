@@ -11,6 +11,7 @@ import { User } from '../auth/user.entity';
 import { UserScope } from '../scope/user-scope.entity';
 import {
   CreateUserDto,
+  FULL_NAME_MAX_LENGTH,
   SCOPE_ENTITY_TYPES,
   ScopeAssignmentDto,
   ScopeEntityType,
@@ -121,6 +122,8 @@ export class UsersService {
     const username = this.validateUsername(dto.username);
     const password = this.validatePassword(dto.password);
     this.rejectCreateRole(dto);
+    // SCRUM-340: required on creation. Checked after the role, so a forbidden role keeps its F-03 answer.
+    const full_name = this.validateFullName(dto.full_name);
     const normalizedScopes = this.validateScopes(dto.scopes ?? []);
 
     // SCRUM-301: the user and its scopes are written together, or not at all.
@@ -136,6 +139,7 @@ export class UsersService {
       const password_hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
       const created = tx.users.create({
         username,
+        full_name,
         password_hash,
         role: CONSULTATION_ROLE,
         is_active: true,
@@ -164,6 +168,11 @@ export class UsersService {
       }
 
       const isAdmin = user.role === 'Colbits administrator';
+      // SCRUM-340: optional, but a name that is sent cannot clear the stored one (null included).
+      const nextFullName =
+        dto.full_name !== undefined
+          ? this.validateFullName(dto.full_name)
+          : undefined;
       const nextActive =
         dto.is_active !== undefined
           ? this.validateBoolean(dto.is_active, 'is_active')
@@ -191,6 +200,10 @@ export class UsersService {
           }
           user.username = username;
         }
+      }
+
+      if (nextFullName !== undefined) {
+        user.full_name = nextFullName;
       }
 
       if (dto.password !== undefined) {
@@ -360,6 +373,20 @@ export class UsersService {
     return value.trim();
   }
 
+  /**
+   * SCRUM-340: a person's name. Surrounding spaces are removed; null, non-strings, empty or
+   * whitespace-only values and names over FULL_NAME_MAX_LENGTH characters are rejected.
+   */
+  private validateFullName(value: unknown): string {
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    if (trimmed.length === 0 || trimmed.length > FULL_NAME_MAX_LENGTH) {
+      throw new BadRequestException(
+        `full_name must be a non-empty string of at most ${FULL_NAME_MAX_LENGTH} characters`,
+      );
+    }
+    return trimmed;
+  }
+
   private validatePassword(value: unknown): string {
     if (typeof value !== 'string' || value.length < 6) {
       throw new BadRequestException(
@@ -445,6 +472,7 @@ export class UsersService {
     return {
       id: user.id,
       username: user.username,
+      full_name: user.full_name ?? null,
       role: user.role as UserRole,
       is_active: user.is_active,
       scopes,

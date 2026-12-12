@@ -9,23 +9,29 @@ import { HistoryDownloads } from './HistoryDownloads'
 
 const range = { from: '2026-12-01', to: '2026-12-03' }
 const scope = { ...EMPTY_SCOPE, zone: '2', circuit: '17' }
+const reportPaths = { ...ENV.HISTORY_REPORT_PATHS }
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  Object.assign(ENV.HISTORY_REPORT_PATHS, { xlsx: undefined, csv: undefined, pdf: undefined })
+  Object.assign(ENV.HISTORY_REPORT_PATHS, reportPaths)
 })
 
 describe('HistoryDownloads', () => {
   it.each([
-    ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
-    ['csv', 'text/csv'],
-    ['pdf', 'application/pdf'],
-  ] as const)('downloads %s using the active filters', async (format, mime) => {
-    Object.assign(ENV.HISTORY_REPORT_PATHS, { [format]: '/simulated/export' })
+    [
+      'xlsx',
+      '/faults/indicators/xlsx',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    ],
+    ['csv', '/faults/indicators/csv', 'text/csv; charset=utf-8'],
+    ['pdf', '/faults/indicators/pdf', 'application/pdf'],
+  ] as const)('downloads %s using the active filters', async (format, endpoint, mime) => {
     const fetch = vi.fn(
       async (_input: RequestInfo | URL) =>
-        new Response('simulated bytes', { headers: { 'Content-Type': mime } })
+        new Response(format === 'pdf' ? '%PDF-1.7' : 'simulated bytes', {
+          headers: { 'Content-Type': mime },
+        })
     )
     vi.stubGlobal('fetch', fetch)
     const createObjectURL = vi.fn(() => 'blob:report')
@@ -43,6 +49,7 @@ describe('HistoryDownloads', () => {
     await userEvent.click(screen.getByRole('button', { name: format.toUpperCase() }))
     await waitFor(() => expect(downloaded).toBe(`colbits-2026-12-01-2026-12-03.${format}`))
     const path = String(fetch.mock.calls[0]?.[0])
+    expect(path.split('?')[0]).toBe(`${ENV.API_BASE_URL}${endpoint}`)
     const params = new URLSearchParams(path.split('?')[1])
     expect(params.get('circuit_id')).toBe('17')
     expect(params.has('zone_id')).toBe(false)
@@ -108,7 +115,7 @@ describe('HistoryDownloads', () => {
   })
 
   it('disables downloads when the range is invalid or the endpoint is missing', () => {
-    Object.assign(ENV.HISTORY_REPORT_PATHS, { csv: '/simulated/export' })
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: undefined })
     render(<HistoryDownloads range={null} scope={scope} minDurationFilter={false} />)
     expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'PDF' })).toBeDisabled()

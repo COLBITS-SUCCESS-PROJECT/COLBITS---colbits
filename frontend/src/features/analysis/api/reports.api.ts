@@ -1,4 +1,4 @@
-/** Provisional binary download adapter pending SCRUM-327 and SCRUM-329. */
+/** Downloads scoped historical reports as binary files. */
 import { ENV } from '@/config/env'
 import { httpClient } from '@/services/http/httpClient'
 import type { DateRange, ScopeFilter } from '../model/history.types'
@@ -31,6 +31,9 @@ export async function downloadReport(
   const blob = await httpClient<Blob>(`${path}?${query}`, { responseType: 'blob', signal })
   if (!blob?.size || blob.type.split(';')[0] !== contentTypes[format]) {
     throw new Error('Invalid report response')
+  }
+  if (format === 'pdf' && (await blob.slice(0, 5).text()) !== '%PDF-') {
+    throw new Error('Invalid PDF signature')
   }
   return blob
 }

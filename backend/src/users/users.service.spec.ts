@@ -58,6 +58,7 @@ describe('UsersService (US19 · F-05, F-07, F-08, F-09)', () => {
 
     const result = await service.create({
       username: 'newclient@colbits.com',
+      full_name: 'New Client',
       password: 'secretPassword',
       scopes: [
         { entity_type: 'zone', entity_id: '1' },
@@ -92,6 +93,7 @@ describe('UsersService (US19 · F-05, F-07, F-08, F-09)', () => {
     await expect(
       service.create({
         username: 'taken@colbits.com',
+        full_name: 'Taken User',
         password: 'secretPassword',
       }),
     ).rejects.toThrow(ConflictException);
@@ -103,6 +105,7 @@ describe('UsersService (US19 · F-05, F-07, F-08, F-09)', () => {
     await expect(
       service.create({
         username: 'u@colbits.com',
+        full_name: 'Some User',
         password: 'secretPassword',
         scopes: [{ entity_type: 'country' as never, entity_id: '1' }],
       }),
@@ -219,7 +222,11 @@ describe('UsersService (US19 · F-05, F-07, F-08, F-09)', () => {
 });
 
 describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
-  const NEW_USER = { username: 'new@colbits.com', password: 'secretPassword' };
+  const NEW_USER = {
+    username: 'new@colbits.com',
+    full_name: 'New User',
+    password: 'secretPassword',
+  };
   const CONSULTATION = {
     id: 2,
     username: 'client@colbits.com',
@@ -266,6 +273,7 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
       expect(result).toEqual({
         id: 10,
         username: 'new@colbits.com',
+        full_name: 'Paula Ríos',
         role: 'consultation user',
         is_active: true,
         scopes: assignments,
@@ -340,6 +348,7 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
 
       const created = users.create.mock.calls[0][0];
       expect(Object.keys(created).sort()).toEqual([
+        'full_name',
         'is_active',
         'password_hash',
         'role',
@@ -355,7 +364,7 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
       users.findOne.mockResolvedValue(null);
       // What a JSON body parser yields: `__proto__` becomes an own key, not the prototype.
       const body = JSON.parse(
-        '{"username":"new@colbits.com","password":"secretPassword","__proto__":{"role":"Colbits administrator"}}',
+        '{"username":"new@colbits.com","full_name":"New User","password":"secretPassword","__proto__":{"role":"Colbits administrator"}}',
       ) as CreateUserDto;
 
       const result = await service.create(body);
@@ -462,6 +471,7 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
       expect(result).toEqual({
         id: 2,
         username: 'renamed@colbits.com',
+        full_name: 'Renamed',
         role: 'consultation user',
         is_active: false,
         scopes: assignments,
@@ -525,6 +535,7 @@ describe('UsersService · scope changes (SCRUM-301)', () => {
 
       await service.create({
         username: 'new@colbits.com',
+        full_name: 'New User',
         password: 'secretPassword',
         scopes: ASSIGNMENTS,
       });
@@ -542,6 +553,7 @@ describe('UsersService · scope changes (SCRUM-301)', () => {
       await expect(
         service.create({
           username: 'new@colbits.com',
+          full_name: 'New User',
           password: 'secretPassword',
           scopes: ASSIGNMENTS,
         }),
@@ -608,6 +620,7 @@ describe('UsersService · scope changes (SCRUM-301)', () => {
       await expect(
         service.create({
           username: 'new@colbits.com',
+          full_name: 'New User',
           password: 'secretPassword',
           scopes: [...ASSIGNMENTS, ...MISSING] as never,
         }),
@@ -664,6 +677,218 @@ describe('UsersService · scope changes (SCRUM-301)', () => {
       await service.update(1, { scopes: MISSING as never });
 
       expect(tx.query).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('UsersService · full_name (SCRUM-340)', () => {
+  const FULL_NAME_MESSAGE =
+    'full_name must be a non-empty string of at most 100 characters';
+  const NEW_USER = { username: 'new@colbits.com', password: 'secretPassword' };
+  const CONSULTATION = {
+    id: 2,
+    username: 'client@colbits.com',
+    full_name: 'Laura Gómez',
+    role: 'consultation user',
+    is_active: true,
+  };
+  /** An account created before the column existed. */
+  const LEGACY = { ...CONSULTATION, id: 3, full_name: null };
+  const INVALID: Array<[string, unknown]> = [
+    ['null', null],
+    ['an empty string', ''],
+    ['whitespace only', '   '],
+    ['tabs and new lines only', '\t\n '],
+    ['a number', 42],
+    ['a boolean', true],
+    ['an array', ['Paula Ríos']],
+    ['an object', { name: 'Paula Ríos' }],
+    ['101 characters', 'a'.repeat(101)],
+    ['101 characters after trimming', ` ${'a'.repeat(101)} `],
+  ];
+
+  describe('POST /users', () => {
+    it('stores and returns the trimmed name', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue(null);
+
+      const result = await service.create({
+        ...NEW_USER,
+        full_name: '  Paula Ríos  ',
+      });
+
+      expect(users.create).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: 'Paula Ríos' }),
+      );
+      expect(result).toEqual({
+        id: 10,
+        username: 'new@colbits.com',
+        full_name: 'Paula Ríos',
+        role: 'consultation user',
+        is_active: true,
+        scopes: [],
+      });
+    });
+
+    it('accepts a name of exactly 100 characters', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue(null);
+      const name = 'a'.repeat(100);
+
+      const result = await service.create({ ...NEW_USER, full_name: name });
+
+      expect(result.full_name).toBe(name);
+    });
+
+    it('rejects a body without full_name with 400 and writes nothing', async () => {
+      const { service, users, scopes, manager } = makeFixture();
+
+      await expect(service.create(createBody(NEW_USER))).rejects.toThrow(
+        new BadRequestException(FULL_NAME_MESSAGE),
+      );
+      expect(manager.transaction).not.toHaveBeenCalled();
+      expect(users.save).not.toHaveBeenCalled();
+      expect(scopes.save).not.toHaveBeenCalled();
+    });
+
+    it.each(INVALID)(
+      'rejects full_name as %s with 400 and writes nothing',
+      async (_label, full_name) => {
+        const { service, users, manager } = makeFixture();
+
+        await expect(
+          service.create(createBody({ ...NEW_USER, full_name })),
+        ).rejects.toThrow(new BadRequestException(FULL_NAME_MESSAGE));
+        expect(manager.transaction).not.toHaveBeenCalled();
+        expect(users.save).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps the F-03 answer for a forbidden role even when full_name is missing', async () => {
+      const { service } = makeFixture();
+
+      await expect(
+        service.create(
+          createBody({ ...NEW_USER, role: 'Colbits administrator' }),
+        ),
+      ).rejects.toThrow(
+        'A second Colbits administrator cannot be created: new users are always consultation users (F-03)',
+      );
+    });
+  });
+
+  describe('PATCH /users/:id', () => {
+    it('replaces the name with the trimmed value', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+
+      const result = await service.update(2, {
+        full_name: ' Laura Gómez Ruiz ',
+      });
+
+      expect(users.save).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: 'Laura Gómez Ruiz' }),
+      );
+      expect(result.full_name).toBe('Laura Gómez Ruiz');
+    });
+
+    it('keeps the stored name when the body has no full_name', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+
+      const result = await service.update(2, { is_active: false });
+
+      expect(users.save).toHaveBeenCalledWith(
+        expect.objectContaining({ full_name: 'Laura Gómez', is_active: false }),
+      );
+      expect(result.full_name).toBe('Laura Gómez');
+    });
+
+    it.each(INVALID)(
+      'rejects full_name as %s with 400, even with other valid changes, and writes nothing',
+      async (_label, full_name) => {
+        const { service, users, scopes } = makeFixture();
+        const stored = { ...CONSULTATION, password_hash: 'stored-hash' };
+        users.findOne.mockResolvedValue(stored);
+
+        await expect(
+          service.update(
+            2,
+            updateBody({
+              full_name,
+              username: 'renamed@colbits.com',
+              is_active: false,
+              scopes: [{ entity_type: 'zone', entity_id: '1' }],
+            }),
+          ),
+        ).rejects.toThrow(new BadRequestException(FULL_NAME_MESSAGE));
+        expect(stored).toEqual({
+          ...CONSULTATION,
+          password_hash: 'stored-hash',
+        });
+        expect(users.save).not.toHaveBeenCalled();
+        expect(scopes.delete).not.toHaveBeenCalled();
+      },
+    );
+
+    it('lets the administrator set its own name without a scope or last-admin change', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue({
+        id: 1,
+        username: 'admin@colbits.com',
+        full_name: null,
+        role: 'Colbits administrator',
+        is_active: true,
+      });
+
+      const result = await service.update(1, {
+        full_name: 'Colbits Administrator',
+      });
+
+      expect(result).toMatchObject({
+        full_name: 'Colbits Administrator',
+        role: 'Colbits administrator',
+        is_active: true,
+      });
+      expect(users.count).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('accounts created before the column existed', () => {
+    it('are returned with full_name null by findOne, findAll, update and deactivate', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockImplementation(() => Promise.resolve({ ...LEGACY }));
+      users.find.mockResolvedValue([{ ...CONSULTATION }, { ...LEGACY }]);
+
+      expect((await service.findOne(3)).full_name).toBeNull();
+      expect((await service.findAll()).map((u) => u.full_name)).toEqual([
+        'Laura Gómez',
+        null,
+      ]);
+      expect(
+        (await service.update(3, { is_active: true })).full_name,
+      ).toBeNull();
+      expect((await service.deactivate(3)).full_name).toBeNull();
+    });
+
+    it('also answer null when the row has no full_name property at all', async () => {
+      const { service, users } = makeFixture();
+      const { full_name: _omitted, ...withoutColumn } = LEGACY;
+      users.findOne.mockResolvedValue(withoutColumn);
+
+      expect((await service.findOne(3)).full_name).toBeNull();
+    });
+
+    it('can be given a name later', async () => {
+      const { service, users } = makeFixture();
+      users.findOne.mockResolvedValue({ ...LEGACY });
+
+      const result = await service.update(3, { full_name: 'Carlos Pérez' });
+
+      expect(result.full_name).toBe('Carlos Pérez');
+      expect(users.save).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 3, full_name: 'Carlos Pérez' }),
+      );
     });
   });
 });

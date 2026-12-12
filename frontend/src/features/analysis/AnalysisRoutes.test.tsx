@@ -40,6 +40,6 @@ describe('AnalysisRoutes', () => {
     expect(screen.getByRole('switch')).toBeChecked()
     expect(screen.getAllByRole('article')).toHaveLength(3)
     expect(screen.getByText('Activado')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Descargar PDF' })).toBeEnabled()
   })
 })

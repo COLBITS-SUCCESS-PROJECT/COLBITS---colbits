@@ -2,6 +2,7 @@ import { Repository } from 'typeorm';
 import { Node } from '../nodes/node.entity';
 import { ScopeContext } from '../scope/scope.types';
 import {
+  AREA_FAULT_EVENTS_SQL,
   FaultIndicatorsQuery,
   FaultIndicatorsService,
   HISTORICAL_FAULT_EVENTS_SQL,
@@ -271,6 +272,56 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
     expect(filtered.duration).toEqual({ average_seconds: 240, max_seconds: 300 });
   });
 
+  it('satisfies SCRUM-331 acceptance: 20s+10min off, 1min on, and config 1 -> 5min excluding 3min (F-52, F-53, NF-10)', async () => {
+    const rows: HistoricalEventRow[] = [
+      ...faultPair(SET_S1_C1, '2026-11-01T10:00:00.000Z', '2026-11-01T10:00:20.000Z'), // 20s
+      ...faultPair(SET_S1_C1, '2026-11-02T10:00:00.000Z', '2026-11-02T10:03:00.000Z'), // 3min
+      ...faultPair(SET_S1_C1, '2026-11-03T10:00:00.000Z', '2026-11-03T10:10:00.000Z'), // 10min
+    ];
+
+    const atOneMin = serviceWith(rows, { minDurationMinutes: 1 }).service;
+    const off = await atOneMin.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ minDurationFilter: false }),
+      NOW,
+    );
+    expect(off.minimum_duration_filter).toEqual({
+      active: false,
+      threshold_minutes: 1,
+      threshold_seconds: 60,
+    });
+    expect(off.total_faults).toBe(3);
+
+    const onAtOneMin = await atOneMin.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ minDurationFilter: true }),
+      NOW,
+    );
+    expect(onAtOneMin.minimum_duration_filter).toEqual({
+      active: true,
+      threshold_minutes: 1,
+      threshold_seconds: 60,
+    });
+    expect(onAtOneMin.total_faults).toBe(2);
+
+    const atFiveMin = serviceWith(rows, { minDurationMinutes: 5 }).service;
+    const onAtFiveMin = await atFiveMin.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ minDurationFilter: true }),
+      NOW,
+    );
+    expect(onAtFiveMin.minimum_duration_filter).toEqual({
+      active: true,
+      threshold_minutes: 5,
+      threshold_seconds: 300,
+    });
+    expect(onAtFiveMin.total_faults).toBe(1);
+    expect(onAtFiveMin.duration).toEqual({
+      average_seconds: 600,
+      max_seconds: 600,
+    });
+  });
+
   it('applies user scope and all hierarchical filters in SQL (F-10, F-65)', async () => {
     const { service, builder } = serviceWith([], { nodes: ['0000100001'] });
 
@@ -296,5 +347,82 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
       ...HISTORICAL_FAULT_EVENTS_SQL.matchAll(/\$(\d+)/g),
     ].map((match) => Number(match[1]));
     expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+  });
+
+  describe('indicatorsForArea (SCRUM-327 · device-level areas, F-08, F-10)', () => {
+    it('getIndicators keeps its read: HISTORICAL_FAULT_EVENTS_SQL with three parameters', async () => {
+      const { service, repository } = serviceWith([], { nodes: ['0000100001'] });
+
+      await service.getIndicators(UNRESTRICTED, baseQuery(), NOW);
+
+      expect(repository.query).toHaveBeenCalledTimes(1);
+      expect(repository.query).toHaveBeenCalledWith(HISTORICAL_FAULT_EVENTS_SQL, [
+        ['0000100001'],
+        expect.any(String),
+        TO.toISOString(),
+      ]);
+    });
+
+    it('reads every fuse of the area nodes when fuses is null', async () => {
+      const { service, repository, builder } = serviceWith([]);
+
+      await service.indicatorsForArea(
+        { nodes: ['0000100001'], fuses: null },
+        baseQuery({ circuitId: 99 }),
+        NOW,
+      );
+
+      expect(builder.getMany).not.toHaveBeenCalled();
+      expect(repository.query).toHaveBeenCalledWith(HISTORICAL_FAULT_EVENTS_SQL, [
+        ['0000100001'],
+        expect.any(String),
+        TO.toISOString(),
+      ]);
+    });
+
+    it('restricts the event read to the authorized fuses, before grouping', async () => {
+      const { service, repository } = serviceWith(
+        faultPair(SET_S1_C1, '2026-11-10T10:00:00.000Z', '2026-11-10T10:05:00.000Z'),
+      );
+
+      const result = await service.indicatorsForArea(
+        { nodes: ['0000100001'], fuses: ['0000100001-A-R'] },
+        baseQuery(),
+        NOW,
+      );
+
+      expect(repository.query).toHaveBeenCalledWith(AREA_FAULT_EVENTS_SQL, [
+        ['0000100001'],
+        expect.any(String),
+        TO.toISOString(),
+        ['0000100001-A-R'],
+      ]);
+      expect(result.total_faults).toBe(1);
+      expect(result.longest_faults[0].phases).toEqual(['R']);
+    });
+
+    it.each([
+      ['no node', { nodes: [], fuses: null }],
+      ['no authorized fuse', { nodes: ['0000100001'], fuses: [] }],
+    ])('fails closed without reading for %s', async (_label, area) => {
+      const { service, repository } = serviceWith([row()]);
+
+      const result = await service.indicatorsForArea(area, baseQuery(), NOW);
+
+      expect(repository.query).not.toHaveBeenCalled();
+      expect(result.total_faults).toBe(0);
+      expect(result.duration).toEqual({ average_seconds: null, max_seconds: null });
+    });
+
+    it('AREA_FAULT_EVENTS_SQL references $1 through $4 and restricts fuses.custom_id', () => {
+      const placeholders = [...AREA_FAULT_EVENTS_SQL.matchAll(/\$(\d+)/g)].map(
+        (match) => Number(match[1]),
+      );
+      expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+      expect(AREA_FAULT_EVENTS_SQL).toContain('AND f.custom_id = ANY($4::text[])');
+      expect(AREA_FAULT_EVENTS_SQL.replace('\n    AND f.custom_id = ANY($4::text[])', '')).toBe(
+        HISTORICAL_FAULT_EVENTS_SQL,
+      );
+    });
   });
 });

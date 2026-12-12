@@ -7,14 +7,22 @@ import {
   type FuseFault,
   groupFuseFaults,
 } from '../faults/fault-grouping';
+import {
+  faultDurationSeconds,
+  filterByMinimumDuration,
+  openFaultReferenceEnd,
+  resolveMinimumDurationFilter,
+} from '../faults/fault-duration-filter';
 import { FaultsService } from '../faults/faults.service';
 import { Node } from '../nodes/node.entity';
 import { applyNodeScope } from '../scope/scope-query.helper';
 import { ScopeContext } from '../scope/scope.types';
 import {
+  HistoryFilterDto,
   HistoryPhaseDistributionDto,
   HistoryResponseDto,
 } from './dto/history.dto';
+import { TransformerHistoryIndicatorsResponseDto } from './dto/transformer-indicators.dto';
 import {
   HISTORY_TIMEZONE,
   bucketsBetween,
@@ -36,10 +44,19 @@ import {
 } from './history-queries';
 import {
   DEVICE_SCOPED_FUSES_SQL,
+  DEVICE_SCOPED_TRANSFORMERS_SQL,
   type DeviceScopedFusesRow,
+  type DeviceScopedTransformersRow,
   SELECTION_OVERLAP_SQL,
   SelectionOverlapRow,
 } from './history-selection';
+import {
+  HISTORY_SCOPED_TRANSFORMERS_SQL,
+  HISTORY_SMAC_VC_SQL,
+  type HistoryScopedTransformerRow,
+  type HistorySmacVcRow,
+  buildTransformerIndicators,
+} from './transformer-indicators';
 
 const SELECTION_NOT_FOUND = 'Selected scope element not found';
 const MINUTE_MS = 60_000;
@@ -56,6 +73,16 @@ export interface HistoryArea {
   fuses: readonly string[] | null;
 }
 
+/**
+ * Authorized nodes and transformers (trafos.custom_id) for historical SMAC reads (SCRUM-323 · F-71).
+ * `transformers: null` means every transformer of `nodes`; an empty array fails closed.
+ */
+export interface TransformerHistoryArea {
+  nodes: readonly string[];
+  /** null: every transformer of `nodes`; otherwise only these transformers (possibly none). */
+  transformers: readonly string[] | null;
+}
+
 /** The range of a historical fault read: starts in [from, to), episodes complete as of asOf. */
 export interface HistoryFaultRange {
   from: Date;
@@ -65,8 +92,8 @@ export interface HistoryFaultRange {
 }
 
 /**
- * SCRUM-283 · US20 (F-64, F-65, F-66) & SCRUM-284 (F-67): historical series of fuse faults,
- * phase distribution, and loss-of-voltage alarms.
+ * SCRUM-283 · US20 (F-64, F-65, F-66), SCRUM-284 (F-67) & SCRUM-323 (F-71): historical series of
+ * fuse faults, phase distribution, loss-of-voltage alarms, and transformer load/imbalance indicators.
  */
 @Injectable()
 export class HistoryService {
@@ -83,19 +110,31 @@ export class HistoryService {
   ): Promise<HistoryResponseDto> {
     const area = await this.resolveArea(scope, query.selection);
     const buckets = bucketsBetween(query.from, query.to, query.interval);
+    const minimumDurationFilter = resolveMinimumDurationFilter(
+      {
+        minDurationFilter: query.minDurationFilter ?? false,
+        minDurationMinutes: query.minDurationMinutes,
+      },
+      this.faultsService.getMinDurationMinutes(),
+    );
     const { fuseFaults, voltageAlarmStarts } = await this.startsIn(
       area,
       query,
       now,
     );
+    const openReferenceEnd = openFaultReferenceEnd(query.to, now);
+    const includedFaults = filterByMinimumDuration(
+      fuseFaults,
+      minimumDurationFilter,
+      (fault) => faultDurationSeconds(fault, openReferenceEnd),
+    );
     const series = buildSeries(
       buckets,
       query.from,
       query.to,
-      fuseFaults.map((fault) => fault.startedAt),
+      includedFaults.map((fault) => fault.startedAt),
       voltageAlarmStarts,
     );
-    const { selection } = query;
 
     return {
       generated_at: now.toISOString(),
@@ -103,28 +142,15 @@ export class HistoryService {
       to: query.to.toISOString(),
       timezone: HISTORY_TIMEZONE,
       interval: query.interval,
-      filters: [
-        ...selection.zoneIds.map((id) => ({
-          type: 'zone' as const,
-          id: String(id),
-        })),
-        ...selection.substationIds.map((id) => ({
-          type: 'substation' as const,
-          id: String(id),
-        })),
-        ...selection.circuitIds.map((id) => ({
-          type: 'circuit' as const,
-          id: String(id),
-        })),
-        ...selection.nodes.map((id) => ({ type: 'node' as const, id })),
-      ],
+      filters: toFilterDtos(query.selection),
       fuse_grouping_window_minutes:
         this.faultsService.getGroupingWindowMinutes(),
+      minimum_duration_filter: minimumDurationFilter,
       totals: {
         fuse_faults: series.totals.fuseFaults,
         voltage_alarms: series.totals.voltageAlarms,
       },
-      phase_distribution: countPhaseDistribution(fuseFaults),
+      phase_distribution: countPhaseDistribution(includedFaults),
       series: series.buckets.map((item) => ({
         start: item.bucket.start.toISOString(),
         end: item.bucket.end.toISOString(),
@@ -132,6 +158,70 @@ export class HistoryService {
         fuse_faults: item.fuseFaults,
         voltage_alarms: item.voltageAlarms,
       })),
+    };
+  }
+
+  /**
+   * SCRUM-323 · F-71: Scoped period indicators from SMAC load_percent, vuf_percent, and
+   * cuf_percent records, reusing HistoryService scope/bucket resolution and FaultsService
+   * overload/imbalance thresholds.
+   */
+  async transformerIndicators(
+    scope: ScopeContext,
+    query: HistoryQuery,
+    now: Date = new Date(),
+  ): Promise<TransformerHistoryIndicatorsResponseDto> {
+    const area = await this.resolveTransformerArea(scope, query.selection);
+    const buckets = bucketsBetween(query.from, query.to, query.interval);
+    const { thresholds } = this.faultsService.getDeviceAlertThresholds();
+
+    let transformers: HistoryScopedTransformerRow[] = [];
+    let readings: HistorySmacVcRow[] = [];
+
+    if (!isEmptyTransformerArea(area)) {
+      transformers = await this.nodesRepository.query(
+        HISTORY_SCOPED_TRANSFORMERS_SQL,
+        [[...area.nodes], transformersParameter(area)],
+      );
+
+      if (transformers.length > 0) {
+        const transformerIds = transformers.map((row) => row.transformer_id);
+        const prefixes = [
+          ...new Set(transformerIds.map((id) => id.slice(0, 10))),
+        ];
+        readings = await this.nodesRepository.query(HISTORY_SMAC_VC_SQL, [
+          prefixes,
+          transformerIds,
+          query.from.toISOString(),
+          query.to.toISOString(),
+        ]);
+      }
+    }
+
+    const aggregated = buildTransformerIndicators({
+      buckets,
+      from: query.from,
+      to: query.to,
+      transformers,
+      readings,
+      thresholds,
+    });
+
+    return {
+      generated_at: now.toISOString(),
+      from: query.from.toISOString(),
+      to: query.to.toISOString(),
+      timezone: HISTORY_TIMEZONE,
+      interval: query.interval,
+      filters: toFilterDtos(query.selection),
+      thresholds: {
+        overload_percent: thresholds.overloadPercent,
+        voltage_unbalance_percent: thresholds.voltageUnbalancePercent,
+        current_unbalance_percent: thresholds.currentUnbalancePercent,
+      },
+      summary: aggregated.summary,
+      series: aggregated.series,
+      transformers: aggregated.transformers,
     };
   }
 
@@ -145,21 +235,56 @@ export class HistoryService {
     scope: ScopeContext,
     selection: HistorySelection,
   ): Promise<HistoryArea> {
+    const { nodes, allowed } = await this.resolveScopedElements<DeviceScopedFusesRow>(
+      scope,
+      selection,
+      DEVICE_SCOPED_FUSES_SQL,
+      (row) => row.fuses,
+    );
+    return { nodes, fuses: allowed };
+  }
+
+  /**
+   * Authorized nodes and transformers (trafos.custom_id) for historical SMAC reads (SCRUM-323).
+   * Reuses resolveNodes (including 404 overlap rules) and applies DEVICE_SCOPED_TRANSFORMERS_SQL
+   * for restricted users with device-level assignments (fails closed).
+   */
+  async resolveTransformerArea(
+    scope: ScopeContext,
+    selection: HistorySelection,
+  ): Promise<TransformerHistoryArea> {
+    const { nodes, allowed } =
+      await this.resolveScopedElements<DeviceScopedTransformersRow>(
+        scope,
+        selection,
+        DEVICE_SCOPED_TRANSFORMERS_SQL,
+        (row) => row.transformers,
+      );
+    return { nodes, transformers: allowed };
+  }
+
+  private async resolveScopedElements<R extends { has_device_scope: boolean }>(
+    scope: ScopeContext,
+    selection: HistorySelection,
+    sql: string,
+    elementsOf: (row: R) => string[] | null,
+  ): Promise<{ nodes: string[]; allowed: string[] | null }> {
     const nodes = await this.resolveNodes(scope, selection);
     if (scope.kind !== 'restricted' || nodes.length === 0) {
-      return { nodes, fuses: null };
+      return { nodes, allowed: null };
     }
 
-    const [row]: DeviceScopedFusesRow[] = await this.nodesRepository.query(
-      DEVICE_SCOPED_FUSES_SQL,
-      [nodes, scope.userId],
-    );
+    const [row]: R[] = await this.nodesRepository.query(sql, [
+      nodes,
+      scope.userId,
+    ]);
     if (row === undefined) {
       throw new Error('The device-scope query returned no row');
     }
-    return row.has_device_scope
-      ? { nodes, fuses: row.fuses ?? [] }
-      : { nodes, fuses: null };
+    return {
+      nodes,
+      allowed: row.has_device_scope ? (elementsOf(row) ?? []) : null,
+    };
   }
 
   /** Node names covered by the selection inside the scope; 404 (same body) for an invalid selection. */
@@ -371,6 +496,24 @@ export function countPhaseDistribution(
   return distribution;
 }
 
+function toFilterDtos(selection: HistorySelection): HistoryFilterDto[] {
+  return [
+    ...selection.zoneIds.map((id) => ({
+      type: 'zone' as const,
+      id: String(id),
+    })),
+    ...selection.substationIds.map((id) => ({
+      type: 'substation' as const,
+      id: String(id),
+    })),
+    ...selection.circuitIds.map((id) => ({
+      type: 'circuit' as const,
+      id: String(id),
+    })),
+    ...selection.nodes.map((id) => ({ type: 'node' as const, id })),
+  ];
+}
+
 function isValidDate(value: unknown): value is Date {
   return value instanceof Date && !Number.isNaN(value.getTime());
 }
@@ -382,7 +525,20 @@ function isEmptyArea(area: HistoryArea): boolean {
   );
 }
 
+/** No node, or a device-level restriction that authorizes no transformer: nothing can be read. */
+function isEmptyTransformerArea(area: TransformerHistoryArea): boolean {
+  return (
+    area.nodes.length === 0 ||
+    (area.transformers !== null && area.transformers.length === 0)
+  );
+}
+
 /** The $7 parameter of the historical reads: NULL = every fuse of the nodes. */
 function fusesParameter(area: HistoryArea): string[] | null {
   return area.fuses === null ? null : [...area.fuses];
+}
+
+/** The $2 parameter of HISTORY_SCOPED_TRANSFORMERS_SQL: NULL = every transformer of the nodes. */
+function transformersParameter(area: TransformerHistoryArea): string[] | null {
+  return area.transformers === null ? null : [...area.transformers];
 }

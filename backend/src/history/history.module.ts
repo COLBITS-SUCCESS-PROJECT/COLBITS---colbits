@@ -19,5 +19,7 @@ import { HistoryService } from './history.service';
   ],
   controllers: [HistoryController],
   providers: [HistoryService, FaultsService],
+  // SCRUM-327: the history report (FaultsModule) reuses the device-level scope resolution.
+  exports: [HistoryService],
 })
 export class HistoryModule {}
