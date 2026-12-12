@@ -32,6 +32,12 @@ export function toHistorySummary(dto: FaultHistoryResponseDto): HistorySummary {
           TRIPHASIC: dto.phase_distribution.three_phase,
         }
       : null,
+    minimumDuration: dto.minimum_duration_filter
+      ? {
+          isActive: dto.minimum_duration_filter.active,
+          thresholdSeconds: dto.minimum_duration_filter.threshold_seconds,
+        }
+      : null,
   }
 }
 

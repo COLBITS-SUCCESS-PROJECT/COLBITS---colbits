@@ -48,6 +48,9 @@
   --color-chart-substation: var(--color-chart-substation);
   --color-chart-circuit: var(--color-chart-circuit);
   --color-chart-track: var(--color-chart-track);
+  --color-load-optimal: var(--color-load-optimal);
+  --color-load-high: var(--color-load-high);
+  --color-load-overload: var(--color-load-overload);
 
   --color-action-primary: var(--color-action-primary);
   --color-action-secondary: var(--color-action-secondary);

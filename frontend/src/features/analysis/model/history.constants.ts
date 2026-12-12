@@ -47,3 +47,6 @@ export const PHASE_SWATCH: Record<PhaseClassification, string> = {
 }
 
 export const PERCENT = 100
+
+/** Query parameter of the minimum-duration filter on GET /history and GET /faults/indicators (SCRUM-331). */
+export const MIN_DURATION_FILTER_PARAM = 'min_duration_filter'

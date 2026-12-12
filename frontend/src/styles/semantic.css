@@ -29,6 +29,10 @@
   --color-chart-substation: var(--color-navy-900);
   --color-chart-circuit: var(--color-blue-500);
   --color-chart-track: var(--color-gray-100);
+  /* Bandas de carga de transformadores (Figma: Chart Cards · Load distribution) */
+  --color-load-optimal: var(--color-green-500);
+  --color-load-high: var(--color-yellow-500);
+  --color-load-overload: var(--color-red-500);
 
   /* Acciones */
   --color-action-primary: var(--color-red-500);
