@@ -1,6 +1,6 @@
 /**
  * Wire shape of GET /nodes/:name/alarms?from&to (F-43, F-74).
- * PROVISIONAL — the backend does not expose it yet; names follow GET /device/inactive and GET /faults.
+ * Same fields as backend/src/nodes/dto/node-alarms.dto.ts.
  */
 import type { AlertType, PhaseClassification } from '../model/liveMonitoring.types'
 import type { InactivityPeriodDto } from './inactiveDevices.dto'
@@ -10,6 +10,8 @@ export interface NodeAlarmDto {
   type: AlertType
   classification: PhaseClassification | null
   source_id: string
+  /** SMAC channel of a PHASE_LOSS / PHASE_OUT_OF_RANGE alarm; null otherwise. */
+  channel: 'A' | 'B' | 'C' | null
   start: string
   /** null while the alarm is open. */
   end: string | null

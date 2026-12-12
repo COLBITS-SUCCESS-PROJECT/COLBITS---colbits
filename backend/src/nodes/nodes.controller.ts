@@ -23,9 +23,11 @@ import {
 import { AuthGuard } from '../auth/auth.guard';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { ScopeService } from '../scope/scope.service';
+import { NodeAlarmsResponseDto } from './dto/node-alarms.dto';
 import { NodeDetailResponseDto } from './dto/node-detail.dto';
 import { NodeTelemetryResponseDto } from './dto/node-telemetry.dto';
 import { NodeFuseSetsResponseDto, NodesResponseDto } from './dto/nodes.dto';
+import { NodeAlarmsService } from './node-alarms.service';
 import { NodeDetailService } from './node-detail.service';
 import {
   MAX_NODE_TELEMETRY_RANGE_DAYS,
@@ -50,6 +52,7 @@ export class NodesController {
     private readonly scopeService: ScopeService,
     private readonly nodeDetailService: NodeDetailService,
     private readonly nodeTelemetryService: NodeTelemetryService,
+    private readonly nodeAlarmsService: NodeAlarmsService,
   ) {}
 
   @Get()
@@ -229,6 +232,61 @@ export class NodesController {
     const scope = await this.scopeService.resolve(userId);
 
     return this.nodeTelemetryService.telemetryOf(nodeName, window, scope);
+  }
+  @Get(':name/alarms')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary:
+      'Fault and alarm history of a node and the communication silences of its devices (node view, F-43, F-74).',
+    description: `Same window rules as the telemetry: the half-open range [from, to) of ISO 8601 instants with an offset, at most ${MAX_NODE_TELEMETRY_RANGE_DAYS} days. alarms: the grouped fuse faults (F-48, with their phase classification) and the source alarms (NO_VOLTAGE, PHASE_LOSS, PHASE_OUT_OF_RANGE) that START in the range, newest first, open ones included (end null). devices: every device installed on the node with its silences (F-38, F-39) that touch the range, NOT clipped; the accumulated inactivity of the node (F-74) is the UNION of those silences inside the range, not their sum, because the silences of several devices overlap. A consultation user with device-level assignments only receives the fuses and transformers assigned. A node that does not exist and a node outside the user scope give the same 404 (F-10).`,
+  })
+  @ApiParam({
+    name: 'name',
+    example: '0000100002',
+    description: 'Node identifier.',
+  })
+  @ApiQuery({
+    name: 'from',
+    required: true,
+    type: String,
+    format: 'date-time',
+    example: '2026-09-01T00:00:00-05:00',
+    description: 'Inclusive start of the range, with a time zone offset.',
+  })
+  @ApiQuery({
+    name: 'to',
+    required: true,
+    type: String,
+    format: 'date-time',
+    example: '2026-10-01T00:00:00-05:00',
+    description: `Exclusive end of the range, with a time zone offset, at most ${MAX_NODE_TELEMETRY_RANGE_DAYS} days after from.`,
+  })
+  @ApiOkResponse({ type: NodeAlarmsResponseDto })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: `A query parameter other than ${NODE_TELEMETRY_QUERY_PARAMETERS.join(', ')}; from or to missing, repeated or invalid; from not earlier than to; or a range over ${MAX_NODE_TELEMETRY_RANGE_DAYS} days.`,
+  })
+  @ApiUnauthorizedResponse({
+    type: ErrorResponseDto,
+    description: 'Bearer token is missing, invalid, expired, or logged out.',
+  })
+  @ApiNotFoundResponse({
+    type: ErrorResponseDto,
+    description: 'Node was not found in the authenticated user scope.',
+  })
+  async findAlarms(
+    @Param('name') name: string,
+    @Query() rawQuery: RawNodeTelemetryQuery,
+    @Req() request: Request,
+  ) {
+    const userId = userIdOf(request);
+    const nodeName = nodeNameOf(name);
+    // Every 400 is decided here, before the scope (and so the database) is touched.
+    const window = parseNodeTelemetryQuery(rawQuery);
+    const scope = await this.scopeService.resolve(userId);
+
+    return this.nodeAlarmsService.alarmsOf(nodeName, window, scope);
   }
 }
 

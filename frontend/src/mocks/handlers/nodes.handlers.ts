@@ -80,7 +80,7 @@ export const nodesHandlers = [
     return HttpResponse.json(nodeTelemetryFixture(nodeDetailFixture(node), { from, to }))
   }),
 
-  // F-43, F-74: PROVISIONAL endpoint, not in the backend yet. Same scope and range rules as telemetry.
+  // F-43, F-74: same scope and range rules as telemetry, as the backend.
   http.get(`*${NODES_ENDPOINT}/:name/alarms`, ({ request, params }) => {
     const token = bearerToken(request)
     if (!(token in MOCK_SCOPES) || isTokenRevoked(token)) return unauthorized()

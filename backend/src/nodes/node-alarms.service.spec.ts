@@ -1,0 +1,310 @@
+import { NotFoundException } from '@nestjs/common';
+import { Repository } from 'typeorm';
+import { InactiveDevicesService } from '../device/inactive-devices.service';
+import type { FuseFault } from '../faults/fault-grouping';
+import {
+  ACTIVE_SOURCE_ALARMS_SQL,
+  RESOLVED_SOURCE_ALARMS_SQL,
+  SOURCE_ALARM_PATTERNS,
+} from '../faults/source-alarms';
+import { HistoryService } from '../history/history.service';
+import { ScopeContext } from '../scope/scope.types';
+import { Node } from './node.entity';
+import { NodeAlarmsService, durationMinutes } from './node-alarms.service';
+
+const NODE = '0000100002';
+const FROM = new Date('2026-09-01T00:00:00.000Z');
+const TO = new Date('2026-10-01T00:00:00.000Z');
+const NOW = TO;
+const SCOPE: ScopeContext = { kind: 'unrestricted' };
+const d = (iso: string) => new Date(iso);
+
+const resolvedFuseFault: FuseFault = {
+  fusesSetId: 12,
+  openings: [
+    {
+      fuseId: `${NODE}-A-R`,
+      phase: 'R',
+      openedAt: d('2026-09-27T20:41:00Z'),
+      closedAt: d('2026-09-27T21:00:00Z'),
+    },
+    {
+      fuseId: `${NODE}-A-S`,
+      phase: 'S',
+      openedAt: d('2026-09-27T20:42:00Z'),
+      closedAt: d('2026-09-27T21:04:00Z'),
+    },
+  ],
+  startedAt: d('2026-09-27T20:41:00Z'),
+  endedAt: d('2026-09-27T21:04:00Z'),
+  state: 'RESOLVED',
+};
+
+const openFuseFault: FuseFault = {
+  fusesSetId: 13,
+  openings: [
+    {
+      fuseId: `${NODE}-B-T`,
+      phase: 'T',
+      openedAt: d('2026-09-30T23:00:00Z'),
+      closedAt: null,
+    },
+  ],
+  startedAt: d('2026-09-30T23:00:00Z'),
+  endedAt: null,
+  state: 'OPEN',
+};
+
+const sourceRow = (overrides: Record<string, unknown> = {}) => ({
+  event_code: '131421',
+  started_at: '2026-09-29T10:00:00Z',
+  source_id: `${NODE}-A-R`,
+  node_id: NODE,
+  circuit_id: 1,
+  circuit_name: 'CTO 1',
+  fuses_set_id: 12,
+  branch: 'A',
+  phase: 'R',
+  ...overrides,
+});
+
+const smacEpisode = sourceRow({
+  event_code: '051421A',
+  started_at: '2026-09-19T17:55:00Z',
+  ended_at: '2026-09-19T19:21:00Z',
+  source_id: `${NODE}-T1`,
+  fuses_set_id: null,
+  branch: null,
+  phase: null,
+});
+
+/** Resolved before the range starts: its end is after `from`, but it STARTS before it. */
+const episodeStartedBefore = sourceRow({
+  started_at: '2026-08-30T00:00:00Z',
+  ended_at: '2026-09-02T00:00:00Z',
+});
+
+const silences = [
+  {
+    kind: 'FALCON' as const,
+    hwId: '1301000004',
+    sourceId: `${NODE}-A-R`,
+    periods: [
+      { start: d('2026-09-10T09:00:00Z'), end: d('2026-09-10T12:00:00Z') },
+    ],
+  },
+  {
+    kind: 'SMAC' as const,
+    hwId: '2201000001',
+    sourceId: `${NODE}-T1`,
+    periods: [{ start: d('2026-09-30T20:00:00Z'), end: null }],
+  },
+];
+
+function serviceWith(
+  options: {
+    fuses?: string[] | null;
+    transformers?: string[] | null;
+    resolveError?: Error;
+  } = {},
+) {
+  const repository = {
+    query: jest.fn((sql: string) =>
+      Promise.resolve(
+        sql === ACTIVE_SOURCE_ALARMS_SQL
+          ? [sourceRow()]
+          : sql === RESOLVED_SOURCE_ALARMS_SQL
+            ? [smacEpisode, episodeStartedBefore]
+            : [],
+      ),
+    ),
+  };
+  const resolve = <T>(value: T) =>
+    options.resolveError
+      ? jest.fn().mockRejectedValue(options.resolveError)
+      : jest.fn().mockResolvedValue(value);
+  const historyService = {
+    resolveArea: resolve({ nodes: [NODE], fuses: options.fuses ?? null }),
+    resolveTransformerArea: resolve({
+      nodes: [NODE],
+      transformers: options.transformers ?? null,
+    }),
+    fuseFaultsStartedIn: jest
+      .fn()
+      .mockResolvedValue([resolvedFuseFault, openFuseFault]),
+  };
+  const inactiveDevicesService = {
+    deviceSilencesOf: jest.fn().mockResolvedValue(silences),
+  };
+  const service = new NodeAlarmsService(
+    repository as unknown as Repository<Node>,
+    historyService as unknown as HistoryService,
+    inactiveDevicesService as unknown as InactiveDevicesService,
+  );
+  return { service, repository, historyService, inactiveDevicesService };
+}
+
+const WINDOW = { from: FROM, to: TO };
+
+describe('NodeAlarmsService (SCRUM-326 · F-43, F-74)', () => {
+  it('lists the fuse faults and source alarms that start in the range, newest first', async () => {
+    const { service } = serviceWith();
+
+    const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(result.node).toBe(NODE);
+    expect(result.from).toBe(FROM.toISOString());
+    expect(result.to).toBe(TO.toISOString());
+    expect(result.alarms).toEqual([
+      {
+        id: `13:2026-09-30T23:00:00.000Z`,
+        type: 'FUSE_OPENING',
+        classification: 'MONOPHASIC',
+        source_id: `${NODE}-B-T`,
+        channel: null,
+        start: '2026-09-30T23:00:00.000Z',
+        end: null,
+        duration_minutes: 60,
+      },
+      {
+        id: `NO_VOLTAGE:${NODE}-A-R:2026-09-29T10:00:00.000Z`,
+        type: 'NO_VOLTAGE',
+        classification: null,
+        source_id: `${NODE}-A-R`,
+        channel: null,
+        start: '2026-09-29T10:00:00.000Z',
+        end: null,
+        duration_minutes: 38 * 60,
+      },
+      {
+        id: `12:2026-09-27T20:41:00.000Z`,
+        type: 'FUSE_OPENING',
+        classification: 'BIPHASIC',
+        source_id: `${NODE}-A-R, ${NODE}-A-S`,
+        channel: null,
+        start: '2026-09-27T20:41:00.000Z',
+        end: '2026-09-27T21:04:00.000Z',
+        duration_minutes: 23,
+      },
+      {
+        id: `PHASE_LOSS:${NODE}-T1:A:2026-09-19T17:55:00.000Z`,
+        type: 'PHASE_LOSS',
+        classification: null,
+        source_id: `${NODE}-T1`,
+        channel: 'A',
+        start: '2026-09-19T17:55:00.000Z',
+        end: '2026-09-19T19:21:00.000Z',
+        duration_minutes: 86,
+      },
+    ]);
+  });
+
+  it('reads only this node: the history engine with its area and the source alarms ending from `from`', async () => {
+    const { service, repository, historyService, inactiveDevicesService } =
+      serviceWith();
+
+    await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(historyService.resolveArea).toHaveBeenCalledWith(SCOPE, {
+      zoneIds: [],
+      substationIds: [],
+      circuitIds: [],
+      nodes: [NODE],
+    });
+    expect(historyService.fuseFaultsStartedIn).toHaveBeenCalledWith(
+      { nodes: [NODE], fuses: null },
+      { from: FROM, to: TO, asOf: NOW },
+    );
+    expect(repository.query).toHaveBeenCalledWith(ACTIVE_SOURCE_ALARMS_SQL, [
+      [NODE],
+      ...SOURCE_ALARM_PATTERNS,
+    ]);
+    expect(repository.query).toHaveBeenCalledWith(RESOLVED_SOURCE_ALARMS_SQL, [
+      [NODE],
+      ...SOURCE_ALARM_PATTERNS,
+      FROM.toISOString(),
+    ]);
+    expect(inactiveDevicesService.deviceSilencesOf).toHaveBeenCalledWith(
+      NODE,
+      FROM,
+      TO,
+    );
+  });
+
+  it('returns every device with its silences, unclipped (the client merges them, F-74)', async () => {
+    const { service } = serviceWith();
+
+    const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(result.devices).toEqual([
+      {
+        hw_id: '1301000004',
+        source_id: `${NODE}-A-R`,
+        kind: 'FALCON',
+        periods: [
+          {
+            start: '2026-09-10T09:00:00.000Z',
+            end: '2026-09-10T12:00:00.000Z',
+          },
+        ],
+      },
+      {
+        hw_id: '2201000001',
+        source_id: `${NODE}-T1`,
+        kind: 'SMAC',
+        periods: [{ start: '2026-09-30T20:00:00.000Z', end: null }],
+      },
+    ]);
+  });
+
+  it('with device-level assignments, only gives the assigned fuses and transformers', async () => {
+    const { service, historyService } = serviceWith({
+      fuses: [`${NODE}-B-T`],
+      transformers: [],
+    });
+
+    const result = await service.alarmsOf(NODE, WINDOW, SCOPE, NOW);
+
+    expect(historyService.fuseFaultsStartedIn).toHaveBeenCalledWith(
+      { nodes: [NODE], fuses: [`${NODE}-B-T`] },
+      expect.anything(),
+    );
+    // The voltage alarm of fuse A-R and the SMAC alarm are not assigned; fuse faults are filtered upstream.
+    expect(result.alarms.map((alarm) => alarm.type)).toEqual([
+      'FUSE_OPENING',
+      'FUSE_OPENING',
+    ]);
+    expect(result.devices).toEqual([]);
+  });
+
+  it('answers the same 404 for a node that does not exist or is outside the scope (F-10)', async () => {
+    const { service, historyService, inactiveDevicesService } = serviceWith({
+      resolveError: new NotFoundException('Selection not found'),
+    });
+
+    await expect(service.alarmsOf(NODE, WINDOW, SCOPE, NOW)).rejects.toThrow(
+      new NotFoundException('Node not found'),
+    );
+    expect(historyService.fuseFaultsStartedIn).not.toHaveBeenCalled();
+    expect(inactiveDevicesService.deviceSilencesOf).not.toHaveBeenCalled();
+  });
+
+  it('lets other errors through unchanged', async () => {
+    const error = new Error('connection lost');
+    const { service } = serviceWith({ resolveError: error });
+
+    await expect(service.alarmsOf(NODE, WINDOW, SCOPE, NOW)).rejects.toBe(
+      error,
+    );
+  });
+});
+
+describe('durationMinutes', () => {
+  it('counts whole minutes to the end, or to now while open, never negative', () => {
+    const start = d('2026-09-01T10:00:00Z');
+
+    expect(durationMinutes(start, d('2026-09-01T10:23:59Z'), NOW)).toBe(23);
+    expect(durationMinutes(start, null, d('2026-09-01T11:00:00Z'))).toBe(60);
+    expect(durationMinutes(start, d('2026-09-01T09:00:00Z'), NOW)).toBe(0);
+  });
+});

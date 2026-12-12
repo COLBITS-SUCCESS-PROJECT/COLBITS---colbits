@@ -15,6 +15,7 @@ export function toNodeAlarmHistory(dto: NodeAlarmsResponseDto): NodeAlarmHistory
       type: alarm.type,
       classification: alarm.classification,
       sourceId: alarm.source_id,
+      channel: alarm.channel,
       start: toDate(alarm.start),
       end: toOptionalDate(alarm.end),
       durationMinutes: alarm.duration_minutes,

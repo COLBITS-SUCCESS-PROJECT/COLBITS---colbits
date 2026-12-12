@@ -10,9 +10,11 @@ export interface NodeAlarmRecord {
   classification: PhaseClassification | null
   /** custom_id of the fuse, channel or transformer that raised it. */
   sourceId: string
+  /** SMAC channel of a PHASE_LOSS / PHASE_OUT_OF_RANGE alarm; null otherwise. */
+  channel: 'A' | 'B' | 'C' | null
   start: Date
   end: Date | null
-  /** Activation to resolution, or to the end of the range while open (F-63). */
+  /** Activation to resolution, or to the moment of the request while open (F-63). */
   durationMinutes: number
 }
 

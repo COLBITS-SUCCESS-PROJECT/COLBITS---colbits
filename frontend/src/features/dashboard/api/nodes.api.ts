@@ -54,7 +54,7 @@ export async function fetchNodeTelemetry(
 
 /**
  * Faults, alarms and device silences of one node over [from, to) (F-43, F-74).
- * PROVISIONAL — not in the backend yet; the mock (MSW) answers it meanwhile. 404 outside the scope (F-10).
+ * Same window rules as the telemetry (at most 31 days). 404 for a node outside the scope (F-10).
  */
 export async function fetchNodeAlarms(
   nodeId: string,

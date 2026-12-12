@@ -395,6 +395,7 @@
     "empty": "No hay fallas ni alarmas en este periodo.",
     "duration": "Duración {{duration}} · terminó {{end}}",
     "durationOpen": "Duración {{duration}} · sigue abierta",
+    "channel": "Canal {{channel}}",
     "inactivity": {
       "title": "Inactividad de comunicación acumulada",
       "total": "{{duration}} · {{period}}",

@@ -395,6 +395,7 @@
     "empty": "No faults or alarms in this period.",
     "duration": "Duration {{duration}} · ended {{end}}",
     "durationOpen": "Duration {{duration}} · still open",
+    "channel": "Channel {{channel}}",
     "inactivity": {
       "title": "Total accumulated communication inactivity",
       "total": "{{duration}} · {{period}}",

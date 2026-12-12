@@ -27,5 +27,7 @@ import { LowEnergyAlertsService } from './low-energy-alerts.service';
   ],
   controllers: [DeviceController],
   providers: [DeviceService, InactiveDevicesService, LowEnergyAlertsService],
+  // F-43, F-74: the node view (NodesModule) reads the silences of the devices of one node.
+  exports: [InactiveDevicesService],
 })
 export class DeviceModule {}

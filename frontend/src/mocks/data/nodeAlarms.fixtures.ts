@@ -1,5 +1,5 @@
 /**
- * Node alarm history for the mock API, same shape as the provisional GET /nodes/:name/alarms (F-43, F-74).
+ * Node alarm history for the mock API, same shape as GET /nodes/:name/alarms (F-43, F-74).
  * Built from the node detail fixture and placed relative to the end of the requested range, so every
  * window shows data. F-74 example: in the last 7 days the first fuse opens twice and its Falcon is
  * silent 18 h (12 h + 6 h); a 4 h silence that started before the range is clipped by the client (F-43).
@@ -21,6 +21,7 @@ const ALARMS: Array<[number, number | null, NodeAlarmDto['type'], NodeAlarmDto['
     [3, 8, 'FUSE_OPENING', 'MONOPHASIC'],
     [8, 86, 'FUSE_OPENING', 'TRIPHASIC'],
     [12, 41, 'NO_VOLTAGE', null],
+    [14, 52, 'PHASE_LOSS', null],
     [16, 4, 'FUSE_OPENING', 'MONOPHASIC'],
     [25, 35, 'FUSE_OPENING', 'BIPHASIC'],
   ]
@@ -33,21 +34,28 @@ export function nodeAlarmsFixture(
   const at = (msBeforeTo: number) => new Date(to - msBeforeTo)
   const fuses = detail.fuse_sets.flatMap((set) => set.fuses)
   const firstFuse = fuses[0]
+  const transformer = detail.transformers[0]
 
   const alarms: NodeAlarmDto[] = firstFuse
-    ? ALARMS.map(([daysAgo, minutes, type, classification], index) => {
+    ? ALARMS.flatMap(([daysAgo, minutes, type, classification], index): NodeAlarmDto[] => {
+        // A SMAC alarm needs a transformer: on a node without one it does not exist.
+        const isSmac = type === 'PHASE_LOSS'
+        if (isSmac && !transformer) return []
         const start = at(daysAgo * DAY_MS)
         const end = minutes === null ? null : new Date(start.getTime() + minutes * 60_000)
         const duration = minutes ?? Math.round((to - start.getTime()) / 60_000)
-        return {
-          id: `${detail.node}-alarm-${index}`,
-          type,
-          classification,
-          source_id: firstFuse.id,
-          start: start.toISOString(),
-          end: end?.toISOString() ?? null,
-          duration_minutes: duration,
-        }
+        return [
+          {
+            id: `${detail.node}-alarm-${index}`,
+            type,
+            classification,
+            source_id: isSmac ? transformer.id : firstFuse.id,
+            channel: isSmac ? 'A' : null,
+            start: start.toISOString(),
+            end: end?.toISOString() ?? null,
+            duration_minutes: duration,
+          },
+        ]
       }).filter((alarm) => new Date(alarm.start) >= range.from)
     : []
 
@@ -68,7 +76,6 @@ export function nodeAlarmsFixture(
       ],
     })
   }
-  const transformer = detail.transformers[0]
   if (transformer?.hw_id) {
     devices.push({
       hw_id: transformer.hw_id,
@@ -89,8 +96,10 @@ export function nodeAlarmsFixture(
     from: range.from.toISOString(),
     to: range.to.toISOString(),
     alarms,
-    devices: devices.filter((device) =>
-      device.periods.some((p) => new Date(p.end ?? to) > range.from)
-    ),
+    // As the backend: every device of the node, each with only the silences that touch the range.
+    devices: devices.map((device) => ({
+      ...device,
+      periods: device.periods.filter((p) => new Date(p.end ?? to) > range.from),
+    })),
   }
 }

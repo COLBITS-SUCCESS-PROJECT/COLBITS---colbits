@@ -154,6 +154,7 @@ function AlarmRow({ alarm }: { alarm: NodeAlarmRecord }) {
         </p>
         <p className="truncate text-xs text-text-muted">
           {t(`alertType.${alarm.type}`)} · {alarm.sourceId}
+          {alarm.channel && ` · ${t('nodeAlarms.channel', { channel: alarm.channel })}`}
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
