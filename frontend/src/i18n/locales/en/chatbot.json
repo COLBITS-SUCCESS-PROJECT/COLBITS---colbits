@@ -1,0 +1,13 @@
+{
+  "title": "Colbits assistant",
+  "open": "Open assistant",
+  "close": "Minimize assistant",
+  "preview": "Preview · Sending is unavailable",
+  "example": "Sample conversation",
+  "question": "Which devices are inactive in Circuit 1?",
+  "answer": "In this example, one device is inactive in Circuit 1.",
+  "input": "Your question",
+  "placeholder": "Ask about the network…",
+  "send": "Send question",
+  "me": "You"
+}

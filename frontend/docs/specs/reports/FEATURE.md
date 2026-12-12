@@ -44,9 +44,9 @@ Base URL: `https://www.figma.com/design/Y3dCo4cmo545kRnYyE7w8b/COLBITS-Mockups-v
 | Route | Page component | Guard |
 |---|---|---|
 | `/analysis` | `HistoricalAnalysisPage` with `HistoryDownloads` (US25) | RequireAuth |
-| `/reports` | `ReportsPage` | RequireAuth (pending SCRUM-61) |
+| `/reports` | `AnalysisRoutes` with report cards, selection details and PDF preview | RequireAuth |
 
-The dedicated `/reports` route currently renders `ComingSoonPage`. US25 downloads are available in Historical Analysis.
+The two routes share the period, network scope and minimum-duration filter during navigation.
 
 ## 6. Components
 

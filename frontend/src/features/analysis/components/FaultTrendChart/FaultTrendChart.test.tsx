@@ -18,6 +18,7 @@ const SUMMARY: HistorySummary = {
   totals: { fuseOpenings: 3, voltageAbsences: 3 },
   unclassified: 0,
   phaseDistribution: { MONOPHASIC: 3, BIPHASIC: 0, TRIPHASIC: 0 },
+  minimumDuration: null,
 }
 
 const rowsOf = (table: HTMLElement) =>

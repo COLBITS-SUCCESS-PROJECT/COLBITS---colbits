@@ -48,6 +48,9 @@
   --color-chart-substation: var(--color-chart-substation);
   --color-chart-circuit: var(--color-chart-circuit);
   --color-chart-track: var(--color-chart-track);
+  --color-load-optimal: var(--color-load-optimal);
+  --color-load-high: var(--color-load-high);
+  --color-load-overload: var(--color-load-overload);
 
   --color-action-primary: var(--color-action-primary);
   --color-action-secondary: var(--color-action-secondary);
@@ -129,4 +132,37 @@ body {
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Shared scrollbars for the viewport, panels, tables and form controls. */
+@media (forced-colors: none) {
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--color-nav-item-active) var(--color-feedback-info-bg);
+      scrollbar-width: thin;
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: var(--color-feedback-info-bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-nav-item-active);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--color-nav-bg);
+    border-width: 2px;
+  }
 }

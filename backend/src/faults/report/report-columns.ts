@@ -75,11 +75,12 @@ function filterText(filter: HistoryReport['metadata']['filter']): string {
 }
 
 /**
- * Header block (F-78) followed by the indicators (F-68 to F-70): label and value pairs.
+ * Header block (F-78), shared by every export format (CSV, XLSX and PDF): label and value pairs.
  * The minimum-duration line is only present when the filter is active, and states it (F-54).
  */
-export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
-  const { metadata, indicators } = report;
+export function metadataRows(
+  metadata: HistoryReport['metadata'],
+): Array<[string, CellValue]> {
   const coverage = metadata.data_coverage;
 
   const rows: Array<[string, CellValue]> = [
@@ -103,6 +104,15 @@ export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
     ['Data coverage definition (provisional)', coverage.definition],
     ['Row definition (provisional)', metadata.row_definition.text],
     ['Scope', metadata.scope_note],
+  );
+  return rows;
+}
+
+/** Header block (metadataRows) followed by the indicators (F-68 to F-70): label and value pairs. */
+export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
+  const { indicators } = report;
+  const rows = metadataRows(report.metadata);
+  rows.push(
     ['Total faults', indicators.total_faults],
     [
       'Average duration (seconds)',
@@ -171,7 +181,10 @@ export function breakdownTables(report: HistoryReport): ReportTable[] {
 }
 
 /** Download name: colbits-history-<from>-<to>.<extension>, Bogotá dates (ASCII only). */
-export function reportFileName(report: HistoryReport, extension: string): string {
+export function reportFileName(
+  report: Pick<HistoryReport, 'metadata'>,
+  extension: string,
+): string {
   const { from, to } = report.metadata.period;
   return `colbits-history-${from.slice(0, 10)}-${to.slice(0, 10)}.${extension}`;
 }

@@ -12,12 +12,14 @@ import esAuth from './locales/es-CO/auth.json'
 import esErrors from './locales/es-CO/errors.json'
 import esDashboard from './locales/es-CO/dashboard.json'
 import esUsers from './locales/es-CO/users.json'
+import esChatbot from './locales/es-CO/chatbot.json'
 import esAnalysis from './locales/es-CO/analysis.json'
 import enCommon from './locales/en/common.json'
 import enAuth from './locales/en/auth.json'
 import enErrors from './locales/en/errors.json'
 import enDashboard from './locales/en/dashboard.json'
 import enUsers from './locales/en/users.json'
+import enChatbot from './locales/en/chatbot.json'
 import enAnalysis from './locales/en/analysis.json'
 
 export const resources = {
@@ -28,6 +30,7 @@ export const resources = {
     dashboard: esDashboard,
     users: esUsers,
     analysis: esAnalysis,
+    chatbot: esChatbot,
   },
   en: {
     common: enCommon,
@@ -36,6 +39,7 @@ export const resources = {
     dashboard: enDashboard,
     users: enUsers,
     analysis: enAnalysis,
+    chatbot: enChatbot,
   },
 } as const satisfies Record<Language, Record<string, object>>
 
@@ -49,6 +53,7 @@ void i18n.use(initReactI18next).init({
     'dashboard',
     'users',
     'analysis',
+    'chatbot',
     'devices',
     'alerts',
     'reports',

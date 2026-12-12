@@ -1,8 +1,9 @@
-/** MSW handler for the fault history (US20) â€” aggregates the mock faults of the caller's scope and filters like the proposed API. */
+/** MSW handler for the fault history (US20, US28) — aggregates the mock faults of the caller's scope and filters like GET /history, minimum-duration filter included. */
 import { http, HttpResponse } from 'msw'
 import { FAULT_HISTORY_ENDPOINT } from '@/features/analysis/api/history.api'
 import type { FaultHistoryResponseDto, TrendIntervalDto } from '@/features/analysis/api/history.dto'
 import { dayNumber, historyEventsOf, type HistoryEventFixture } from '../data/history.fixtures'
+import { indicatorFaultsOf, MOCK_MIN_DURATION_MINUTES } from '../data/indicators.fixtures'
 import { MOCK_SCOPES, NODE_FIXTURES } from '../data/nodes.fixtures'
 import { isTokenRevoked } from '../data/revokedTokens'
 import { bearerToken } from './bearerToken'
@@ -14,6 +15,8 @@ const MS_PER_DAY = 86_400_000
 const MAX_DAILY_DAYS = 62
 const DAYS_PER_WEEK = 7
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+const SECONDS_PER_MINUTE = 60
+const THRESHOLD_SECONDS = MOCK_MIN_DURATION_MINUTES * SECONDS_PER_MINUTE
 
 const problem = (status: number, title: string, detail: string) =>
   HttpResponse.json({ title, detail, status }, { status })
@@ -44,11 +47,24 @@ function nodesOf(scope: string[] | null, params: URLSearchParams): string[] {
   ).map((node) => node.name)
 }
 
+/**
+ * Whether a history event counts: with the minimum-duration filter on, a fuse fault counts only when it lasts
+ * longer than the threshold (its duration is the one of the indicators mock); voltage alarms always count.
+ */
+function counts(event: HistoryEventFixture, minDurationFilter: boolean): boolean {
+  if (!minDurationFilter || event.type !== 'FUSE_OPENING') return true
+  return indicatorFaultsOf(event.node, event.day).some(
+    (fault) => fault.durationSeconds > THRESHOLD_SECONDS
+  )
+}
+
 export function faultHistoryOf(
   nodes: string[],
   from: string,
-  to: string
-): FaultHistoryResponseDto & Required<Pick<FaultHistoryResponseDto, 'phase_distribution'>> {
+  to: string,
+  minDurationFilter = false
+): FaultHistoryResponseDto &
+  Required<Pick<FaultHistoryResponseDto, 'phase_distribution' | 'minimum_duration_filter'>> {
   const first = dayNumber(from)
   const last = dayNumber(to)
   const interval = intervalOf(last - first + 1)
@@ -58,7 +74,9 @@ export function faultHistoryOf(
     const day = isoDay(dayNo)
     const start = bucketStart(day, interval)
     if (!trend.has(start)) trend.set(start, { fuse_faults: 0, voltage_alarms: 0 })
-    for (const node of nodes) events.push(...historyEventsOf(node, day))
+    for (const node of nodes) {
+      events.push(...historyEventsOf(node, day).filter((event) => counts(event, minDurationFilter)))
+    }
   }
   for (const event of events) {
     const point = trend.get(bucketStart(event.day, interval))
@@ -80,6 +98,11 @@ export function faultHistoryOf(
       voltage_alarms: points.reduce((sum, p) => sum + p.voltage_alarms, 0),
     },
     series: points,
+    minimum_duration_filter: {
+      active: minDurationFilter,
+      threshold_minutes: MOCK_MIN_DURATION_MINUTES,
+      threshold_seconds: THRESHOLD_SECONDS,
+    },
     phase_distribution: {
       single_phase: count('MONOPHASIC'),
       two_phase: count('BIPHASIC'),
@@ -102,6 +125,9 @@ export const historyHandlers = [
     if (!ISO_DATE.test(from) || !ISO_DATE.test(to) || from > to) {
       return problem(BAD_REQUEST, 'Bad Request', 'from and to must be dates with from <= to')
     }
-    return HttpResponse.json(faultHistoryOf(nodesOf(MOCK_SCOPES[token] ?? null, params), from, to))
+    const minDurationFilter = params.get('min_duration_filter') === 'true'
+    return HttpResponse.json(
+      faultHistoryOf(nodesOf(MOCK_SCOPES[token] ?? null, params), from, to, minDurationFilter)
+    )
   }),
 ]

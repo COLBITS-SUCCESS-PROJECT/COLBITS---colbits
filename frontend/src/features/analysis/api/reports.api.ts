@@ -22,14 +22,18 @@ export async function downloadReport(
   format: ReportFormat,
   range: DateRange,
   scope: ScopeFilter,
-  minDurationFilter: boolean
+  minDurationFilter: boolean,
+  signal?: AbortSignal
 ): Promise<Blob> {
   const path = reportPath(format)
   if (!path) throw new Error('Report endpoint is unavailable')
   const query = indicatorsQueryString(range, scope, minDurationFilter)
-  const blob = await httpClient<Blob>(`${path}?${query}`, { responseType: 'blob' })
+  const blob = await httpClient<Blob>(`${path}?${query}`, { responseType: 'blob', signal })
   if (!blob?.size || blob.type.split(';')[0] !== contentTypes[format]) {
     throw new Error('Invalid report response')
+  }
+  if (format === 'pdf' && (await blob.slice(0, 5).text()) !== '%PDF-') {
+    throw new Error('Invalid PDF signature')
   }
   return blob
 }

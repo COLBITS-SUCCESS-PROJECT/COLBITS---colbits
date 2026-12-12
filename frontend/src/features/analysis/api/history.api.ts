@@ -1,6 +1,6 @@
 /** Historical-analysis service calls â€” one function per endpoint. */
 import { httpClient } from '@/services/http/httpClient'
-import { ALL } from '../model/history.constants'
+import { ALL, MIN_DURATION_FILTER_PARAM } from '../model/history.constants'
 import type { DateRange, HistorySummary, ScopeFilter, ScopeNode } from '../model/history.types'
 import type { FaultHistoryResponseDto, ScopeNodesResponseDto } from './history.dto'
 import { toHistorySummary, toScopeNodes } from './history.mapper'
@@ -34,14 +34,21 @@ export function historyQueryString(range: DateRange, scope: ScopeFilter): string
   return params.toString()
 }
 
-/** Aggregate fault history of the range, restricted to the scope element (F-65, F-66, F-67). */
+/**
+ * Aggregate fault history of the range, restricted to the scope element (F-65, F-66, F-67). With the
+ * minimum-duration filter on, the fuse faults count only when longer than the threshold (F-53, SCRUM-331).
+ */
 export async function fetchFaultHistory(
   range: DateRange,
   scope: ScopeFilter,
+  minDurationFilter: boolean,
   signal?: AbortSignal
 ): Promise<HistorySummary> {
+  const params = new URLSearchParams(historyQueryString(range, scope))
+  // Off is the backend default, so the parameter is only sent when the filter is on.
+  if (minDurationFilter) params.set(MIN_DURATION_FILTER_PARAM, 'true')
   const response = await httpClient<FaultHistoryResponseDto>(
-    `${FAULT_HISTORY_ENDPOINT}?${historyQueryString(range, scope)}`,
+    `${FAULT_HISTORY_ENDPOINT}?${params.toString()}`,
     { signal }
   )
   return toHistorySummary(response)

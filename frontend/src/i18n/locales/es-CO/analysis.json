@@ -1,7 +1,30 @@
 {
   "chart": { "expand": "Ampliar", "expandNamed": "Ampliar {{title}}", "close": "Cerrar" },
+  "reportView": {
+    "open": "Ir a reportes",
+    "formats": "Formato de exportación",
+    "download": "Descargar {{format}}",
+    "selection": "Datos de la solicitud",
+    "requester": "Solicitado por",
+    "scope": "Alcance de red",
+    "all": "Todos los nodos autorizados",
+    "on": "Activado",
+    "off": "Desactivado",
+    "ready": "Reporte generado",
+    "again": "Descargar de nuevo",
+    "done": "Listo",
+    "description": {
+      "xlsx": "Analiza los registros de fallas en una hoja de cálculo.",
+      "csv": "Importa los registros seleccionados en otra herramienta.",
+      "pdf": "Comparte un informe con gráficas e indicadores."
+    },
+    "scopeItem": "{{level}} · {{name}}"
+  },
   "downloads": {
     "title": "Descargar histórico seleccionado",
+    "preparePreview": "Preparar vista previa del PDF",
+    "openPreview": "Abrir vista previa en otra pestaña",
+    "previewError": "No se pudo preparar la vista previa. Intenta de nuevo.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparando {{format}}…",
     "unavailable": "Algunos formatos de reporte no están disponibles por ahora.",
@@ -43,6 +66,7 @@
       "WEEK": "Aperturas de fusible y ausencias de tensión por semana",
       "MONTH": "Aperturas de fusible y ausencias de tensión por mes"
     },
+    "minDurationOnly": "solo aperturas de más de {{duration}}",
     "fuseOpenings": "Aperturas de fusible",
     "voltageAbsences": "Ausencias de tensión",
     "tableCaption": "Fallas por intervalo",
@@ -93,6 +117,39 @@
       "empty": "No hay fallas de más de {{duration}} en este periodo y alcance."
     },
     "unclassified": "Sin clasificar"
+  },
+  "transformers": {
+    "load": {
+      "title": "Distribución de carga de transformadores",
+      "subtitle": "Transformadores según su carga pico en el periodo",
+      "range": {
+        "OPTIMAL": "< {{high}}%",
+        "HIGH": "{{high}}–{{overload}}%",
+        "OVERLOAD": "> {{overload}}%"
+      },
+      "band": {
+        "OPTIMAL": "Carga óptima",
+        "HIGH": "Carga alta",
+        "OVERLOAD": "Sobrecarga / riesgo"
+      },
+      "total": "Total",
+      "chartLabel": "Carga óptima {{OPTIMAL}}, carga alta {{HIGH}}, sobrecarga o riesgo {{OVERLOAD}}",
+      "withoutLoad": "Transformadores sin lecturas de carga en el periodo: {{count}}."
+    },
+    "critical": {
+      "title": "Transformadores críticos",
+      "subtitle": "Mayor sobrecarga y desbalance, para mantenimiento preventivo",
+      "column": {
+        "transformer": "Transformador",
+        "peakLoad": "Carga pico",
+        "voltageUnbalance": "Desb. tensión",
+        "currentUnbalance": "Desb. corriente"
+      },
+      "aboveThreshold": "por encima del umbral",
+      "thresholds": "Umbrales: carga {{overload}}, desbalance de tensión {{voltage}}, desbalance de corriente {{current}}.",
+      "noThreshold": "sin umbral configurado"
+    },
+    "empty": "No hay lecturas de transformadores en este periodo y alcance."
   },
   "state": {
     "unavailable": "La distribución por fases aún no está disponible.",

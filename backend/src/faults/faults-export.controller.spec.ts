@@ -21,6 +21,8 @@ import {
   REPORT_ROW_DEFINITION,
   REPORT_SCOPE_NOTE,
 } from './report/history-report.service';
+import { type PdfReportData, pdfReportData } from './report/pdf-report-data';
+import type { HistoryResponseDto } from '../history/dto/history.dto';
 
 const SCOPE: ScopeContext = { kind: 'restricted', userId: 2 };
 
@@ -64,9 +66,31 @@ const REPORT: HistoryReport = {
   },
 };
 
+const PDF_DATA: PdfReportData = pdfReportData(
+  REPORT,
+  {
+    interval: 'day',
+    totals: { fuse_faults: 0, voltage_alarms: 0 },
+    series: [
+      {
+        start: '2025-04-01T05:00:00.000Z',
+        end: '2025-04-02T05:00:00.000Z',
+        is_partial: false,
+        fuse_faults: 0,
+        voltage_alarms: 0,
+      },
+    ],
+    phase_distribution: { single_phase: 0, two_phase: 0, three_phase: 0, unclassified: 0 },
+  } as unknown as HistoryResponseDto,
+  { from: '2025-04-01T00:00:00.000-05:00', to: '2025-04-02T00:00:00.000-05:00' },
+);
+
 function controllerWith() {
   const scopeService = { resolve: jest.fn().mockResolvedValue(SCOPE) };
-  const historyReportService = { build: jest.fn().mockResolvedValue(REPORT) };
+  const historyReportService = {
+    build: jest.fn().mockResolvedValue(REPORT),
+    buildPdfData: jest.fn().mockResolvedValue(PDF_DATA),
+  };
   const controller = new FaultsController(
     {} as ActiveFaultsService,
     scopeService as unknown as ScopeService,
@@ -137,6 +161,30 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     expect(strFromU8(entries['xl/worksheets/sheet1.xml'])).toContain('Demo Client');
   });
 
+  it('returns the PDF of the shared report data as an attachment (SCRUM-329)', async () => {
+    const { controller, scopeService, historyReportService } = controllerWith();
+
+    const file = await controller.downloadIndicatorsPdf(requestFor(2), QUERY);
+
+    expect(scopeService.resolve).toHaveBeenCalledWith(2);
+    expect(historyReportService.buildPdfData).toHaveBeenCalledWith(
+      2,
+      SCOPE,
+      expect.objectContaining({
+        from: new Date('2025-04-01T05:00:00.000Z'),
+        to: new Date('2025-04-02T04:59:59.999Z'),
+        circuitId: 3,
+        minDurationFilter: true,
+      }),
+    );
+    expect(historyReportService.build).not.toHaveBeenCalled();
+    expect(file.getHeaders()).toMatchObject({
+      type: 'application/pdf',
+      disposition: 'attachment; filename="colbits-history-2025-04-01-2025-04-01.pdf"',
+    });
+    expect((await bodyOf(file)).subarray(0, 5).toString('latin1')).toBe('%PDF-');
+  });
+
   it.each([
     [{ from: '2025-04-02T00:00:00Z', to: '2025-04-01T00:00:00Z' }, 'from must be earlier'],
     [{ circuit_id: 'abc' }, 'circuit_id must be a positive integer'],
@@ -150,6 +198,8 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     await expect(promise).rejects.toBeInstanceOf(BadRequestException);
     await expect(promise).rejects.toThrow(message);
     expect(historyReportService.build).not.toHaveBeenCalled();
+    await expect(controller.downloadIndicatorsPdf(requestFor(2), query)).rejects.toThrow(message);
+    expect(historyReportService.buildPdfData).not.toHaveBeenCalled();
   });
 
   describe('range limit of GET /history (366 days), exports only', () => {
@@ -159,13 +209,15 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
       ['exactly 366 days', '2025-01-01T00:00:00Z', '2026-01-02T00:00:00Z'],
       // The longest frontend selection: 366 inclusive Bogotá days (periodRange.ts).
       ['366 inclusive Bogotá days', '2025-12-09T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
-    ])('accepts %s in both formats', async (_label, from, to) => {
+    ])('accepts %s in every format', async (_label, from, to) => {
       const { controller, historyReportService } = controllerWith();
 
       await controller.downloadIndicatorsCsv(requestFor(2), { from, to });
       await controller.downloadIndicatorsXlsx(requestFor(2), { from, to });
+      await controller.downloadIndicatorsPdf(requestFor(2), { from, to });
 
       expect(historyReportService.build).toHaveBeenCalledTimes(2);
+      expect(historyReportService.buildPdfData).toHaveBeenCalledTimes(1);
     });
 
     it('accepts the default period of 30 days before to', async () => {
@@ -179,7 +231,11 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
       ['367 inclusive Bogotá days', '2025-12-08T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
       ['two years', '2024-12-09T00:00:00-05:00', '2026-12-09T23:59:59.999-05:00'],
     ])('rejects %s with 400 before resolving the scope', async (_label, from, to) => {
-      for (const download of ['downloadIndicatorsCsv', 'downloadIndicatorsXlsx'] as const) {
+      for (const download of [
+        'downloadIndicatorsCsv',
+        'downloadIndicatorsXlsx',
+        'downloadIndicatorsPdf',
+      ] as const) {
         const { controller, scopeService, historyReportService } = controllerWith();
 
         const promise = controller[download](requestFor(2), { from, to });
@@ -188,6 +244,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
         await expect(promise).rejects.toThrow(LIMIT_MESSAGE);
         expect(scopeService.resolve).not.toHaveBeenCalled();
         expect(historyReportService.build).not.toHaveBeenCalled();
+        expect(historyReportService.buildPdfData).not.toHaveBeenCalled();
       }
     });
 
@@ -222,7 +279,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
 
-  it.each(['downloadIndicatorsCsv', 'downloadIndicatorsXlsx'])(
+  it.each(['downloadIndicatorsCsv', 'downloadIndicatorsXlsx', 'downloadIndicatorsPdf'])(
     '%s is protected by the authentication guard and never cached',
     (method) => {
       const handler = (FaultsController.prototype as unknown as Record<string, object>)[
@@ -251,6 +308,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     expect(names('getIndicators')).toEqual([...QUERY_PARAMETERS].reverse());
     expect(names('downloadIndicatorsCsv')).toEqual(QUERY_PARAMETERS);
     expect(names('downloadIndicatorsXlsx')).toEqual(QUERY_PARAMETERS);
+    expect(names('downloadIndicatorsPdf')).toEqual(QUERY_PARAMETERS);
   });
 });
 
@@ -322,6 +380,7 @@ describe('FaultsController OpenAPI document (SCRUM-327)', () => {
       '/faults/indicators/xlsx',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     ],
+    ['/faults/indicators/pdf', 'application/pdf'],
   ])('documents %s: the parameters of the indicators, a file download and JSON errors', (path, type) => {
     expect(operation(path).parameters).toEqual(operation('/faults/indicators').parameters);
     expect(contentTypes(path)).toEqual({
