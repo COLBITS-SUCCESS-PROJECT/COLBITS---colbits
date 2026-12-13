@@ -17,7 +17,9 @@ export class ApiError extends Error {
     public readonly status: number,
     public readonly title: string,
     public readonly detail: string,
-    public readonly errors: Array<{ field: string; message: string }> = []
+    public readonly errors: Array<{ field: string; message: string }> = [],
+    /** The error response as the server sent it, for fields the app reads itself (e.g. `reason`). */
+    public readonly body: unknown = undefined
   ) {
     super(title)
     this.name = 'ApiError'
@@ -105,7 +107,8 @@ export async function httpClient<T>(path: string, options: RequestOptions = {}):
         res.status,
         problem.title ?? 'Error',
         problem.detail ?? '',
-        problem.errors ?? []
+        problem.errors ?? [],
+        problem
       )
     }
 

@@ -55,6 +55,31 @@ describe('appRoutes', () => {
     expect(screen.getByRole('dialog', { name: 'Asistente Colbits' })).toBeVisible()
   })
 
+  it.each([
+    ['a visitor without a session', false],
+    ['a signed-in user', true],
+  ])(
+    'opens the password reset page for %s (F-05)',
+    async (_label, signedIn) => {
+      if (signedIn) {
+        useAuthStore.getState().setSession({ id: 'c-1', name: 'Client', role: 'VIEWER' }, 'token')
+      }
+
+      // Without a token the page needs no request: it says the link cannot be used.
+      const router = renderAppAt(ROUTES.resetPassword)
+
+      expect(
+        await screen.findByRole(
+          'heading',
+          { level: 1, name: 'No se puede usar este enlace' },
+          LAZY_ROUTE_TIMEOUT
+        )
+      ).toBeInTheDocument()
+      expect(router.state.location.pathname).toBe(ROUTES.resetPassword)
+    },
+    LAZY_TEST_TIMEOUT_MS
+  )
+
   it('shows the not-found page for an unknown address', async () => {
     renderAppAt('/does-not-exist')
 
