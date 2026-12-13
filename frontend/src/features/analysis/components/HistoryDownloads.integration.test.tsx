@@ -72,34 +72,15 @@ describe('HistoryDownloads', () => {
       })
     )
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    // jsdom has no native dialog layout.
-    const proto = HTMLDialogElement.prototype
-    Object.defineProperty(proto, 'showModal', {
-      configurable: true,
-      value: function (this: HTMLDialogElement) {
-        this.open = true
-      },
-    })
-    Object.defineProperty(proto, 'close', {
-      configurable: true,
-      value: function (this: HTMLDialogElement) {
-        this.open = false
-      },
-    })
-    try {
-      render(<HistoryDownloads cards range={range} scope={scope} minDurationFilter />)
-      await userEvent.click(screen.getByRole('button', { name: 'Descargar CSV' }))
-      expect(await screen.findByRole('dialog', { name: 'Reporte generado' })).toBeVisible()
-      const link = screen.getByRole('link', { name: 'Descargar de nuevo' })
-      expect(link).toHaveAttribute('download', 'colbits-2026-12-01-2026-12-03.csv')
-      expect(link).toHaveAttribute('href', 'blob:receipt')
-      expect(fetch).toHaveBeenCalledTimes(1)
-      await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
-      expect(screen.queryByRole('dialog')).toBeNull()
-    } finally {
-      Reflect.deleteProperty(proto, 'showModal')
-      Reflect.deleteProperty(proto, 'close')
-    }
+    render(<HistoryDownloads cards range={range} scope={scope} minDurationFilter />)
+    await userEvent.click(screen.getByRole('button', { name: 'Descargar CSV' }))
+    expect(await screen.findByRole('dialog', { name: 'Reporte generado' })).toBeVisible()
+    const link = screen.getByRole('link', { name: 'Descargar de nuevo' })
+    expect(link).toHaveAttribute('download', 'colbits-2026-12-01-2026-12-03.csv')
+    expect(link).toHaveAttribute('href', 'blob:receipt')
+    expect(fetch).toHaveBeenCalledTimes(1)
+    await userEvent.click(screen.getByRole('button', { name: 'Listo' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('shows a retryable error for an unexpected JSON response', async () => {

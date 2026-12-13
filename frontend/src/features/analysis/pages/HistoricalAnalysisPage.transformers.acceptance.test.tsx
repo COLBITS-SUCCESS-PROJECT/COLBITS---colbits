@@ -99,14 +99,6 @@ function bandCounts(transformers: TransformerIndicatorDto[], overload: number) {
 
 describe('SCRUM-324 · US22 — transformer load and imbalance indicators', () => {
   beforeAll(() => {
-    // jsdom has no modal dialogs; the expanded view only needs them to open and close.
-    HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
-      this.setAttribute('open', '')
-    }
-    HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
-      this.removeAttribute('open')
-      this.dispatchEvent(new Event('close'))
-    }
     server.listen({ onUnhandledRequest: 'error' })
   })
   beforeEach(() => {

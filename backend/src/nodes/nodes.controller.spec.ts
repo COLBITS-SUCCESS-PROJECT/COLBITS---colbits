@@ -6,6 +6,7 @@ import {
 import type { Request } from 'express';
 import { ScopeService } from '../scope/scope.service';
 import { ScopeContext } from '../scope/scope.types';
+import { NodeAlarmsService } from './node-alarms.service';
 import { NodeDetailService } from './node-detail.service';
 import { NodeTelemetryService } from './node-telemetry.service';
 import { NodesController } from './nodes.controller';
@@ -16,6 +17,7 @@ const RESPONSE = { count: 0, nodes: [] };
 const FUSE_SETS = { node: '0000100002', fuse_sets: [] };
 const DETAIL = { node: '0000100002', fuse_sets: [], transformers: [] };
 const TELEMETRY = { node: '0000100002', fuse_sets: [], transformers: [] };
+const ALARMS = { node: '0000100002', alarms: [], devices: [] };
 
 function controllerWith() {
   const scopeService = { resolve: jest.fn().mockResolvedValue(SCOPE) };
@@ -29,11 +31,15 @@ function controllerWith() {
   const nodeTelemetryService = {
     telemetryOf: jest.fn().mockResolvedValue(TELEMETRY),
   };
+  const nodeAlarmsService = {
+    alarmsOf: jest.fn().mockResolvedValue(ALARMS),
+  };
   const controller = new NodesController(
     nodesService as unknown as NodesService,
     scopeService as unknown as ScopeService,
     nodeDetailService as unknown as NodeDetailService,
     nodeTelemetryService as unknown as NodeTelemetryService,
+    nodeAlarmsService as unknown as NodeAlarmsService,
   );
   return {
     controller,
@@ -41,6 +47,7 @@ function controllerWith() {
     nodesService,
     nodeDetailService,
     nodeTelemetryService,
+    nodeAlarmsService,
   };
 }
 
@@ -231,5 +238,67 @@ describe('NodesController.findTelemetry (SCRUM-307 · F-72, F-75)', () => {
     ).rejects.toThrow(UnauthorizedException);
     expect(scopeService.resolve).not.toHaveBeenCalled();
     expect(nodeTelemetryService.telemetryOf).not.toHaveBeenCalled();
+  });
+});
+
+describe('NodesController.findAlarms (SCRUM-326 · F-43, F-74)', () => {
+  const QUERY = {
+    from: '2026-09-01T00:00:00-05:00',
+    to: '2026-10-01T00:00:00-05:00',
+  };
+
+  it('reads the alarms of the trimmed node name over the parsed window within the scope', async () => {
+    const { controller, scopeService, nodeAlarmsService } = controllerWith();
+
+    const result = await controller.findAlarms(
+      ' 0000100002 ',
+      QUERY,
+      requestFor({ sub: 2 }),
+    );
+
+    expect(scopeService.resolve).toHaveBeenCalledWith(2);
+    expect(nodeAlarmsService.alarmsOf).toHaveBeenCalledWith(
+      '0000100002',
+      {
+        from: new Date('2026-09-01T05:00:00.000Z'),
+        to: new Date('2026-10-01T05:00:00.000Z'),
+      },
+      SCOPE,
+    );
+    expect(result).toBe(ALARMS);
+  });
+
+  it.each([
+    ['a missing from', { to: QUERY.to }],
+    ['from equal to to', { from: QUERY.from, to: QUERY.from }],
+    [
+      'a range longer than 31 days',
+      { from: QUERY.from, to: '2026-10-03T00:00:00-05:00' },
+    ],
+    ['an unknown parameter', { ...QUERY, type: 'FUSE_OPENING' }],
+  ])(
+    'answers 400 for %s without reading the scope or the alarms',
+    async (_case, query) => {
+      const { controller, scopeService, nodeAlarmsService } = controllerWith();
+
+      await expect(
+        controller.findAlarms('0000100002', query, requestFor({ sub: 2 })),
+      ).rejects.toThrow(BadRequestException);
+      expect(scopeService.resolve).not.toHaveBeenCalled();
+      expect(nodeAlarmsService.alarmsOf).not.toHaveBeenCalled();
+    },
+  );
+
+  it('answers 404 for an empty name and 401 without a user, reading nothing', async () => {
+    const { controller, scopeService, nodeAlarmsService } = controllerWith();
+
+    await expect(
+      controller.findAlarms('   ', QUERY, requestFor({ sub: 2 })),
+    ).rejects.toThrow(NotFoundException);
+    await expect(
+      controller.findAlarms('0000100002', QUERY, requestFor(undefined)),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(scopeService.resolve).not.toHaveBeenCalled();
+    expect(nodeAlarmsService.alarmsOf).not.toHaveBeenCalled();
   });
 });

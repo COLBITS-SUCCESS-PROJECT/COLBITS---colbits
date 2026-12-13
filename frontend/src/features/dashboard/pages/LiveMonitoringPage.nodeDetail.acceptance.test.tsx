@@ -151,7 +151,7 @@ describe('SCRUM-179 · F-27 — node detail panel', () => {
       within(panel)
         .getAllByRole('tab')
         .map((tab) => tab.textContent)
-    ).toEqual(['Estado actual', 'Series de tiempo'])
+    ).toEqual(['Estado actual', 'Series de tiempo', 'Historial de alarmas'])
   })
 
   it('AC8 — a node without a transformer shows no transformer section', async () => {

@@ -1026,7 +1026,9 @@ describe('HistoryService.history with historical events (F-66, F-67)', () => {
       const { service } = serviceWith({
         nodeNames: ['n1', 'n2', 'n3'],
         fuseRows,
-        noVoltageRows: [{ started_at: '2026-10-21T12:00:00.000Z' }],
+        noVoltageRows: [
+          { source_id: 'n1-R', started_at: '2026-10-21T12:00:00.000Z' },
+        ],
         minDurationMinutes: () => configuredMinutes,
       });
 

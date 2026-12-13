@@ -184,3 +184,62 @@ describe('InactiveDevicesService (US17 · F-38, F-39, F-40, NF-08)', () => {
     });
   });
 });
+
+describe('InactiveDevicesService.deviceSilencesOf (SCRUM-326 · F-43, F-74)', () => {
+  const FROM = new Date('2026-11-01T00:00:00Z');
+
+  it('reads one node with the list SQL and gives every device, silent or not, unclipped', async () => {
+    const { service, repository } = serviceWith(
+      [],
+      [
+        row({
+          kind: 'SMAC',
+          hw_id: '2201000001',
+          source_id: '0000100002-T1',
+          gaps: JSON.stringify([
+            { from: '2026-11-05T00:00:00Z', next: '2026-11-05T05:00:00Z' },
+          ]),
+        }),
+        row({ gaps: [{ from: '2026-10-31T20:00:00Z', next: null }] }),
+        row({ hw_id: '1301000009', source_id: '0000100002-B-S', gaps: [] }),
+      ],
+      { FALCON_INACTIVITY_HOURS: '9', SMAC_INACTIVITY_HOURS: '3' },
+    );
+
+    const result = await service.deviceSilencesOf('0000100002', FROM, NOW);
+
+    expect(repository.query).toHaveBeenCalledWith(INACTIVE_DEVICES_SQL, [
+      ['0000100002'],
+      FROM.toISOString(),
+      NOW.toISOString(),
+      9,
+      3,
+    ]);
+    expect(result).toEqual([
+      {
+        kind: 'FALCON',
+        hwId: '1301000004',
+        sourceId: '0000100002-A-R',
+        // Starts before `from` (20:00 + 9 h) and is still open: not clipped here.
+        periods: [{ start: new Date('2026-11-01T05:00:00Z'), end: null }],
+      },
+      {
+        kind: 'FALCON',
+        hwId: '1301000009',
+        sourceId: '0000100002-B-S',
+        periods: [],
+      },
+      {
+        kind: 'SMAC',
+        hwId: '2201000001',
+        sourceId: '0000100002-T1',
+        periods: [
+          {
+            start: new Date('2026-11-05T03:00:00Z'),
+            end: new Date('2026-11-05T05:00:00Z'),
+          },
+        ],
+      },
+    ]);
+  });
+});

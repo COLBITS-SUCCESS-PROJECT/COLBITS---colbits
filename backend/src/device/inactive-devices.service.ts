@@ -10,6 +10,7 @@ import {
   InactiveDevicesResponseDto,
 } from './dto/inactive-devices.dto';
 import {
+  InactivityPeriod,
   RecordGap,
   compareInactiveDevices,
   inactivityPeriods,
@@ -121,6 +122,15 @@ export const INACTIVE_DEVICES_SQL = `
            c.id, c.name, l.last_at, l.energy
 `;
 
+/** One device of a node with its silences (deviceSilencesOf). */
+export interface NodeDeviceSilences {
+  kind: DeviceKind;
+  hwId: string;
+  /** custom_id of the fuse (Falcon) or transformer (SMAC). */
+  sourceId: string;
+  periods: InactivityPeriod[];
+}
+
 interface InactiveDeviceRow {
   kind: DeviceKind;
   hw_id: string;
@@ -196,6 +206,50 @@ export class InactiveDevicesService {
     return { ...envelope, count: devices.length, devices };
   }
 
+  /**
+   * F-43, F-74: every device installed on one node with its silences that touch [from, to], not
+   * clipped (the node view clips them and merges the devices). Same SQL and thresholds as the list,
+   * so both views agree; a device that reported normally comes with no period. The node scope is
+   * the caller's job. Ordered by kind (Falcon first), source and hardware id.
+   */
+  async deviceSilencesOf(
+    nodeName: string,
+    from: Date,
+    to: Date,
+  ): Promise<NodeDeviceSilences[]> {
+    const falconHours = this.hours('FALCON_INACTIVITY_HOURS', 9);
+    const smacHours = this.hours('SMAC_INACTIVITY_HOURS', 3);
+    const rows: InactiveDeviceRow[] = await this.nodesRepository.query(
+      INACTIVE_DEVICES_SQL,
+      [
+        [nodeName],
+        from.toISOString(),
+        to.toISOString(),
+        falconHours,
+        smacHours,
+      ],
+    );
+
+    return rows
+      .map((row) => ({
+        kind: row.kind,
+        hwId: row.hw_id,
+        sourceId: row.source_id,
+        periods: inactivityPeriods(
+          gapsOf(row),
+          row.kind === 'FALCON' ? falconHours : smacHours,
+          from,
+          to,
+        ),
+      }))
+      .sort(
+        (a, b) =>
+          a.kind.localeCompare(b.kind) ||
+          a.sourceId.localeCompare(b.sourceId) ||
+          a.hwId.localeCompare(b.hwId),
+      );
+  }
+
   /** Same rule as the other services: a positive number of hours from the config, or the default. */
   private hours(key: string, fallback: number): number {
     const configured = Number(this.configService.get(key));
@@ -203,6 +257,16 @@ export class InactiveDevicesService {
       ? configured
       : fallback;
   }
+}
+
+/** The gaps of a row: json_agg comes as an array or, with some drivers, as its JSON text. */
+function gapsOf(row: InactiveDeviceRow): RecordGap[] {
+  const rawGaps =
+    typeof row.gaps === 'string' ? JSON.parse(row.gaps) : row.gaps;
+  return (rawGaps as { from: string; next: string | null }[]).map((gap) => ({
+    from: new Date(gap.from),
+    next: gap.next === null ? null : new Date(gap.next),
+  }));
 }
 
 function toDevice(
@@ -216,14 +280,7 @@ function toDevice(
     ? thresholds.falcon_inactivity_hours
     : thresholds.smac_inactivity_hours;
   const lastRecordAt = row.last_at === null ? null : new Date(row.last_at);
-  const rawGaps =
-    typeof row.gaps === 'string' ? JSON.parse(row.gaps) : row.gaps;
-  const gaps: RecordGap[] = (
-    rawGaps as { from: string; next: string | null }[]
-  ).map((gap) => ({
-    from: new Date(gap.from),
-    next: gap.next === null ? null : new Date(gap.next),
-  }));
+  const gaps = gapsOf(row);
   const energy = row.energy === null ? null : Number(row.energy);
 
   return {
