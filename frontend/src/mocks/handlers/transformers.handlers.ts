@@ -30,11 +30,11 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
 /** The date and scope parameters of GET /history: the backend answers 400 to any other one. */
 const ALLOWED_PARAMS = new Set(['from', 'to', 'zone_id', 'substation_id', 'circuit_id', 'node'])
 
-/** NF-22 defaults of the backend; SMAC_CURRENT_UNBALANCE_PERCENT is unset on the VPS (TD-10). */
+/** NF-22 defaults of the backend (TD-09, TD-10). */
 export const MOCK_TRANSFORMER_THRESHOLDS: TransformerThresholdsDto = {
   overload_percent: 90,
   voltage_unbalance_percent: 2,
-  current_unbalance_percent: null,
+  current_unbalance_percent: 10,
 }
 
 type MockNode = (typeof NODE_FIXTURES)[number]

@@ -7,7 +7,7 @@ export type LoadBand = 'OPTIMAL' | 'HIGH' | 'OVERLOAD'
 export interface TransformerThresholds {
   overloadPercent: number
   voltageUnbalancePercent: number
-  /** `null` while the team has not agreed a value (TD-10): no current imbalance is ever above it. */
+  /** 10 by default (TD-10). With `null`, no current imbalance is ever above it. */
   currentUnbalancePercent: number | null
 }
 

@@ -20,6 +20,14 @@ const NOT_FOUND = 404
 const CONFLICT = 409
 /** Same minimum as UsersService.validatePassword. */
 const MIN_PASSWORD_LENGTH = 6
+/** Same limit as backend FULL_NAME_MAX_LENGTH (SCRUM-340), counted after trimming. */
+const FULL_NAME_MAX_LENGTH = 100
+
+/** UsersService.validateFullName: the trimmed name, or null when the backend answers 400. */
+function validFullName(value: unknown): string | null {
+  const trimmed = typeof value === 'string' ? value.trim() : ''
+  return trimmed.length === 0 || trimmed.length > FULL_NAME_MAX_LENGTH ? null : trimmed
+}
 
 function problem(status: number, title: string, detail: string) {
   return HttpResponse.json({ title, detail, status }, { status })
@@ -48,6 +56,12 @@ const userById = (id: unknown) => mockUsers().find((user) => String(user.id) ===
 
 const notFound = () => problem(NOT_FOUND, 'Not Found', 'User not found')
 const conflict = () => problem(CONFLICT, 'Conflict', 'Username already exists')
+const invalidFullName = () =>
+  problem(
+    BAD_REQUEST,
+    'Bad Request',
+    `full_name must be a non-empty string of at most ${FULL_NAME_MAX_LENGTH} characters`
+  )
 
 export const usersHandlers = [
   http.get(
@@ -66,11 +80,13 @@ export const usersHandlers = [
         'password must be a string of at least 6 characters'
       )
     }
+    const fullName = validFullName(body.full_name)
+    if (fullName === null) return invalidFullName()
     if (usernameTaken(body.username)) return conflict()
     const user: UserDto = {
       id: nextMockUserId(),
       username: body.username,
-      full_name: body.full_name,
+      full_name: fullName,
       role: body.role,
       is_active: true,
       scopes: body.scopes,
@@ -95,11 +111,14 @@ export const usersHandlers = [
     const user = userById(params['id'])
     if (!user) return notFound()
     const body = (await request.json()) as UpdateUserRequestDto
+    // SCRUM-340: optional, but once sent it must be a valid name (it cannot clear the stored one).
+    const fullName = body.full_name === undefined ? undefined : validFullName(body.full_name)
+    if (fullName === null) return invalidFullName()
     if (body.username !== undefined && usernameTaken(body.username, user.id)) return conflict()
     const saved: UserDto = {
       ...user,
       ...(body.username !== undefined && { username: body.username }),
-      ...(body.full_name !== undefined && { full_name: body.full_name }),
+      ...(fullName !== undefined && { full_name: fullName }),
       ...(body.is_active !== undefined && { is_active: body.is_active }),
       ...(body.scopes !== undefined && { scopes: body.scopes }),
     }

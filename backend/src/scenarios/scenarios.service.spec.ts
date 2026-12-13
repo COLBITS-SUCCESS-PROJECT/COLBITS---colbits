@@ -1197,8 +1197,8 @@ describe('ScenariosService inactivity: SILENCE / RESUME (SCRUM-253)', () => {
         sqls.indexOf(SILENCE_STATEMENTS.SMAC[2].rebuildLatest),
       );
       expect(alertReads[1]).toBeLessThan(sqls.indexOf(RECORD_SILENCE_SQL));
-      // SCRUM-245's own query, for the transformer's node only, with its thresholds (TD-10: no cuf).
-      expect(steps[alertReads[0]][1]).toEqual([[TRAFO.node_id], 90, 2, null]);
+      // SCRUM-245's own query, for the transformer's node only, with its thresholds.
+      expect(steps[alertReads[0]][1]).toEqual([[TRAFO.node_id], 90, 2, 10]);
       expect(steps.find(([sql]) => sql === SMAC_BASELINE_SQL)?.[1]).toEqual([
         TRAFO.hw_id,
         SMAC_CUTOFF,

@@ -111,7 +111,7 @@ function deviceAlert(
 /**
  * Device alerts (US18 · F-47), on south-user nodes for the Falcon ones and a north transformer for
  * the overload: a free fall on ND06420A08, a solar-panel failure on ND07120D05 and an overload with
- * voltage unbalance on the transformer of ND07740D02 (current unbalance is off until TD-10).
+ * voltage unbalance on the transformer of ND07740D02 (no current-unbalance reading).
  */
 function deviceAlertFixtures(now: number): ActiveFaultDto[] {
   const southCircuit = { id: 3, name: 'CTO 1' }

@@ -11,11 +11,11 @@ export interface TransformerMetricStatsDto {
 export interface TransformerThresholdsDto {
   overload_percent: number
   voltage_unbalance_percent: number
-  /** `null` while SMAC_CURRENT_UNBALANCE_PERCENT is unset (TD-10). */
+  /** SMAC_CURRENT_UNBALANCE_PERCENT, 10 by default (TD-10); `null` means no threshold. */
   current_unbalance_percent: number | null
 }
 
-/** Readings strictly above each threshold; `current_unbalance` is `null` while TD-10 is unset. */
+/** Readings strictly above each threshold; `current_unbalance` is `null` without a threshold. */
 export interface TransformerExceedancesDto {
   overload: number
   voltage_unbalance: number
