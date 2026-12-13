@@ -128,7 +128,7 @@ describe('SCRUM-324 · US22 — transformer load and imbalance indicators', () =
     expect(rowHeadersOf(table)).toEqual(top.map((transformer) => transformer.id))
     expect(columnOf(table, 0)).toEqual(top.map(({ load_percent: v }) => cellText(v.max, 90)))
     expect(columnOf(table, 1)).toEqual(top.map(({ vuf_percent: v }) => cellText(v.max, 2)))
-    expect(columnOf(table, 2)).toEqual(top.map(({ cuf_percent: v }) => cellText(v.max, null)))
+    expect(columnOf(table, 2)).toEqual(top.map(({ cuf_percent: v }) => cellText(v.max, 10)))
     const peaks = top.map(({ load_percent: load }) => load.max ?? 0)
     expect(peaks).toEqual([...peaks].sort((a, b) => b - a))
 
@@ -161,6 +161,14 @@ describe('SCRUM-324 · US22 — transformer load and imbalance indicators', () =
   })
 
   it('AC3: marks the values above their threshold with an icon and a text, and no current imbalance without a threshold (TD-10)', async () => {
+    const thresholds = { ...MOCK_TRANSFORMER_THRESHOLDS, current_unbalance_percent: null }
+    server.use(
+      http.get(`*${TRANSFORMER_INDICATORS_ENDPOINT}`, ({ request }) =>
+        HttpResponse.json(
+          expectedFor(MOCK_TOKENS.NORTH, new URL(request.url).searchParams, thresholds)
+        )
+      )
+    )
     await openHistoryAs(MOCK_TOKENS.NORTH)
     const table = await screen.findByRole('table', { name: CRITICAL })
 
@@ -285,9 +293,7 @@ describe('SCRUM-324 · US22 — transformer load and imbalance indicators', () =
         .map((header) => header.textContent)
     ).toEqual(['Transformer', 'Peak load', 'Voltage unb.', 'Current unb.'])
     expect(
-      screen.getByText(
-        'Thresholds: load 90%, voltage imbalance 2%, current imbalance no threshold configured.'
-      )
+      screen.getByText('Thresholds: load 90%, voltage imbalance 2%, current imbalance 10%.')
     ).toBeVisible()
   })
 })
