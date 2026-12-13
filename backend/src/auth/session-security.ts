@@ -28,7 +28,7 @@ export interface SessionSecuritySettings {
   lockoutMinutes: number;
 }
 
-function positiveInteger(
+export function positiveInteger(
   config: ConfigService,
   key: string,
   fallback: number,
