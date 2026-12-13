@@ -59,7 +59,9 @@
     "editSubtitle": "Only a Colbits administrator can modify this account",
     "save": "Save changes",
     "resetPassword": "Send password reset link",
-    "resetPasswordNotice": "Sending the link will be available once the backend supports it.",
+    "resetPasswordSent": "A password reset link was sent to {{email}}.",
+    "resetPasswordFailed": "The reset link could not be sent. Try again.",
+    "resetPasswordInactive": "Reactivate the account to send a password reset link.",
     "deactivate": "Deactivate user",
     "submitError": "The changes could not be saved. Try again."
   },

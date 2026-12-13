@@ -35,6 +35,9 @@ export interface ManagedUser {
 /** Outcome of saving the form: close it, mark the email as taken, or say it could not save. */
 export type SaveUserResult = 'saved' | 'emailTaken' | 'failed'
 
+/** Outcome of "Send password reset link": the email went out, or it could not be sent (F-05). */
+export type PasswordResetResult = 'sent' | 'failed'
+
 export type UserStatusFilter = 'ALL' | UserStatus
 
 export interface UserFilters {

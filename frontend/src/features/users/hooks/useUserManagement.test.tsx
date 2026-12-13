@@ -16,6 +16,7 @@ import { useUserManagement } from './useUserManagement'
 
 const ADMIN: AuthUser = { id: '1', name: 'Admin', email: 'admin@colbits.com', role: 'ADMIN' }
 const SERVER_ERROR = 500
+const SERVICE_UNAVAILABLE = 503
 
 const NEW_USER: UserFormValues = {
   name: 'Paula Ríos',
@@ -161,6 +162,38 @@ describe('useUserManagement', () => {
 
     await act(async () => {
       expect(await result.current.setStatus('3', 'INACTIVE')).toBe(false)
+    })
+  })
+
+  it('sends a password reset link to an active consultation user (F-05)', async () => {
+    let requestedPath = ''
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'POST') requestedPath = new URL(request.url).pathname
+    })
+    const { result } = await renderReady()
+
+    await act(async () => {
+      expect(await result.current.sendPasswordReset('3')).toBe('sent')
+    })
+    expect(requestedPath).toBe(`${USERS_ENDPOINT}/3/password-reset`)
+    server.events.removeAllListeners()
+  })
+
+  it.each([
+    ['the account is inactive (409)', '5', undefined],
+    ['the email could not be sent (503)', '3', SERVICE_UNAVAILABLE],
+  ])('reports a failed reset link when %s', async (_label, userId, status) => {
+    if (status) {
+      server.use(
+        http.post(`*${USERS_ENDPOINT}/:id/password-reset`, () =>
+          HttpResponse.json({ message: 'The password reset email could not be sent' }, { status })
+        )
+      )
+    }
+    const { result } = await renderReady()
+
+    await act(async () => {
+      expect(await result.current.sendPasswordReset(userId)).toBe('failed')
     })
   })
 

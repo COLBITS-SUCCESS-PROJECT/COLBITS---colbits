@@ -23,8 +23,17 @@ interface CreatedUser {
 
 export function UserManagementPage() {
   const { t } = useTranslation('users')
-  const { status, retry, users, tree, setStatus, createUser, updateUser, isEmailTaken } =
-    useUserManagement()
+  const {
+    status,
+    retry,
+    users,
+    tree,
+    setStatus,
+    createUser,
+    updateUser,
+    sendPasswordReset,
+    isEmailTaken,
+  } = useUserManagement()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [userToDeactivate, setUserToDeactivate] = useState<ManagedUser | null>(null)
   const [createdUser, setCreatedUser] = useState<CreatedUser | null>(null)
@@ -115,6 +124,9 @@ export function UserManagementPage() {
           onSubmit={submitForm}
           onDeactivate={
             editedUser?.status === 'ACTIVE' ? () => deactivateFromDrawer(editedUser) : undefined
+          }
+          onSendPasswordReset={
+            editedUser?.status === 'ACTIVE' ? () => sendPasswordReset(editedUser.id) : undefined
           }
           onClose={closeDrawer}
         />

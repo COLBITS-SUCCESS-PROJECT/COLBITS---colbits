@@ -5,11 +5,24 @@
 import { useCallback, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/services/http/httpClient'
-import { createUser, fetchScopeTree, fetchUsers, setUserStatus, updateUser } from '../api/users.api'
+import {
+  createUser,
+  fetchScopeTree,
+  fetchUsers,
+  sendPasswordResetLink,
+  setUserStatus,
+  updateUser,
+} from '../api/users.api'
 import { normalizeSearch } from '../model/normalizeSearch'
 import { withScopeNames } from '../model/scopeTree'
 import { generateTemporaryPassword } from '../model/temporaryPassword'
-import type { ManagedUser, SaveUserResult, ScopeNode, UserStatus } from '../model/users.types'
+import type {
+  ManagedUser,
+  PasswordResetResult,
+  SaveUserResult,
+  ScopeNode,
+  UserStatus,
+} from '../model/users.types'
 import type { UserFormValues } from '../schemas/userForm.schema'
 
 export const USERS_QUERY_KEY = ['users'] as const
@@ -33,6 +46,8 @@ export interface UserManagement {
   createUser: (values: UserFormValues) => Promise<CreateUserResult>
   /** F-05, F-08: changes name, email and scope; the status is kept. */
   updateUser: (userId: string, values: UserFormValues) => Promise<SaveUserResult>
+  /** F-05: emails an active consultation user a link to choose a new password. */
+  sendPasswordReset: (userId: string) => Promise<PasswordResetResult>
   /** True when a listed user other than `exceptUserId` already has this email. */
   isEmailTaken: (email: string, exceptUserId?: string) => boolean
 }
@@ -117,6 +132,16 @@ export function useUserManagement(): UserManagement {
     [saveUser]
   )
 
+  const { mutateAsync: sendResetLink } = useMutation({ mutationFn: sendPasswordResetLink })
+  const sendPasswordReset = useCallback(
+    (userId: string): Promise<PasswordResetResult> =>
+      sendResetLink(userId).then(
+        () => 'sent' as const,
+        () => 'failed' as const
+      ),
+    [sendResetLink]
+  )
+
   const isEmailTaken = useCallback(
     (email: string, exceptUserId?: string) =>
       users.some(
@@ -145,6 +170,7 @@ export function useUserManagement(): UserManagement {
     setStatus,
     createUser: create,
     updateUser: update,
+    sendPasswordReset,
     isEmailTaken,
   }
 }

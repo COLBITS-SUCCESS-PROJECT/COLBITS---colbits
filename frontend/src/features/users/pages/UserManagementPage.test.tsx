@@ -14,6 +14,7 @@ import { UserManagementPage } from './UserManagementPage'
 
 const ADMIN: AuthUser = { id: '1', name: 'Admin', email: 'admin@colbits.com', role: 'ADMIN' }
 const SERVER_ERROR = 500
+const SERVICE_UNAVAILABLE = 503
 
 const row = (name: string) => screen.getByRole('listitem', { name })
 
@@ -177,6 +178,46 @@ describe('UserManagementPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Editar a Diana Rojas' }))
 
     expect(screen.queryByRole('button', { name: 'Desactivar usuario' })).not.toBeInTheDocument()
+  })
+
+  it('sends a password reset link from the edit drawer and confirms it (F-05)', async () => {
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
+    const drawer = screen.getByRole('dialog', { name: 'Editar usuario' })
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+    )
+
+    expect(await within(drawer).findByRole('status')).toHaveTextContent(
+      'Se envió un enlace de restablecimiento a laura.gomez@colbits.com.'
+    )
+  })
+
+  it('says so when the reset email could not be sent', async () => {
+    server.use(
+      http.post(`*${USERS_ENDPOINT}/:id/password-reset`, () =>
+        HttpResponse.json({}, { status: SERVICE_UNAVAILABLE })
+      )
+    )
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo enviar el enlace de restablecimiento. Inténtalo de nuevo.'
+    )
+  })
+
+  it('offers no reset link to an inactive user', async () => {
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Diana Rojas' }))
+
+    expect(
+      screen.queryByRole('button', { name: 'Enviar enlace de restablecimiento' })
+    ).not.toBeInTheDocument()
   })
 
   it('reactivates an inactive user with the scope they had (AC4)', async () => {

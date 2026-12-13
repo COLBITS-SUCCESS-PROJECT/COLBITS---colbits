@@ -1,10 +1,10 @@
 /** Unit tests for the UserFormDrawer organism in create and edit mode (SCRUM-250 AC5, AC8). */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@/i18n'
 import { SAMPLE_SCOPE_TREE, SAMPLE_USERS } from '../../model/users.sampleData'
-import type { ManagedUser, SaveUserResult } from '../../model/users.types'
+import type { ManagedUser, PasswordResetResult, SaveUserResult } from '../../model/users.types'
 import { UserFormDrawer } from './UserFormDrawer'
 
 function renderDrawer(isEmailTaken = () => false, result: SaveUserResult = 'saved') {
@@ -116,15 +116,20 @@ describe('UserFormDrawer', () => {
   describe('edit mode', () => {
     const DIANA = SAMPLE_USERS.find((user) => user.id === 'u-3') as ManagedUser
 
-    function renderEdit(onDeactivate?: () => void) {
+    function renderEdit(
+      onDeactivate?: () => void,
+      onSendPasswordReset?: () => Promise<PasswordResetResult>,
+      user: ManagedUser = DIANA
+    ) {
       const onSubmit = vi.fn().mockResolvedValue('saved')
       render(
         <UserFormDrawer
           tree={SAMPLE_SCOPE_TREE}
-          user={DIANA}
+          user={user}
           isEmailTaken={() => false}
           onSubmit={onSubmit}
           onDeactivate={onDeactivate}
+          onSendPasswordReset={onSendPasswordReset}
           onClose={vi.fn()}
         />
       )
@@ -162,16 +167,63 @@ describe('UserFormDrawer', () => {
       })
     })
 
-    it('explains that the reset link is not available yet', async () => {
-      renderEdit()
+    it('sends the reset link and says where it went (F-05)', async () => {
+      const onSendPasswordReset = vi.fn().mockResolvedValue('sent')
+      renderEdit(undefined, onSendPasswordReset)
 
       await userEvent.click(
         screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
       )
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'El envío del enlace estará disponible cuando el backend lo habilite.'
+      expect(onSendPasswordReset).toHaveBeenCalledOnce()
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Se envió un enlace de restablecimiento a diana.rojas@colbits.com.'
       )
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('says so when the reset link could not be sent, and lets the admin try again', async () => {
+      const onSendPasswordReset = vi
+        .fn<() => Promise<PasswordResetResult>>()
+        .mockResolvedValueOnce('failed')
+        .mockResolvedValueOnce('sent')
+      renderEdit(undefined, onSendPasswordReset)
+      const button = screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+
+      await userEvent.click(button)
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No se pudo enviar el enlace de restablecimiento. Inténtalo de nuevo.'
+      )
+
+      await userEvent.click(button)
+      expect(await screen.findByRole('status')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('disables the button while the link is being sent', async () => {
+      let finish: (result: PasswordResetResult) => void = () => {}
+      const onSendPasswordReset = vi.fn(
+        () => new Promise<PasswordResetResult>((resolve) => (finish = resolve))
+      )
+      renderEdit(undefined, onSendPasswordReset)
+      const button = screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+
+      await userEvent.click(button)
+      expect(button).toBeDisabled()
+
+      await act(async () => finish('sent'))
+      expect(button).toBeEnabled()
+    })
+
+    it('offers no reset link for an inactive user', () => {
+      renderEdit(undefined, vi.fn(), { ...DIANA, status: 'INACTIVE' })
+
+      expect(
+        screen.queryByRole('button', { name: 'Enviar enlace de restablecimiento' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Reactiva la cuenta para enviar un enlace de restablecimiento.')
+      ).toBeInTheDocument()
     })
 
     it('offers Deactivate user only with a handler', async () => {

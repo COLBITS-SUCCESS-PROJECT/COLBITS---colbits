@@ -59,7 +59,9 @@
     "editSubtitle": "Solo un administrador de Colbits puede modificar esta cuenta",
     "save": "Guardar cambios",
     "resetPassword": "Enviar enlace de restablecimiento",
-    "resetPasswordNotice": "El envío del enlace estará disponible cuando el backend lo habilite.",
+    "resetPasswordSent": "Se envió un enlace de restablecimiento a {{email}}.",
+    "resetPasswordFailed": "No se pudo enviar el enlace de restablecimiento. Inténtalo de nuevo.",
+    "resetPasswordInactive": "Reactiva la cuenta para enviar un enlace de restablecimiento.",
     "deactivate": "Desactivar usuario",
     "submitError": "No se pudieron guardar los cambios. Inténtalo de nuevo."
   },

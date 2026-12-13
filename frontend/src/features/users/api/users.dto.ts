@@ -47,6 +47,14 @@ export interface UpdateUserRequestDto {
   scopes?: ScopeAssignmentDto[]
 }
 
+/** POST /users/:id/password-reset (backend/src/password-reset). */
+export interface PasswordResetSentDto {
+  /** Address the recovery email went to: the account username. */
+  email: string
+  /** ISO time when the link stops working. */
+  expires_at: string
+}
+
 /**
  * The part of GET /nodes the scope picker uses (backend/src/nodes, since US14). For the administrator
  * the backend applies no scope filter (F-04), so these nodes are the whole network.
