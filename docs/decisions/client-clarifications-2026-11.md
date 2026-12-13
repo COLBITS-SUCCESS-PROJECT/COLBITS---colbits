@@ -6,6 +6,7 @@
 **Update 9 November 2026:** the code was checked against this document and the corrections listed in section 7 were made.
 **Update 11 November 2026:** Colbits answered the TD-04 follow-up (CL-24): a failed phase always reports a value. TD-04 is now resolved with the simple variant, the latest reading only (section 7.2).
 **Update 14 November 2026:** SCRUM-245 added free fall, solar-panel failure and overload / imbalance to `GET /faults`. What is implemented, what stays open and how it performs is in section 7.4.
+**Update 13 December 2026:** TD-10 is resolved: the current-imbalance threshold is 10 % (`SMAC_CURRENT_UNBALANCE_PERCENT`), a team decision (sections 3.2 and 7.4).
 
 ## Purpose
 
@@ -137,7 +138,7 @@ All values are configurable. TD-09 and TD-10 need a new flexibility requirement 
 | TD-11 | SMAC low energy (`battery_per`) | 30 % | CL-11, applied to SMAC by the team |
 | — | Overload (`load_percent`) | 90 % | CL-05 |
 | TD-09 | Voltage imbalance (`vuf_percent`) | 2 % | Team: voltage-unbalance limit of EN 50160 |
-| TD-10 | Current imbalance (`cuf_percent`) | **To be agreed** | Team: no common standard exists |
+| TD-10 | Current imbalance (`cuf_percent`) | 10 % | Team: starting value, no common standard exists |
 | — | SMAC alignment tolerance | 2 min | CL-22 |
 | — | Fault grouping window | 5 min | Specification 3.4; NF-09 |
 
@@ -207,7 +208,7 @@ All values are configurable. TD-09 and TD-10 need a new flexibility requirement 
 
 | Item | Status | Owner |
 | --- | --- | --- |
-| Initial `cuf_percent` threshold (TD-10) | Not set | Team |
+| Initial `cuf_percent` threshold (TD-10) | Resolved (13 Dec 2026): 10 % | Team |
 | TD-04 variant: latest reading or last 7 days | Resolved (11 Nov 2026, CL-24): latest reading only; the window stays a setting (7.2) | Team |
 | Legacy I, C, D phases in the fault classification (CL-18) | Kept as they are (7.2) | Team |
 | Q18: does `13xx01` arrive as `SET` or `MSG`? | Unanswered; covered by TD-02 | No action needed |
@@ -258,7 +259,7 @@ Each can change later; the table says how. TD-04 was provisional on 9 Nov 2026 a
 | Item | Status |
 | --- | --- |
 | Alert types of F-47 not yet in the fault list | Low energy (CL-11, TD-11) and device inactivity. Free fall (TD-02), solar panel, overload and imbalance are listed since SCRUM-245 (7.4). |
-| Thresholds 90 % (CL-05), 2 % (TD-09), `cuf_percent` (TD-10) | 90 % and 2 % are settings since SCRUM-245 (NF-22, 7.4). TD-10 still has no value, so the current-imbalance condition is off. The 30 % thresholds (CL-11, TD-11) are outside SCRUM-245. |
+| Thresholds 90 % (CL-05), 2 % (TD-09), `cuf_percent` (TD-10) | 90 % and 2 % are settings since SCRUM-245 (NF-22, 7.4). `cuf_percent` is 10 % since 13 December 2026 (TD-10). The 30 % thresholds (CL-11, TD-11) are outside SCRUM-245. |
 | SMAC alignment tolerance of 2 minutes (CL-22, NF-12) | No alignment of the three SMAC tables yet (history view, F-73). |
 | `angle_incl` in the node view (TD-12) | Not exposed by the node-detail endpoint yet. |
 | Section 4.2 (`Analisis de requisitos V2.md`) | Not in this repository; to be updated where the document is kept. |
@@ -273,7 +274,7 @@ Each can change later; the table says how. TD-04 was provisional on 9 Nov 2026 a
 | --- | --- | --- | --- |
 | `FREE_FALL` (one per fuse) | An `alarms` row with code `13xx01` and type `SET` or `MSG` (TD-02, CL-14). The flag alone never raises it (CL-01). | First such event after the last `is_free_fall_alarm = false` reading | The first reading **strictly later** than the event with `is_free_fall_alarm = false`. A `CLEAR` is ignored. An event at the same instant as a false reading keeps the alert. |
 | `SOLAR_PANEL_FAILURE` (one per fuse) | The flag is the alert (CL-10): last non-null `is_solar_panel_alarm` is true. | First true reading after the last false one | The next reading with the flag false |
-| `OVERLOAD_UNBALANCE` (one per transformer) | Any of `load_percent` above `SMAC_OVERLOAD_PERCENT` (90, CL-05), `vuf_percent` above `SMAC_VOLTAGE_UNBALANCE_PERCENT` (2, TD-09), `cuf_percent` above `SMAC_CURRENT_UNBALANCE_PERCENT` (unset, TD-10). Strictly above; values read as stored (TD-08). | First reading with any condition active, while none was | When no condition is active. Overlapping conditions never restart it, so `started_at` and the `id` are stable. |
+| `OVERLOAD_UNBALANCE` (one per transformer) | Any of `load_percent` above `SMAC_OVERLOAD_PERCENT` (90, CL-05), `vuf_percent` above `SMAC_VOLTAGE_UNBALANCE_PERCENT` (2, TD-09), `cuf_percent` above `SMAC_CURRENT_UNBALANCE_PERCENT` (10, TD-10). Strictly above; values read as stored (TD-08). | First reading with any condition active, while none was | When no condition is active. Overlapping conditions never restart it, so `started_at` and the `id` are stable. |
 
 - A `NULL` value changes nothing: it neither raises nor resolves an alert. `NaN` and infinite values count as no measurement.
 - Thresholds are settings read on every request (NF-22): with `SMAC_OVERLOAD_PERCENT=80` a transformer at 85 % raises the alert and one at exactly 80 % does not (e2e test). A condition without a threshold is never active.
@@ -285,13 +286,12 @@ Each can change later; the table says how. TD-04 was provisional on 9 Nov 2026 a
 
 | Item | State |
 | --- | --- |
-| TD-10: `cuf_percent` threshold | No value. The condition is disabled, the API logs a warning that names TD-10 at start-up, and `CURRENT_UNBALANCE` never appears. CL-06 is **not** met until the team agrees a value (a setting, no code change). |
 | Persistence: derive on every request (current) or store alert episodes | Nothing is stored. Storing would give stable history and remove the cost described under known performance limitations, but needs a schema change and a job; it is the team's call. |
 | Resolved alerts | `GET /faults/resolved` returns no device alert. A free fall, solar failure or overload that ends just leaves the active list. Needs the persistence decision first. |
 | Device-level scope (F-10) | Scope is the whole node, as for every alert: a user who sees a node sees all its device alerts. Device-level scope depends on SCRUM-249; full F-10 compliance is not claimed. |
 | Free-fall `CLEAR` and the same-instant tie | `CLEAR` is ignored because no document defines it (Q18 unanswered); the tie rule (an event at the same instant as a false reading wins) is the team's choice. Both to confirm. |
 | Weight of the new types in the severity order (NF-11) | Not set (they weigh 0). |
-| Threshold changes | The history is evaluated again with the new value, so an episode's start and `id` can move; enabling TD-10 does the same. |
+| Threshold changes | The history is evaluated again with the new value, so an episode's start and `id` can move; applying the 10 % of TD-10 does the same. |
 
 **Known performance limitations (accepted for SCRUM-245, 14 November 2026)**
 
