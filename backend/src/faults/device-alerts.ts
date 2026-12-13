@@ -145,7 +145,7 @@ export function activeOverloadConditions(
  *     threshold is not above it);
  *   - a value AT OR BELOW its threshold resolves it (the mapping rule: a later value at or below);
  *   - NULL changes nothing: it is no evidence of recovery, and no evidence of a problem either;
- *   - a condition with no threshold (current imbalance until TD-10 is approved) is never active.
+ *   - a condition with no threshold (null) is never active.
  * A reading whose three values are all NULL therefore changes nothing at all.
  *
  * The alert is the UNION of the conditions: one entry per transformer, active while ANY condition
