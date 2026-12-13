@@ -63,7 +63,7 @@ describe('useUserManagement', () => {
         { id: 'NODE:ND03377A15', level: 'NODE', name: 'ND03377A15' },
       ],
     })
-    // Until the backend stores the full name, the email is shown instead.
+    // An account created before the backend stored the name (full_name null) shows its email.
     expect(userByEmail(result.current.users, 'client@colbits.com')?.name).toBe('client@colbits.com')
     expect(result.current.tree.map((zone) => zone.name)).toEqual(['Zona Norte', 'Zona Sur'])
   })
@@ -131,6 +131,81 @@ describe('useUserManagement', () => {
         scope: [{ id: 'ZONE:2', level: 'ZONE', name: 'Zona Sur' }],
       })
     )
+  })
+
+  describe('full_name (SCRUM-341)', () => {
+    it('stores the name trimmed by the backend and lists it', async () => {
+      const { result } = await renderReady()
+
+      await act(async () => {
+        await result.current.createUser({ ...NEW_USER, name: '  Paula Ríos  ' })
+      })
+
+      expect(mockUsers().find((user) => user.username === NEW_USER.email)?.full_name).toBe(
+        'Paula Ríos'
+      )
+      await waitFor(() =>
+        expect(userByEmail(result.current.users, NEW_USER.email)?.name).toBe('Paula Ríos')
+      )
+    })
+
+    it('gives a name to an account created before the backend stored it', async () => {
+      let sent: unknown
+      server.events.on('request:start', async ({ request }) => {
+        if (request.method === 'PATCH') sent = await request.clone().json()
+      })
+      const { result } = await renderReady()
+
+      let saved: string | undefined
+      await act(async () => {
+        saved = await result.current.updateUser('2', {
+          name: 'Demo Client',
+          email: 'client@colbits.com',
+          scope: [{ id: 'ZONE:1', level: 'ZONE', name: 'Zona Norte' }],
+        })
+      })
+      server.events.removeAllListeners()
+
+      expect(saved).toBe('saved')
+      expect(sent).toMatchObject({ full_name: 'Demo Client' })
+      await waitFor(() =>
+        expect(userByEmail(result.current.users, 'client@colbits.com')?.name).toBe('Demo Client')
+      )
+    })
+
+    it('keeps the name in every answer, also after deactivating', async () => {
+      const { result } = await renderReady()
+
+      await act(async () => {
+        await result.current.setStatus('3', 'INACTIVE')
+      })
+
+      await waitFor(() =>
+        expect(userByEmail(result.current.users, 'laura.gomez@colbits.com')).toMatchObject({
+          name: 'Laura Gómez',
+          status: 'INACTIVE',
+        })
+      )
+    })
+
+    it('reports a failed save when the backend rejects an empty name (400)', async () => {
+      const { result } = await renderReady()
+
+      let created: Awaited<ReturnType<typeof result.current.createUser>> | undefined
+      let updated: string | undefined
+      await act(async () => {
+        created = await result.current.createUser({ ...NEW_USER, name: '   ' })
+        updated = await result.current.updateUser('3', {
+          name: ' ',
+          email: 'laura.gomez@colbits.com',
+          scope: [{ id: 'CIRCUIT:1', level: 'CIRCUIT', name: 'CTO 1' }],
+        })
+      })
+
+      expect(created).toEqual({ result: 'failed' })
+      expect(updated).toBe('failed')
+      expect(mockUsers().find((user) => user.id === 3)?.full_name).toBe('Laura Gómez')
+    })
   })
 
   it('deactivates and reactivates a user keeping their scope (F-05, spec Q1)', async () => {
