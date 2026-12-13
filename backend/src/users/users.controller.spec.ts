@@ -38,6 +38,7 @@ describe('UsersController & AdminGuard (US19 · F-05, F-06, F-07, F-08, F-09)', 
     await controller.create({
       username: 'a@b.co',
       password: 'password123',
+      full_name: 'Paula Ríos',
     });
     await controller.update(2, { is_active: false });
     await controller.deactivate(2);

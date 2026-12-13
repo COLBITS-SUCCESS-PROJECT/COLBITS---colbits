@@ -39,6 +39,7 @@ describe('AuthService', () => {
       password_hash: await bcrypt.hash(PASSWORD, TEST_HASH_ROUNDS),
       role: 'Colbits administrator',
       is_active: true,
+      full_name: 'Admin Colbits',
     };
   });
 
