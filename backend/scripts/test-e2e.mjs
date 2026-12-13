@@ -38,6 +38,14 @@ const TEST_ENV = {
   SMAC_INACTIVITY_HOURS: '3',
   // #CORRECTION TD-04 (2026-11-09): new setting, default value.
   SMAC_PHASE_WINDOW_DAYS: '0',
+  // Password reset emails go to the Mailpit test mailbox of docker-compose.e2e.yml.
+  SMTP_HOST: '127.0.0.1',
+  SMTP_PORT: '51025',
+  SMTP_SECURE: 'false',
+  MAIL_FROM: 'COLBITS <no-reply@colbits.test>',
+  MAILPIT_API_URL: 'http://127.0.0.1:58025',
+  FRONTEND_URL: 'http://localhost:47173',
+  PASSWORD_RESET_LINK_MINUTES: '60',
 };
 
 /** Jest only loads the ESM build of NestJS from this version on (the Dockerfile and CI use 24). */

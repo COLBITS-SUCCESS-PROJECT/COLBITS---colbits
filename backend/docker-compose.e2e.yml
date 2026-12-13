@@ -17,3 +17,16 @@ services:
       interval: 1s
       timeout: 3s
       retries: 30
+
+  # Test mailbox for the password reset emails (F-05): the API sends to its SMTP port, and the
+  # tests read what arrived through its HTTP API. Nothing leaves the machine.
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - '127.0.0.1:51025:1025'
+      - '127.0.0.1:58025:8025'
+    healthcheck:
+      test: ['CMD', '/mailpit', 'readyz']
+      interval: 1s
+      timeout: 3s
+      retries: 30
