@@ -70,6 +70,7 @@ const PDF_DATA: PdfReportData = pdfReportData(
   REPORT,
   {
     interval: 'day',
+    minimum_duration_filter: { active: false, threshold_minutes: 1, threshold_seconds: 60 },
     totals: { fuse_faults: 0, voltage_alarms: 0 },
     series: [
       {

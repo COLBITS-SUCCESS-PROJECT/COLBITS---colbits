@@ -82,8 +82,9 @@ const PDF_DESCRIPTION =
   'Historical Analysis (fault trend per day, or per week above 62 days, with loss-of-voltage alarms, and the phase ' +
   'distribution). Each section prints its counting rule. Indicators: grouped fuse faults overlapping the inclusive ' +
   'range, after the minimum-duration filter when it is active (GET /faults/indicators). Charts: grouped fuse faults ' +
-  'and loss-of-voltage alarms of the authorized fuses that start in [from, to + 1 ms), without the minimum-duration ' +
-  'filter (GET /history over that half-open range: for whole days ending at 23:59:59.999, from the first midnight to ' +
+  'and loss-of-voltage alarms of the authorized fuses that start in [from, to + 1 ms), with the minimum-duration ' +
+  'filter on the fuse faults and the phase distribution when it is active; loss-of-voltage alarms are never ' +
+  'filtered (GET /history over that half-open range: for whole days ending at 23:59:59.999, from the first midnight to ' +
   'the next midnight after the last day). No figure is calculated twice: both come from the server services of the ' +
   'screen. Only data inside the user scope is included (F-10, F-80); a device-level assignment restricts faults, ' +
   'alarms and coverage to the authorized devices. At most one scope filter (400 otherwise); an unknown element and ' +

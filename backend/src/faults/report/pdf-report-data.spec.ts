@@ -66,6 +66,24 @@ describe('chartQuery (SCRUM-329 · inclusive report range → GET /history half-
     ).toBe(false);
   });
 
+  it('carries the minimum-duration filter and its threshold override to GET /history (F-54)', () => {
+    const on = chartQuery(
+      { ...dayRange(30), minDurationFilter: true, minDurationMinutes: 5 },
+      SELECTION,
+    );
+    expect(on).toMatchObject({
+      minDurationFilter: true,
+      minDurationMinutes: 5,
+    });
+
+    const off = chartQuery(
+      { ...dayRange(30), minDurationFilter: false },
+      SELECTION,
+    );
+    expect(off.minDurationFilter).toBe(false);
+    expect(off.minDurationMinutes).toBeUndefined();
+  });
+
   it('gives a single-instant report (from = to) a 1 ms chart range', () => {
     const query = chartQuery({ from: FIRST_DAY, to: FIRST_DAY }, SELECTION);
     expect(query.to.getTime() - query.from.getTime()).toBe(1);
@@ -152,6 +170,11 @@ describe('pdfReportData (SCRUM-329 · F-77, F-79)', () => {
 
   const history = {
     interval: 'day',
+    minimum_duration_filter: {
+      active: true,
+      threshold_minutes: 2.5,
+      threshold_seconds: 150,
+    },
     totals: { fuse_faults: 2, voltage_alarms: 1 },
     series: [
       {
@@ -207,7 +230,7 @@ describe('pdfReportData (SCRUM-329 · F-77, F-79)', () => {
     });
   });
 
-  it('states the rules of each section: overlap with an inclusive end and the filter vs start in a half-open period without it', () => {
+  it('states the rules of each section: overlap with an inclusive end vs start in a half-open period, both with the filter', () => {
     const data = pdfReportData(report, history, chartPeriod);
 
     expect(data.indicators.rules).toEqual({
@@ -219,7 +242,7 @@ describe('pdfReportData (SCRUM-329 · F-77, F-79)', () => {
     expect(data.charts.rules).toEqual({
       counting: 'started',
       period: { ...chartPeriod, to_inclusive: false },
-      minimum_duration_filter_applied: false,
+      minimum_duration_filter_applied: true,
       text: CHARTS_RULE,
     });
   });
@@ -235,6 +258,22 @@ describe('pdfReportData (SCRUM-329 · F-77, F-79)', () => {
 
     expect(
       pdfReportData(off, history, chartPeriod).indicators.rules
+        .minimum_duration_filter_applied,
+    ).toBe(false);
+  });
+
+  it('declares the filter on the charts only as GET /history applied it', () => {
+    const unfiltered = {
+      ...history,
+      minimum_duration_filter: {
+        active: false,
+        threshold_minutes: 2.5,
+        threshold_seconds: 150,
+      },
+    } as HistoryResponseDto;
+
+    expect(
+      pdfReportData(report, unfiltered, chartPeriod).charts.rules
         .minimum_duration_filter_applied,
     ).toBe(false);
   });

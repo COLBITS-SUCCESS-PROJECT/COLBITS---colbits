@@ -45,7 +45,9 @@ export const INDICATORS_RULE =
 
 export const CHARTS_RULE =
   'Grouped fuse faults and loss-of-voltage alarms of the authorized fuses that start in the ' +
-  'period, end excluded, counted on their first opening. The minimum-duration filter does not apply.';
+  'period, end excluded, counted on their first opening. When the minimum-duration filter is ' +
+  'active, it applies to the fuse faults and the phase distribution; loss-of-voltage alarms are ' +
+  'never filtered.';
 
 export interface ReportSectionRules {
   /** overlapping: any part of the fault is in the period; started: its start is in the period. */
@@ -89,7 +91,8 @@ export interface PdfReportData {
 
 /**
  * The GET /history query of the charts: the inclusive [from, to] of the report becomes the
- * half-open [from, to + 1 ms), and the interval is chosen as GET /history chooses it. For the
+ * half-open [from, to + 1 ms), the interval is chosen as GET /history chooses it, and the
+ * minimum-duration filter of the report goes with it, so the charts match the screen's (F-54). For the
  * frontend's day ranges (to = last day 23:59:59.999) this is [first midnight, next midnight), the
  * same request the screen's charts make.
  *
@@ -101,12 +104,22 @@ export interface PdfReportData {
  * records has a fraction), so with the frontend's 23:59:59.999 ends both read the same events.
  */
 export function chartQuery(
-  query: Pick<FaultIndicatorsQuery, 'from' | 'to'>,
+  query: Pick<FaultIndicatorsQuery, 'from' | 'to'> &
+    Partial<
+      Pick<FaultIndicatorsQuery, 'minDurationFilter' | 'minDurationMinutes'>
+    >,
   selection: HistorySelection,
 ): HistoryQuery {
   const from = query.from;
   const to = new Date(query.to.getTime() + 1);
-  return { from, to, interval: autoInterval(from, to), selection };
+  return {
+    from,
+    to,
+    interval: autoInterval(from, to),
+    selection,
+    minDurationFilter: query.minDurationFilter,
+    minDurationMinutes: query.minDurationMinutes,
+  };
 }
 
 /** The PDF data of a built report and the GET /history answer of its chartQuery. */
@@ -137,7 +150,8 @@ export function pdfReportData(
       rules: {
         counting: 'started',
         period: { ...chartPeriod, to_inclusive: false },
-        minimum_duration_filter_applied: false,
+        // What GET /history says it applied, not what was asked for.
+        minimum_duration_filter_applied: history.minimum_duration_filter.active,
         text: CHARTS_RULE,
       },
       interval: history.interval,
