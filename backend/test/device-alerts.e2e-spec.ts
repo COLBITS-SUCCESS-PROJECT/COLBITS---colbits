@@ -32,8 +32,8 @@ import {
 // SCRUM-245 · F-47 (US18) against a real database, through HTTP: GET /faults also lists the three
 // device alerts: FREE_FALL (a 13xx01 SET/MSG event, ended by a later Falcon reading with the flag
 // false), SOLAR_PANEL_FAILURE (the flag itself) and OVERLOAD_UNBALANCE (load, voltage and current
-// imbalance above their thresholds). Thresholds are the defaults here: 90 % and 2 %, and no current
-// imbalance threshold (TD-10). The NF-22 test with other thresholds is in
+// imbalance above their thresholds). Thresholds are the defaults here: 90 %, 2 % and 10 %
+// (TD-10). The NF-22 test with other thresholds is in
 // device-alerts-thresholds.e2e-spec.ts.
 //
 // Two kinds of test: hand-written scenarios with their expected result written out (so the rules
@@ -57,13 +57,13 @@ const FIRST_SET_ID = 992_001;
 const THRESHOLDS: DeviceAlertThresholds = {
   overloadPercent: 90,
   voltageUnbalancePercent: 2,
-  currentUnbalancePercent: null,
+  currentUnbalancePercent: 10,
 };
 // Pinned so that a developer's backend/.env cannot change what the spec means.
 const SETTINGS: Record<string, string> = {
   SMAC_OVERLOAD_PERCENT: '90',
   SMAC_VOLTAGE_UNBALANCE_PERCENT: '2',
-  SMAC_CURRENT_UNBALANCE_PERCENT: '',
+  SMAC_CURRENT_UNBALANCE_PERCENT: '10',
 };
 
 const FREE_FALL = '131401';
@@ -311,8 +311,8 @@ const TRAFO_CASES: TrafoCase[] = [
   },
   // 85 % is not an overload at the default 90 % (the NF-22 spec lowers it to 80 %).
   { suffix: 'T10', steps: [L(30, 85, 1)], expect: null },
-  // TD-10: no current-imbalance threshold, so cuf_percent never raises the alert.
-  { suffix: 'T11', steps: [L(30, 50, 1, 50)], expect: null },
+  // TD-10: exactly 10 % of current imbalance is not above the threshold.
+  { suffix: 'T11', steps: [L(30, 50, 1, 10)], expect: null },
   // No device on the transformer.
   { suffix: 'T12', hwId: null, steps: [], expect: null },
   // A replaced device: only the readings of the current one count.
@@ -926,13 +926,10 @@ describe('GET /faults — device alerts (SCRUM-245, e2e)', () => {
       });
     });
 
-    it('OVERLOAD_UNBALANCE: never reports the current imbalance while its threshold is unset (TD-10)', () => {
+    it('OVERLOAD_UNBALANCE: a current imbalance of exactly 10 % raises nothing (TD-10)', () => {
       const all = ofType(body, 'OVERLOAD_UNBALANCE');
 
       expect(all.some((f) => f.source_id === trafoId('T11'))).toBe(false);
-      expect(
-        all.every((f) => !f.conditions?.includes('CURRENT_UNBALANCE')),
-      ).toBe(true);
     });
 
     describe('the SQL agrees with the pure rules of device-alerts.ts on a seeded random world', () => {
@@ -1019,6 +1016,7 @@ describe('GET /faults — device alerts (SCRUM-245, e2e)', () => {
         expect(active).toBeGreaterThan(8);
         expect(active).toBeLessThan(RANDOM.transformers.length);
         expect([...seenConditions].sort((a, b) => a.localeCompare(b))).toEqual([
+          'CURRENT_UNBALANCE',
           'OVERLOAD',
           'VOLTAGE_UNBALANCE',
         ]);

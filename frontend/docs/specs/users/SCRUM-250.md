@@ -85,8 +85,9 @@ Shapes in `src/features/users/api/users.dto.ts`, mapping in `users.mapper.ts`, m
 
 Scope elements are identified as `LEVEL:entity_id` (`model/scopeId.ts`): zone, substation and circuit ids, node name, device hardware id (`current_hw_id`) — the same ids `applyNodeScope` compares.
 
+**Full name (SCRUM-304/340 backend, SCRUM-341 integration, 2026-12-13):** `full_name` is required on `POST /users`, optional on `PATCH /users/:id` (it cannot be cleared) and present in every user answer. The backend trims it and answers 400 when it is empty or longer than 100 characters, the same rules as the form (`USER_NAME_MAX_LENGTH`). It is `null` only for an account created before the column existed; the list then shows the email as the name.
+
 **Still pending in the backend (sent to the team on 2026-11-16 for Sprint 6):**
-- No full name column: the front already sends `full_name` (ignored for now) and shows the email as the name until it comes back.
 - The backend requires the password on `POST /users`. **Temporary:** the front generates a 16-character password (`model/temporaryPassword.ts`, Web Crypto) and shows it once in `TemporaryPasswordDialog`. Remove both once the backend emails a set-password link.
 - No password reset endpoint and no email sending.
 - Zones, substations or circuits without nodes do not appear in the tree, because it is built from `GET /nodes`.

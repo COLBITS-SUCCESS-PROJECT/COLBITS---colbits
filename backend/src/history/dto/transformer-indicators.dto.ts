@@ -58,9 +58,9 @@ export class TransformerThresholdsDto {
   @ApiProperty({
     type: Number,
     nullable: true,
-    example: null,
+    example: 10,
     description:
-      'Configured cuf_percent current-imbalance threshold (SMAC_CURRENT_UNBALANCE_PERCENT), or null when unset/disabled (TD-10).',
+      'Configured cuf_percent current-imbalance threshold (SMAC_CURRENT_UNBALANCE_PERCENT, 10 by default, TD-10).',
   })
   current_unbalance_percent: number | null;
 }
@@ -83,9 +83,9 @@ export class TransformerExceedancesDto {
   @ApiProperty({
     type: Number,
     nullable: true,
-    example: null,
+    example: 1,
     description:
-      'Readings with cuf_percent strictly above thresholds.current_unbalance_percent, or null when disabled (TD-10).',
+      'Readings with cuf_percent strictly above thresholds.current_unbalance_percent, or null without a threshold.',
   })
   current_unbalance: number | null;
 }

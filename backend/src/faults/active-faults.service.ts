@@ -190,7 +190,7 @@ export class ActiveFaultsService implements OnModuleInit {
     private readonly faultsService: FaultsService,
   ) {}
 
-  /** Says once, at startup, which device-alert thresholds are invalid or unset (TD-10). */
+  /** Says once, at startup, which device-alert thresholds are invalid (NF-22). */
   onModuleInit(): void {
     this.deviceAlertThresholds();
   }

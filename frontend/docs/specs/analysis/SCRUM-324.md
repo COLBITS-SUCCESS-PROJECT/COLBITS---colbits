@@ -22,7 +22,7 @@ From `COLBITS_Requirements_Specification_v2.md` (F-71). Tests: `src/features/ana
 |---|---|---|
 | AC1 | **Given** SMAC records with known load percentages and voltage- and current-imbalance factors, **when** the user views "Critical transformers", **then** each transformer shows its peak load, its highest voltage imbalance and its highest current imbalance as recorded, most critical first: the top five on the card, every transformer with readings when expanded (F-71). | Automated |
 | AC2 | **Given** transformers with readings in the period, **when** the user views "Transformer load distribution", **then** each one counts in one band by its peak load (under 50 %, from 50 % to the overload threshold, above the overload threshold), and each band shows its count and share (F-71, CL-05). | Automated |
-| AC3 | **Given** a value above its threshold (load above 90 %, voltage imbalance above 2 %, current imbalance above the configured value), **then** the table marks it with an icon and a text, not only with color. **Given** no current-imbalance threshold is configured (TD-10), **then** no current-imbalance value is marked and the card says that it has no threshold. | Automated |
+| AC3 | **Given** a value above its threshold (load above 90 %, voltage imbalance above 2 %, current imbalance above 10 %), **then** the table marks it with an icon and a text, not only with color. **Given** no current-imbalance threshold is configured (TD-10), **then** no current-imbalance value is marked and the card says that it has no threshold. | Automated |
 | AC4 | **Given** a period and a scope element, **then** the transformer indicators cover the same days and the same deepest selected element as the charts, and the minimum-duration filter is not sent: it applies to faults, not to transformer readings (F-65). | Automated |
 | AC5 | **Given** no transformer readings in the period and scope, **then** both cards say so. **Given** some transformers without readings, **then** they are left out of both cards and the distribution card says how many. | Automated |
 | AC6 | **Given** the transformer service fails, **then** each card shows an error with Retry, and Retry asks again. | Automated |
@@ -50,7 +50,7 @@ From `COLBITS_Requirements_Specification_v2.md` (F-71). Tests: `src/features/ana
 GET /history/transformers (SCRUM-323). It takes the date and scope parameters of GET /history (`from` and `to` half-open with the Bogotá offset, `zone_id`, `substation_id`, `circuit_id`, `node`) and answers 400 to any other one, so the frontend builds its query with `historyQueryString` and never sends `min_duration_filter`, which only GET /history takes (SCRUM-331).
 
 From the response the view uses:
-- `thresholds`: `overload_percent` (SMAC_OVERLOAD_PERCENT, 90 by default, CL-05), `voltage_unbalance_percent` (2, TD-09) and `current_unbalance_percent` (null while TD-10 has no value).
+- `thresholds`: `overload_percent` (SMAC_OVERLOAD_PERCENT, 90 by default, CL-05), `voltage_unbalance_percent` (2, TD-09) and `current_unbalance_percent` (10 by default, TD-10; the view still handles null).
 - `transformers[]`: `id` (stable custom_id, F-75), `has_data`, and `load_percent`, `vuf_percent` and `cuf_percent`, each with `max` as stored (TD-08). The backend sorts them most critical first: highest peak load, then voltage imbalance, then current imbalance, transformers without data last.
 
 `summary` and `series` are not shown yet.
@@ -60,7 +60,7 @@ From the response the view uses:
 | ID | Question | Owner | Blocking | Answer |
 |---|---|---|---|---|
 | Q1 | Should a transformer's band come from its peak load or from its average load in the period? | Paola (PO) | No | Peak load, as in the "Peak load" column of the same frame: a transformer in the top band is one that went above the overload threshold. |
-| Q2 | Current-imbalance threshold (TD-10) | Team | No | Open. Until it has a value, current imbalance is shown but never marked. |
+| Q2 | Current-imbalance threshold (TD-10) | Team | No | 10 % (team decision, 2026-12-13). |
 
 ## 8. Acceptance test results
 | Date | Criterion | Result | Tested by | Action taken |

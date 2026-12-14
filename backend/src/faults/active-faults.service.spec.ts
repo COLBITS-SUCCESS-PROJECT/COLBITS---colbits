@@ -1572,7 +1572,7 @@ describe('ActiveFaultsService — device alerts (SCRUM-245 · F-47, US18)', () =
 
     it('logs each threshold notice once, at startup, and not again on every request', async () => {
       const notice =
-        'SMAC_CURRENT_UNBALANCE_PERCENT is not set: the current-imbalance condition is disabled until the team approves a threshold (TD-10)';
+        'SMAC_CURRENT_UNBALANCE_PERCENT is not a number above zero: using the default 10';
       const { service } = serviceWith([], {
         thresholds: { ...DEFAULT_THRESHOLDS, warnings: [notice] },
       });
