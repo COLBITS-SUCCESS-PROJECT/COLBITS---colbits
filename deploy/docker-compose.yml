@@ -66,6 +66,7 @@ services:
       dockerfile: deploy/Dockerfile.web
       args:
         VITE_API_BASE_URL: https://dev.colbits.com.co/api
+        VITE_ENABLE_CHATBOT: 'true'
     # Caddy looks for this exact name and port (app1:80).
     container_name: app1
     restart: unless-stopped
