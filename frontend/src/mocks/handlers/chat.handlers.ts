@@ -18,7 +18,7 @@ export function chatAnswerFixture(message: string): ChatAnswerDto {
   const text = message.toLowerCase()
   const base: ChatAnswerDto = {
     generated_at: '2026-12-14T09:00:00-05:00',
-    intent: 'CONTAR_FALCONS',
+    intent: 'CONTAR_DISPOSITIVOS',
     status: 'OK',
     text: 'Hay **6** Falcons instalados en toda tu red asignada.',
     scope_label: 'Toda tu red asignada',
@@ -30,7 +30,7 @@ export function chatAnswerFixture(message: string): ChatAnswerDto {
   if (text.includes('listado') || text.includes('excel')) {
     return {
       ...base,
-      intent: 'LISTAR_FALCONS',
+      intent: 'LISTAR_DISPOSITIVOS',
       text: 'Estos son los **2** Falcons instalados en toda tu red asignada.',
       table: {
         columns: ['Falcon', 'Fusible', 'Nodo', 'Circuito'],
@@ -42,8 +42,27 @@ export function chatAnswerFixture(message: string): ChatAnswerDto {
         truncated: false,
       },
       node_names: ['0000100001'],
-      download: { path: '/chat/export/falcons-by-node', filename: 'falcons-por-nodo.xlsx' },
+      download: {
+        path: '/chat/export/devices-by-node?device=falcon',
+        filename: 'falcons-por-nodo.xlsx',
+      },
       suggestions: [],
+    }
+  }
+  if (text.includes('sobrecarga')) {
+    return {
+      ...base,
+      intent: 'SOBRECARGA_PERIODO',
+      text: 'Hoy **1** de 15 transformadores tuvo sobrecarga (carga mayor que 90 %) en toda tu red asignada.',
+      range: { from: '2026-12-14T00:00:00-05:00', to: '2026-12-14T09:00:00-05:00', label: 'Hoy' },
+      table: {
+        columns: ['Transformador', 'Nodo', 'Circuito', 'Carga máx.', 'Lecturas sobre el umbral'],
+        rows: [['0000200010-T1-2', '0000200010', 'CTO 2 (S/E NORTE 1)', '125,3 %', '3']],
+        total: 1,
+        truncated: false,
+      },
+      node_names: ['0000200010'],
+      suggestions: ['¿Qué transformadores tuvieron desbalance hoy en mi red?'],
     }
   }
   if (text.includes('falla') || text.includes('apertura')) {
@@ -73,7 +92,7 @@ export const chatHandlers = [
     return HttpResponse.json(chatAnswerFixture(trimmed))
   }),
 
-  http.get('*/chat/export/falcons-by-node', ({ request }) => {
+  http.get('*/chat/export/devices-by-node', ({ request }) => {
     const token = bearerToken(request)
     if (!(token in MOCK_SCOPES) || isTokenRevoked(token)) {
       return problem(401, 'Unauthorized', 'Missing or invalid access token')
