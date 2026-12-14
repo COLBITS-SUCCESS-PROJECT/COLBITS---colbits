@@ -257,7 +257,9 @@ export function resolveArea(text: string, catalog: PlaceCatalog): AreaResult {
 
     const following = tokens.slice(next, next + MAX_VALUE_WORDS);
     const found = candidatesFor(catalog, type, following);
-    if (found.length === 0) return { kind: 'not_found', type, value: first };
+    if (found.length === 0) {
+      return { kind: 'not_found', type, value: valueWords(following).join(' ') };
+    }
     mentions.push(found);
     consumed.add(index);
     consumed.add(next);
@@ -265,6 +267,15 @@ export function resolveArea(text: string, catalog: PlaceCatalog): AreaResult {
 
   if (mentions.length === 0) return { kind: 'all' };
   return decide(mentions);
+}
+
+/** The words of a named value, up to the next article, filler or type word: "se norte 9 hoy" → "se norte 9". */
+function valueWords(following: readonly string[]): string[] {
+  const end = following.findIndex(
+    (word, index) =>
+      index > 0 && (ARTICLES.has(word) || FILLERS.has(word) || TYPE_WORDS.has(word)),
+  );
+  return end === -1 ? [...following] : following.slice(0, end);
 }
 
 /** §5.2 step 3 and result: refine by hierarchy, then one place, or ask. */

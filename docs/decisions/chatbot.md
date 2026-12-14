@@ -266,9 +266,9 @@ Reglas comunes:
 
 `GET /chat/export/falcons-by-node?zone_id=&substation_id=&circuit_id=&node=`
 - Mismo `AuthGuard` y mismo alcance. Un id fuera del alcance → archivo con encabezado y **cero** filas, nunca un error que revele que existe (F-80, F-86).
+- Hoja "Reporte" (Campo, Valor): el encabezado como el resto de exportaciones: solicitado por, fecha y hora de generación, área consultada (F-78), y los totales de nodos con Falcon y Falcons.
 - Hoja "Falcons por nodo": Nodo, Circuito, Subestación, Cantidad de Falcons. Ordenada por Nodo.
 - Hoja "Detalle": Nodo, Fusible, Falcon.
-- Encabezado como el resto de exportaciones: usuario, fecha y hora de generación, área consultada (F-78).
 - Se escribe con el mismo escritor SpreadsheetML + `fflate` de `faults/report/report-xlsx.ts`. Si su función de bajo nivel (tablas → libro) no es reutilizable, se extrae a un helper común en lugar de copiarla [DC-09].
 - `Content-Type`: `XLSX_CONTENT_TYPE`. Nombre: `falcons-por-nodo-<area>-<AAAAMMDD-HHmm>.xlsx`.
 
@@ -487,7 +487,7 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 | DC-10 | `se` no es palabra de tipo; las subestaciones se encuentran por nombre (`s/e norte 1`), código (`sub-n-001`) o con `subestacion`/`sub`. | "se" aparece en frases normales ("se abrieron") y generaría falsos "no encontré la subestación". |
 | DC-11 | Un circuito se muestra con su subestación y se desambigua por jerarquía ("CTO 1 de S/E NORTE 1"). Las sugerencias de aclaración usan esa forma, así que pulsarlas siempre resuelve a un solo lugar. | Los nombres de circuito se repiten entre subestaciones (V1). |
 | DC-12 | Fallas y aperturas = fallas que **empiezan** en el periodo (`HistoryService.fuseFaultsStartedIn`), no las que se solapan con él. | Es la única fuente que da aperturas y fallas juntas, y coincide con la serie del análisis histórico (F-85). Una falla abierta ayer y aún activa no es "una falla de hoy". |
-| DC-13 | Segunda consulta nueva, `AREA_HAS_RECORDS_SQL` (solo `SELECT EXISTS`), para distinguir "sin datos" de "cero". | F-88 exige no confundirlos y ningún servicio existente responde solo esa pregunta de forma barata. |
+| DC-13 | Consultas auxiliares de solo lectura en `chat-falcons.sql.ts`, además de la de 6.3: `AREA_HAS_RECORDS_SQL` (`SELECT EXISTS`, distingue "sin datos" de "cero"), `CATALOG_SQL` (ancestros de los nodos del alcance, 5.1) y `FUSE_SET_NODES_SQL` (nodo de cada `fuses_set` de una falla, para la tabla). | F-88 exige no confundir sin datos con cero; las otras dos solo traducen ids que los servicios existentes no exponen. |
 
 ### 12.2 Puntos abiertos
 

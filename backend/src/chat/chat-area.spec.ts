@@ -171,3 +171,11 @@ describe('nodesOfArea (SPEC-CHAT §5.3)', () => {
     expect(nodesOfArea(null, GENERATOR_CATALOG)).toHaveLength(5);
   });
 });
+
+describe('not found values', () => {
+  it('quotes the words of the name, up to the next article or filler', () => {
+    expect(
+      resolveArea(normalize('falcons en la subestación S/E NORTE 9 hoy'), GENERATOR_CATALOG),
+    ).toEqual({ kind: 'not_found', type: 'SUBSTATION', value: 'se norte 9' });
+  });
+});
