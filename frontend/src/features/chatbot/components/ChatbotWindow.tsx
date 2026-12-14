@@ -82,10 +82,10 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
   const chat = useChatMutation()
   const pending = chat.isPending
 
-  // FE-C12: always show the latest message.
+  // FE-C12: start at the greeting, then follow the newest message.
   useEffect(() => {
     const log = logRef.current
-    if (log) log.scrollTop = log.scrollHeight
+    if (log) log.scrollTop = messages.length ? log.scrollHeight : 0
   }, [messages, pending, open])
 
   if (!open) return null
@@ -120,7 +120,11 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
   const panel = (
     <aside
       aria-label={t('title')}
-      className={`absolute z-20 flex w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-surface shadow-card ${anchor ? 'bottom-full right-0 mb-2' : 'right-4 bottom-18'}`}
+      className={`pointer-events-auto absolute z-20 flex max-w-[22rem] flex-col overflow-hidden rounded-2xl border border-border-default bg-bg-surface shadow-card ${
+        anchor
+          ? 'right-0 bottom-14 w-full max-h-[min(34rem,calc(100%-4.5rem))]'
+          : 'right-4 bottom-18 w-[calc(100%-2rem)] max-h-[min(34rem,calc(100%-5.5rem))]'
+      }`}
     >
       <section
         id="assistant-panel"
@@ -132,7 +136,7 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
             onClose()
           }
         }}
-        className="flex max-h-[min(34rem,70dvh)] min-h-0 w-full flex-col bg-bg-surface"
+        className="flex min-h-0 w-full flex-1 flex-col bg-bg-surface"
       >
         <header className="flex shrink-0 items-center gap-3 bg-nav-bg px-4 py-2 text-nav-text-active">
           <Icon name="chat" size="xl" />
@@ -146,7 +150,7 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
           role="log"
           aria-live="polite"
           aria-label={t('conversation')}
-          className="flex min-h-16 flex-1 flex-col gap-3 overflow-y-auto bg-bg-surface-alt p-4"
+          className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain bg-bg-surface-alt p-4"
         >
           <ChatBubble speaker={t('title')}>
             <p>{t('greeting')}</p>
@@ -208,7 +212,7 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={onKeyDown}
-              className="min-w-0 flex-1 resize-none rounded-lg border border-border-strong bg-bg-surface px-3 py-2 text-base text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus"
+              className="min-w-0 flex-1 resize-none rounded-lg border border-border-strong bg-bg-surface px-3 py-2 text-sm text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus"
             />
             <IconButton
               icon="send"

@@ -100,6 +100,7 @@ export function AppShell() {
       ref={assistantLauncher}
       icon="chat"
       tone="assistant"
+      className="pointer-events-auto"
       label={t(assistantOpen ? 'chatbot:close' : 'chatbot:open')}
       title={t(assistantOpen ? 'chatbot:close' : 'chatbot:open')}
       aria-haspopup="dialog"
