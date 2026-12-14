@@ -7,12 +7,7 @@ import { Button, IconButton } from '@/design-system/atoms'
 import { FormField } from '@/design-system/molecules'
 import { cn } from '@/utils/cn'
 import { useDialogFocus } from '../../hooks/useDialogFocus'
-import type {
-  ManagedUser,
-  PasswordResetResult,
-  SaveUserResult,
-  ScopeNode,
-} from '../../model/users.types'
+import type { ManagedUser, SaveUserResult, ScopeNode } from '../../model/users.types'
 import {
   USER_NAME_MAX_LENGTH,
   userFormSchema,
@@ -30,15 +25,18 @@ export interface UserFormDrawerProps {
   onSubmit: (values: UserFormValues) => Promise<SaveUserResult>
   /** Edit mode, active users only: shows "Deactivate user" in the footer. */
   onDeactivate?: () => void
-  /** Edit mode, active users only: emails the user a password reset link (F-05). */
-  onSendPasswordReset?: () => Promise<PasswordResetResult>
+  /**
+   * Edit mode, active users only: gives the user a new temporary password (F-05). False when it
+   * could not be saved; on success the page shows the password.
+   */
+  onResetPassword?: () => Promise<boolean>
   onClose: () => void
 }
 
 const EMPTY_FORM: UserFormValues = { name: '', email: '', scope: [] }
 
-/** Where "Send password reset link" stands: not clicked yet, on its way, or answered. */
-type ResetLinkState = 'idle' | 'sending' | PasswordResetResult
+/** Where "Generate new temporary password" stands: not clicked yet, on its way, or failed. */
+type ResetState = 'idle' | 'saving' | 'failed'
 
 export function UserFormDrawer({
   tree,
@@ -46,7 +44,7 @@ export function UserFormDrawer({
   isEmailTaken,
   onSubmit,
   onDeactivate,
-  onSendPasswordReset,
+  onResetPassword,
   onClose,
 }: UserFormDrawerProps) {
   const { t } = useTranslation('users')
@@ -54,7 +52,7 @@ export function UserFormDrawer({
   const panelRef = useRef<HTMLDivElement>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
   const titleId = useId()
-  const [resetLink, setResetLink] = useState<ResetLinkState>('idle')
+  const [resetState, setResetState] = useState<ResetState>('idle')
   const [submitFailed, setSubmitFailed] = useState(false)
   const {
     register,
@@ -75,10 +73,11 @@ export function UserFormDrawer({
   const markEmailTaken = () =>
     setError('email', { message: 'form.validation.emailTaken' }, { shouldFocus: true })
 
-  async function sendResetLink() {
-    if (!onSendPasswordReset) return
-    setResetLink('sending')
-    setResetLink(await onSendPasswordReset())
+  async function resetPassword() {
+    if (!onResetPassword) return
+    setResetState('saving')
+    // On success the page closes this drawer, so only a failure is shown here.
+    if (!(await onResetPassword())) setResetState('failed')
   }
 
   async function submit(values: UserFormValues) {
@@ -141,26 +140,21 @@ export function UserFormDrawer({
             {isEdit ? (
               <div className="flex flex-col items-center gap-1">
                 {user?.status === 'INACTIVE' ? (
-                  // An inactive account cannot get a link: the backend answers 409.
+                  // An inactive account cannot log in, so a new password would be of no use yet.
                   <p className="text-center text-xs text-text-subtle">
                     {t('form.resetPasswordInactive')}
                   </p>
                 ) : (
-                  onSendPasswordReset && (
+                  onResetPassword && (
                     <Button
                       label={t('form.resetPassword')}
                       variant="ghost"
-                      isLoading={resetLink === 'sending'}
-                      onClick={() => void sendResetLink()}
+                      isLoading={resetState === 'saving'}
+                      onClick={() => void resetPassword()}
                     />
                   )
                 )}
-                {resetLink === 'sent' && (
-                  <p role="status" className="text-center text-xs text-feedback-success-text">
-                    {t('form.resetPasswordSent', { email: user?.email })}
-                  </p>
-                )}
-                {resetLink === 'failed' && (
+                {resetState === 'failed' && (
                   <p role="alert" className="text-center text-xs text-feedback-danger-text">
                     {t('form.resetPasswordFailed')}
                   </p>

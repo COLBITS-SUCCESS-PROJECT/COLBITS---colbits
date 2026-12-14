@@ -45,14 +45,8 @@ export interface UpdateUserRequestDto {
   full_name?: string
   is_active?: boolean
   scopes?: ScopeAssignmentDto[]
-}
-
-/** POST /users/:id/password-reset (backend/src/password-reset). */
-export interface PasswordResetSentDto {
-  /** Address the recovery email went to: the account username. */
-  email: string
-  /** ISO time when the link stops working. */
-  expires_at: string
+  /** F-05: a new temporary password. The backend ends the user's sessions and lifts a login lock. */
+  password?: string
 }
 
 /**

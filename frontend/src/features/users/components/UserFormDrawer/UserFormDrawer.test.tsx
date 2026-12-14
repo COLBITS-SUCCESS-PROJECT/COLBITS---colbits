@@ -4,7 +4,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@/i18n'
 import { SAMPLE_SCOPE_TREE, SAMPLE_USERS } from '../../model/users.sampleData'
-import type { ManagedUser, PasswordResetResult, SaveUserResult } from '../../model/users.types'
+import type { ManagedUser, SaveUserResult } from '../../model/users.types'
 import { UserFormDrawer } from './UserFormDrawer'
 
 function renderDrawer(isEmailTaken = () => false, result: SaveUserResult = 'saved') {
@@ -118,7 +118,7 @@ describe('UserFormDrawer', () => {
 
     function renderEdit(
       onDeactivate?: () => void,
-      onSendPasswordReset?: () => Promise<PasswordResetResult>,
+      onResetPassword?: () => Promise<boolean>,
       user: ManagedUser = DIANA
     ) {
       const onSubmit = vi.fn().mockResolvedValue('saved')
@@ -129,7 +129,7 @@ describe('UserFormDrawer', () => {
           isEmailTaken={() => false}
           onSubmit={onSubmit}
           onDeactivate={onDeactivate}
-          onSendPasswordReset={onSendPasswordReset}
+          onResetPassword={onResetPassword}
           onClose={vi.fn()}
         />
       )
@@ -167,62 +167,56 @@ describe('UserFormDrawer', () => {
       })
     })
 
-    it('sends the reset link and says where it went (F-05)', async () => {
-      const onSendPasswordReset = vi.fn().mockResolvedValue('sent')
-      renderEdit(undefined, onSendPasswordReset)
+    it('asks for a new temporary password (F-05)', async () => {
+      const onResetPassword = vi.fn().mockResolvedValue(true)
+      renderEdit(undefined, onResetPassword)
 
       await userEvent.click(
-        screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+        screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
       )
 
-      expect(onSendPasswordReset).toHaveBeenCalledOnce()
-      expect(await screen.findByRole('status')).toHaveTextContent(
-        'Se envió un enlace de restablecimiento a diana.rojas@colbits.com.'
-      )
+      expect(onResetPassword).toHaveBeenCalledOnce()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     })
 
-    it('says so when the reset link could not be sent, and lets the admin try again', async () => {
-      const onSendPasswordReset = vi
-        .fn<() => Promise<PasswordResetResult>>()
-        .mockResolvedValueOnce('failed')
-        .mockResolvedValueOnce('sent')
-      renderEdit(undefined, onSendPasswordReset)
-      const button = screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+    it('says so when the new password could not be saved, and lets the admin try again', async () => {
+      const onResetPassword = vi
+        .fn<() => Promise<boolean>>()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true)
+      renderEdit(undefined, onResetPassword)
+      const button = screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
 
       await userEvent.click(button)
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'No se pudo enviar el enlace de restablecimiento. Inténtalo de nuevo.'
+        'No se pudo generar la nueva contraseña. Inténtalo de nuevo.'
       )
 
       await userEvent.click(button)
-      expect(await screen.findByRole('status')).toBeInTheDocument()
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(onResetPassword).toHaveBeenCalledTimes(2)
     })
 
-    it('disables the button while the link is being sent', async () => {
-      let finish: (result: PasswordResetResult) => void = () => {}
-      const onSendPasswordReset = vi.fn(
-        () => new Promise<PasswordResetResult>((resolve) => (finish = resolve))
-      )
-      renderEdit(undefined, onSendPasswordReset)
-      const button = screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+    it('disables the button while the new password is being saved', async () => {
+      let finish: (saved: boolean) => void = () => {}
+      const onResetPassword = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+      renderEdit(undefined, onResetPassword)
+      const button = screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
 
       await userEvent.click(button)
       expect(button).toBeDisabled()
 
-      await act(async () => finish('sent'))
+      await act(async () => finish(false))
       expect(button).toBeEnabled()
     })
 
-    it('offers no reset link for an inactive user', () => {
+    it('offers no new password for an inactive user', () => {
       renderEdit(undefined, vi.fn(), { ...DIANA, status: 'INACTIVE' })
 
       expect(
-        screen.queryByRole('button', { name: 'Enviar enlace de restablecimiento' })
+        screen.queryByRole('button', { name: 'Generar nueva contraseña temporal' })
       ).not.toBeInTheDocument()
       expect(
-        screen.getByText('Reactiva la cuenta para enviar un enlace de restablecimiento.')
+        screen.getByText('Reactiva la cuenta para generar una nueva contraseña temporal.')
       ).toBeInTheDocument()
     })
 

@@ -9,7 +9,7 @@ import {
   createUser,
   fetchScopeTree,
   fetchUsers,
-  sendPasswordResetLink,
+  setTemporaryPassword,
   setUserStatus,
   updateUser,
 } from '../api/users.api'
@@ -18,9 +18,9 @@ import { withScopeNames } from '../model/scopeTree'
 import { generateTemporaryPassword } from '../model/temporaryPassword'
 import type {
   ManagedUser,
-  PasswordResetResult,
   SaveUserResult,
   ScopeNode,
+  TemporaryPasswordResult,
   UserStatus,
 } from '../model/users.types'
 import type { UserFormValues } from '../schemas/userForm.schema'
@@ -46,8 +46,8 @@ export interface UserManagement {
   createUser: (values: UserFormValues) => Promise<CreateUserResult>
   /** F-05, F-08: changes name, email and scope; the status is kept. */
   updateUser: (userId: string, values: UserFormValues) => Promise<SaveUserResult>
-  /** F-05: emails an active consultation user a link to choose a new password. */
-  sendPasswordReset: (userId: string) => Promise<PasswordResetResult>
+  /** F-05: gives the user a new temporary password, for the administrator to share. */
+  resetPassword: (userId: string) => Promise<TemporaryPasswordResult>
   /** True when a listed user other than `exceptUserId` already has this email. */
   isEmailTaken: (email: string, exceptUserId?: string) => boolean
 }
@@ -108,7 +108,7 @@ export function useUserManagement(): UserManagement {
 
   const create = useCallback(
     async (values: UserFormValues): Promise<CreateUserResult> => {
-      // TEMPORARY until the backend generates the password and emails a link (spec Q3).
+      // The administrator shares this password with the user, who can then change it (F-05).
       const temporaryPassword = generateTemporaryPassword()
       try {
         const user = await saveNewUser({ values, password: temporaryPassword })
@@ -132,14 +132,19 @@ export function useUserManagement(): UserManagement {
     [saveUser]
   )
 
-  const { mutateAsync: sendResetLink } = useMutation({ mutationFn: sendPasswordResetLink })
-  const sendPasswordReset = useCallback(
-    (userId: string): Promise<PasswordResetResult> =>
-      sendResetLink(userId).then(
-        () => 'sent' as const,
-        () => 'failed' as const
-      ),
-    [sendResetLink]
+  const { mutateAsync: savePassword } = useMutation({
+    mutationFn: ({ userId, password }: { userId: string; password: string }) =>
+      setTemporaryPassword(userId, password),
+  })
+  const resetPassword = useCallback(
+    (userId: string): Promise<TemporaryPasswordResult> => {
+      const password = generateTemporaryPassword()
+      return savePassword({ userId, password }).then(
+        () => password,
+        () => null
+      )
+    },
+    [savePassword]
   )
 
   const isEmailTaken = useCallback(
@@ -170,7 +175,7 @@ export function useUserManagement(): UserManagement {
     setStatus,
     createUser: create,
     updateUser: update,
-    sendPasswordReset,
+    resetPassword,
     isEmailTaken,
   }
 }

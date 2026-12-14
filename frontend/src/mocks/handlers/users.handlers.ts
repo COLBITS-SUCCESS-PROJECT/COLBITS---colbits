@@ -3,7 +3,6 @@ import { http, HttpResponse } from 'msw'
 import { USERS_ENDPOINT } from '@/features/users/api/users.api'
 import type {
   CreateUserRequestDto,
-  PasswordResetSentDto,
   UpdateUserRequestDto,
   UserDto,
 } from '@/features/users/api/users.dto'
@@ -21,8 +20,6 @@ const NOT_FOUND = 404
 const CONFLICT = 409
 /** Same minimum as UsersService.validatePassword. */
 const MIN_PASSWORD_LENGTH = 6
-/** Same default as PASSWORD_RESET_LINK_MINUTES in the backend. */
-const RESET_LINK_MINUTES = 60
 
 function problem(status: number, title: string, detail: string) {
   return HttpResponse.json({ title, detail, status }, { status })
@@ -51,6 +48,8 @@ const userById = (id: unknown) => mockUsers().find((user) => String(user.id) ===
 
 const notFound = () => problem(NOT_FOUND, 'Not Found', 'User not found')
 const conflict = () => problem(CONFLICT, 'Conflict', 'Username already exists')
+const passwordTooShort = () =>
+  problem(BAD_REQUEST, 'Bad Request', 'password must be a string of at least 6 characters')
 
 export const usersHandlers = [
   http.get(
@@ -62,13 +61,7 @@ export const usersHandlers = [
     const rejected = rejectUnlessAdmin(request)
     if (rejected) return rejected
     const body = (await request.json()) as CreateUserRequestDto
-    if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) {
-      return problem(
-        BAD_REQUEST,
-        'Bad Request',
-        'password must be a string of at least 6 characters'
-      )
-    }
+    if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) return passwordTooShort()
     if (usernameTaken(body.username)) return conflict()
     const user: UserDto = {
       id: nextMockUserId(),
@@ -80,33 +73,6 @@ export const usersHandlers = [
     }
     saveMockUser(user)
     return HttpResponse.json(user, { status: CREATED })
-  }),
-
-  // Answers like backend/src/password-reset/password-reset.service.ts (sendLink); sends no email.
-  http.post(`*${USERS_ENDPOINT}/:id/password-reset`, ({ request, params }) => {
-    const rejected = rejectUnlessAdmin(request)
-    if (rejected) return rejected
-    const user = userById(params['id'])
-    if (!user) return notFound()
-    if (user.role !== 'consultation user') {
-      return problem(
-        BAD_REQUEST,
-        'Bad Request',
-        'Password reset links are only sent to consultation users'
-      )
-    }
-    if (!user.is_active) {
-      return problem(
-        CONFLICT,
-        'Conflict',
-        'The account is inactive: reactivate it before sending a password reset link'
-      )
-    }
-    const sent: PasswordResetSentDto = {
-      email: user.username,
-      expires_at: new Date(Date.now() + RESET_LINK_MINUTES * 60_000).toISOString(),
-    }
-    return HttpResponse.json(sent)
   }),
 
   http.patch(`*${USERS_ENDPOINT}/:id/deactivate`, ({ request, params }) => {
@@ -125,6 +91,10 @@ export const usersHandlers = [
     const user = userById(params['id'])
     if (!user) return notFound()
     const body = (await request.json()) as UpdateUserRequestDto
+    // F-05: a new temporary password is only checked; the mock users keep no password.
+    if (body.password !== undefined && body.password.length < MIN_PASSWORD_LENGTH) {
+      return passwordTooShort()
+    }
     if (body.username !== undefined && usernameTaken(body.username, user.id)) return conflict()
     const saved: UserDto = {
       ...user,

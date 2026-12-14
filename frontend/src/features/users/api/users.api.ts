@@ -2,12 +2,7 @@
 import { httpClient } from '@/services/http/httpClient'
 import type { ManagedUser, ScopeNode, UserStatus } from '../model/users.types'
 import type { UserFormValues } from '../schemas/userForm.schema'
-import type {
-  NetworkNodesResponseDto,
-  PasswordResetSentDto,
-  UpdateUserRequestDto,
-  UserDto,
-} from './users.dto'
+import type { NetworkNodesResponseDto, UpdateUserRequestDto, UserDto } from './users.dto'
 import {
   toCreateUserRequest,
   toManagedUser,
@@ -72,11 +67,12 @@ export async function setUserStatus(userId: string, status: UserStatus): Promise
 }
 
 /**
- * F-05: emails the user a link to choose a new password (active consultation users only). Earlier
- * links stop working. 409 for an inactive account, 503 when the email could not be sent.
+ * F-05: gives the user a new temporary password, which the administrator shares with them. The
+ * old password and every open session of the user stop working.
  */
-export async function sendPasswordResetLink(userId: string): Promise<PasswordResetSentDto> {
-  return httpClient<PasswordResetSentDto>(`${userPath(userId)}/password-reset`, {
-    method: 'POST',
+export async function setTemporaryPassword(userId: string, password: string): Promise<void> {
+  await httpClient<UserDto>(userPath(userId), {
+    method: 'PATCH',
+    body: { password } satisfies UpdateUserRequestDto,
   })
 }

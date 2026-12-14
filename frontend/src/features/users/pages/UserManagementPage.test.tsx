@@ -14,7 +14,6 @@ import { UserManagementPage } from './UserManagementPage'
 
 const ADMIN: AuthUser = { id: '1', name: 'Admin', email: 'admin@colbits.com', role: 'ADMIN' }
 const SERVER_ERROR = 500
-const SERVICE_UNAVAILABLE = 503
 
 const row = (name: string) => screen.getByRole('listitem', { name })
 
@@ -180,43 +179,50 @@ describe('UserManagementPage', () => {
     expect(screen.queryByRole('button', { name: 'Desactivar usuario' })).not.toBeInTheDocument()
   })
 
-  it('sends a password reset link from the edit drawer and confirms it (F-05)', async () => {
+  it('generates a new temporary password from the edit drawer and shows it once (F-05)', async () => {
     await renderPage()
 
     await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
     const drawer = screen.getByRole('dialog', { name: 'Editar usuario' })
     await userEvent.click(
-      within(drawer).getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+      within(drawer).getByRole('button', { name: 'Generar nueva contraseña temporal' })
     )
 
-    expect(await within(drawer).findByRole('status')).toHaveTextContent(
-      'Se envió un enlace de restablecimiento a laura.gomez@colbits.com.'
+    const passwordDialog = await screen.findByRole('dialog', { name: 'Nueva contraseña temporal' })
+    expect(screen.queryByRole('dialog', { name: 'Editar usuario' })).not.toBeInTheDocument()
+    expect(passwordDialog).toHaveAccessibleDescription(/Laura Gómez \(laura\.gomez@colbits\.com\)/)
+    expect(within(passwordDialog).getByLabelText('Contraseña temporal').textContent).toHaveLength(
+      16
     )
+    await userEvent.click(within(passwordDialog).getByRole('button', { name: 'Listo' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('says so when the reset email could not be sent', async () => {
+  it('keeps the drawer open and says so when the new password could not be saved', async () => {
     server.use(
-      http.post(`*${USERS_ENDPOINT}/:id/password-reset`, () =>
-        HttpResponse.json({}, { status: SERVICE_UNAVAILABLE })
-      )
+      http.patch(`*${USERS_ENDPOINT}/:id`, () => HttpResponse.json({}, { status: SERVER_ERROR }))
     )
     await renderPage()
 
     await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Generar nueva contraseña temporal' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'No se pudo enviar el enlace de restablecimiento. Inténtalo de nuevo.'
+      'No se pudo generar la nueva contraseña. Inténtalo de nuevo.'
     )
+    expect(screen.getByRole('dialog', { name: 'Editar usuario' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', { name: 'Nueva contraseña temporal' })
+    ).not.toBeInTheDocument()
   })
 
-  it('offers no reset link to an inactive user', async () => {
+  it('offers no new password to an inactive user', async () => {
     await renderPage()
 
     await userEvent.click(screen.getByRole('button', { name: 'Editar a Diana Rojas' }))
 
     expect(
-      screen.queryByRole('button', { name: 'Enviar enlace de restablecimiento' })
+      screen.queryByRole('button', { name: 'Generar nueva contraseña temporal' })
     ).not.toBeInTheDocument()
   })
 

@@ -16,7 +16,6 @@ import { useUserManagement } from './useUserManagement'
 
 const ADMIN: AuthUser = { id: '1', name: 'Admin', email: 'admin@colbits.com', role: 'ADMIN' }
 const SERVER_ERROR = 500
-const SERVICE_UNAVAILABLE = 503
 
 const NEW_USER: UserFormValues = {
   name: 'Paula Ríos',
@@ -165,35 +164,32 @@ describe('useUserManagement', () => {
     })
   })
 
-  it('sends a password reset link to an active consultation user (F-05)', async () => {
-    let requestedPath = ''
-    server.events.on('request:start', ({ request }) => {
-      if (request.method === 'POST') requestedPath = new URL(request.url).pathname
+  it('gives a user a new generated temporary password (F-05)', async () => {
+    let request: { path: string; body: unknown } | null = null
+    server.events.on('request:start', async ({ request: sent }) => {
+      if (sent.method === 'PATCH') {
+        request = { path: new URL(sent.url).pathname, body: await sent.clone().json() }
+      }
     })
     const { result } = await renderReady()
 
+    let password: string | null = null
     await act(async () => {
-      expect(await result.current.sendPasswordReset('3')).toBe('sent')
+      password = await result.current.resetPassword('3')
     })
-    expect(requestedPath).toBe(`${USERS_ENDPOINT}/3/password-reset`)
+    expect(password).toHaveLength(16)
+    expect(request).toEqual({ path: `${USERS_ENDPOINT}/3`, body: { password } })
     server.events.removeAllListeners()
   })
 
-  it.each([
-    ['the account is inactive (409)', '5', undefined],
-    ['the email could not be sent (503)', '3', SERVICE_UNAVAILABLE],
-  ])('reports a failed reset link when %s', async (_label, userId, status) => {
-    if (status) {
-      server.use(
-        http.post(`*${USERS_ENDPOINT}/:id/password-reset`, () =>
-          HttpResponse.json({ message: 'The password reset email could not be sent' }, { status })
-        )
-      )
-    }
+  it('reports a failed new password', async () => {
+    server.use(
+      http.patch(`*${USERS_ENDPOINT}/:id`, () => HttpResponse.json({}, { status: SERVER_ERROR }))
+    )
     const { result } = await renderReady()
 
     await act(async () => {
-      expect(await result.current.sendPasswordReset(userId)).toBe('failed')
+      expect(await result.current.resetPassword('3')).toBeNull()
     })
   })
 

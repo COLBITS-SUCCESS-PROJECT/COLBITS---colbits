@@ -14,11 +14,12 @@ import type { UserFormValues } from '../schemas/userForm.schema'
 /** Which form is open: `user: null` creates a new user, a user edits that one. */
 type DrawerState = { user: ManagedUser | null } | null
 
-/** Shown with the form values: the backend does not store the full name yet. */
-interface CreatedUser {
+/** A temporary password to share: for a new user, or a new one for an existing user (F-05, F-07). */
+interface SharedPassword {
   name: string
   email: string
   temporaryPassword: string
+  reason: 'created' | 'reset'
 }
 
 export function UserManagementPage() {
@@ -31,17 +32,17 @@ export function UserManagementPage() {
     setStatus,
     createUser,
     updateUser,
-    sendPasswordReset,
+    resetPassword,
     isEmailTaken,
   } = useUserManagement()
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [userToDeactivate, setUserToDeactivate] = useState<ManagedUser | null>(null)
-  const [createdUser, setCreatedUser] = useState<CreatedUser | null>(null)
+  const [sharedPassword, setSharedPassword] = useState<SharedPassword | null>(null)
   /** Name of the user whose status could not be changed. */
   const [statusErrorName, setStatusErrorName] = useState<string | null>(null)
   const cancelDeactivation = useCallback(() => setUserToDeactivate(null), [])
   const closeDrawer = useCallback(() => setDrawer(null), [])
-  const closePassword = useCallback(() => setCreatedUser(null), [])
+  const closePassword = useCallback(() => setSharedPassword(null), [])
   const editedUser = drawer?.user ?? null
 
   async function changeStatus(user: ManagedUser, next: UserStatus) {
@@ -69,12 +70,22 @@ export function UserManagementPage() {
     const outcome = await createUser(values)
     if (outcome.result !== 'saved') return outcome.result
     setDrawer(null)
-    setCreatedUser({
+    setSharedPassword({
       name: values.name,
       email: outcome.user.email,
       temporaryPassword: outcome.temporaryPassword,
+      reason: 'created',
     })
     return 'saved'
+  }
+
+  /** "Generate new temporary password" in the edit drawer: on success, close it and show the password. */
+  async function resetFromDrawer(user: ManagedUser): Promise<boolean> {
+    const temporaryPassword = await resetPassword(user.id)
+    if (temporaryPassword === null) return false
+    setDrawer(null)
+    setSharedPassword({ name: user.name, email: user.email, temporaryPassword, reason: 'reset' })
+    return true
   }
 
   /** "Deactivate user" in the edit drawer: close the form, then ask for confirmation. */
@@ -125,8 +136,8 @@ export function UserManagementPage() {
           onDeactivate={
             editedUser?.status === 'ACTIVE' ? () => deactivateFromDrawer(editedUser) : undefined
           }
-          onSendPasswordReset={
-            editedUser?.status === 'ACTIVE' ? () => sendPasswordReset(editedUser.id) : undefined
+          onResetPassword={
+            editedUser?.status === 'ACTIVE' ? () => resetFromDrawer(editedUser) : undefined
           }
           onClose={closeDrawer}
         />
@@ -138,11 +149,12 @@ export function UserManagementPage() {
           onCancel={cancelDeactivation}
         />
       )}
-      {createdUser && (
+      {sharedPassword && (
         <TemporaryPasswordDialog
-          userName={createdUser.name}
-          email={createdUser.email}
-          password={createdUser.temporaryPassword}
+          userName={sharedPassword.name}
+          email={sharedPassword.email}
+          password={sharedPassword.temporaryPassword}
+          reason={sharedPassword.reason}
           onClose={closePassword}
         />
       )}
