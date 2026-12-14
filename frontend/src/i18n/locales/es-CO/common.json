@@ -11,7 +11,8 @@
     "open": "Abrir menú de navegación",
     "close": "Cerrar menú de navegación",
     "collapse": "Contraer menú",
-    "expand": "Expandir menú"
+    "expand": "Expandir menú",
+    "resize": "Ajustar ancho del menú: arrastra o usa las flechas"
   },
   "role": {
     "ADMIN": "Administrador",

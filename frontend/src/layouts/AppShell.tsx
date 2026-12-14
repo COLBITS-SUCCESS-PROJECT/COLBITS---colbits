@@ -76,6 +76,8 @@ export function AppShell() {
   const language = useLanguage()
   const sidebarCollapsed = useUiPreferencesStore((state) => state.sidebarCollapsed)
   const setSidebarCollapsed = useUiPreferencesStore((state) => state.setSidebarCollapsed)
+  const sidebarWidth = useUiPreferencesStore((state) => state.sidebarWidth)
+  const setSidebarWidth = useUiPreferencesStore((state) => state.setSidebarWidth)
 
   const visibleSections = SECTIONS.filter(
     (entry) => !entry.roles || (user !== null && entry.roles.includes(user.role))
@@ -124,7 +126,12 @@ export function AppShell() {
         isCollapsed={sidebarCollapsed}
         collapseLabel={t('nav.collapse')}
         expandLabel={t('nav.expand')}
-        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        onToggleCollapse={() =>
+          setSidebarCollapsed(!useUiPreferencesStore.getState().sidebarCollapsed)
+        }
+        width={sidebarWidth}
+        onResize={setSidebarWidth}
+        resizeLabel={t('nav.resize')}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar

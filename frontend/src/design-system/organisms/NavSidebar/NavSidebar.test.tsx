@@ -1,6 +1,6 @@
 /** Unit tests for the NavSidebar organism. */
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { NavSidebar, type NavSidebarProps } from './NavSidebar'
@@ -139,6 +139,106 @@ describe('NavSidebar', () => {
       expect(screen.getByRole('img', { name: 'Colbits' })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Expandir menú' })).not.toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Reportes' })).not.toHaveAttribute('title')
+    })
+  })
+
+  describe('resizable by dragging its edge', () => {
+    const resizeProps = { resizeLabel: 'Ajustar ancho del menú' }
+    const captureMethods = [
+      'setPointerCapture',
+      'releasePointerCapture',
+      'hasPointerCapture',
+    ] as const
+    const original = captureMethods.map((name) => HTMLElement.prototype[name])
+
+    // jsdom has neither PointerEvent nor pointer capture; the sidebar's left edge is at x = 0 there.
+    beforeEach(() => {
+      vi.stubGlobal(
+        'PointerEvent',
+        class extends MouseEvent {
+          readonly pointerId: number
+          constructor(type: string, init: PointerEventInit = {}) {
+            super(type, init)
+            this.pointerId = init.pointerId ?? 0
+          }
+        }
+      )
+      HTMLElement.prototype.setPointerCapture = vi.fn()
+      HTMLElement.prototype.releasePointerCapture = vi.fn()
+      HTMLElement.prototype.hasPointerCapture = vi.fn(() => true)
+    })
+    afterEach(() => {
+      vi.unstubAllGlobals()
+      captureMethods.forEach((name, index) => {
+        Object.assign(HTMLElement.prototype, { [name]: original[index] })
+      })
+    })
+
+    function drag(handle: HTMLElement, toX: number) {
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 240 })
+      fireEvent.pointerMove(handle, { pointerId: 1, clientX: toX })
+      fireEvent.pointerUp(handle, { pointerId: 1, clientX: toX })
+    }
+
+    it('follows the pointer within the allowed widths', () => {
+      const onResize = vi.fn()
+      renderSidebar({ ...resizeProps, onResize, onToggleCollapse: vi.fn(), width: 240 })
+      const handle = screen.getByRole('separator', { name: 'Ajustar ancho del menú' })
+      expect(handle).toHaveAttribute('aria-valuenow', '240')
+
+      drag(handle, 320)
+      expect(onResize).toHaveBeenLastCalledWith(320)
+      drag(handle, 900)
+      expect(onResize).toHaveBeenLastCalledWith(400)
+    })
+
+    it('collapses when dragged far left, and expands when dragged out of the rail', () => {
+      const onToggleCollapse = vi.fn()
+      const onResize = vi.fn()
+      renderSidebar({ ...resizeProps, onResize, onToggleCollapse })
+
+      drag(screen.getByRole('separator'), 60)
+
+      expect(onToggleCollapse).toHaveBeenCalledOnce()
+      expect(onResize).not.toHaveBeenCalled()
+    })
+
+    it('toggles on double click and resizes with the arrow keys', async () => {
+      const onToggleCollapse = vi.fn()
+      const onResize = vi.fn()
+      renderSidebar({ ...resizeProps, onResize, onToggleCollapse, width: 240 })
+      const handle = screen.getByRole('separator')
+
+      await userEvent.dblClick(handle)
+      expect(onToggleCollapse).toHaveBeenCalledOnce()
+
+      handle.focus()
+      await userEvent.keyboard('{ArrowRight}')
+      expect(onResize).toHaveBeenLastCalledWith(256)
+      await userEvent.keyboard('{ArrowLeft}')
+      expect(onResize).toHaveBeenLastCalledWith(224)
+    })
+
+    it('collapses with the left arrow at the minimum width', async () => {
+      const onToggleCollapse = vi.fn()
+      renderSidebar({ ...resizeProps, onResize: vi.fn(), onToggleCollapse, width: 200 })
+
+      screen.getByRole('separator').focus()
+      await userEvent.keyboard('{ArrowLeft}')
+
+      expect(onToggleCollapse).toHaveBeenCalledOnce()
+    })
+
+    it('has no handle on mobile', () => {
+      renderSidebar({
+        ...resizeProps,
+        onResize: vi.fn(),
+        onToggleCollapse: vi.fn(),
+        isMobile: true,
+        isMobileOpen: true,
+      })
+
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument()
     })
   })
 })

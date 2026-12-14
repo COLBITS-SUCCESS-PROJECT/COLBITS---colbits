@@ -46,6 +46,7 @@ describe('AppShell', () => {
     useDataFreshnessStore.getState().reset()
     resetRevokedTokens()
     useUiPreferencesStore.getState().setSidebarCollapsed(false)
+    useUiPreferencesStore.setState({ sidebarWidth: undefined })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -99,6 +100,17 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Monitoreo en vivo' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Expandir menú' }))
     expect(useUiPreferencesStore.getState().sidebarCollapsed).toBe(false)
+  })
+
+  it('remembers the sidebar width set from its resize handle', async () => {
+    renderShellAt(ROUTES.dashboard)
+
+    screen
+      .getByRole('separator', { name: 'Ajustar ancho del menú: arrastra o usa las flechas' })
+      .focus()
+    await userEvent.keyboard('{ArrowRight}')
+
+    expect(useUiPreferencesStore.getState().sidebarWidth).toBe(256)
   })
 
   it('updates the page and the top bar title when a sidebar link is clicked', async () => {
