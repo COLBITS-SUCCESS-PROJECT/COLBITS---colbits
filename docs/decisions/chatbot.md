@@ -5,7 +5,7 @@
 | ID | SPEC-CHAT |
 | Historia | As a consultation user, I want a chat that answers in Spanish from a fixed set of questions about my part of the network, so that I get answers without going through every view. |
 | Versión | 1.2 · 14 dic 2026 |
-| Estado | En implementación. Revisión de viabilidad superada (sección 11.1, resultados en 11.1.1) |
+| Estado | Implementado (v1.2). Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
 | Alcance | Backend (`ChatModule`: interpretación de la pregunta, consultas, exportación XLSX) y frontend (`features/chatbot`: conversación real en lugar de la vista previa) |
 | Presupuesto | **6 horas** de vibe coding supervisado con Claude Code. Hay una revisión de viabilidad a los 30 min (sección 11): si no se pasa, la historia no se hace |
 | Requisitos cubiertos | F-81, F-84, F-86, F-87, F-88 · parcial: F-82, F-89 · RF-IA-01, RF-IA-04, RF-IA-06, RF-IA-07, RF-IA-08 (sin botón al mapa) · parcial: RF-IA-02 |
