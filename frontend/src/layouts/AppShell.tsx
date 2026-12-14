@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapAssistantAnchor } from '@/hooks/mapAssistantAnchor'
 import { ChatbotWindow } from '@/features/chatbot/components/ChatbotWindow'
+import { ChangePasswordDialog } from '@/features/auth'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -53,6 +54,7 @@ export function AppShell() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const [mapAnchor, setMapAnchor] = useState<HTMLDivElement | null>(null)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false)
   const assistantLauncher = useRef<HTMLButtonElement>(null)
   const showAssistant = import.meta.env.DEV && Boolean(user)
   const closeAssistant = () => {
@@ -60,6 +62,13 @@ export function AppShell() {
     assistantLauncher.current?.focus()
   }
   const closeMobileNav = useCallback(() => setIsMobileNavOpen(false), [])
+  // F-05: every signed-in user can replace their password (e.g. the temporary one) in a dialog
+  // that floats over the current page, so the map stays where it was.
+  const openChangePassword = useCallback(() => {
+    setIsMobileNavOpen(false)
+    setIsChangePasswordOpen(true)
+  }, [])
+  const closeChangePassword = useCallback(() => setIsChangePasswordOpen(false), [])
 
   useEffect(() => {
     if (!isMobileViewport) setIsMobileNavOpen(false)
@@ -67,6 +76,8 @@ export function AppShell() {
   const language = useLanguage()
   const sidebarCollapsed = useUiPreferencesStore((state) => state.sidebarCollapsed)
   const setSidebarCollapsed = useUiPreferencesStore((state) => state.setSidebarCollapsed)
+  const sidebarWidth = useUiPreferencesStore((state) => state.sidebarWidth)
+  const setSidebarWidth = useUiPreferencesStore((state) => state.setSidebarWidth)
 
   const visibleSections = SECTIONS.filter(
     (entry) => !entry.roles || (user !== null && entry.roles.includes(user.role))
@@ -106,6 +117,8 @@ export function AppShell() {
         user={user ? { name: user.name, roleLabel: t(`role.${user.role}`) } : null}
         logoutLabel={t('nav.logout')}
         onLogout={handleLogout}
+        changePasswordLabel={t('nav.changePassword')}
+        onChangePassword={openChangePassword}
         closeLabel={t('nav.close')}
         isMobile={isMobileViewport}
         isMobileOpen={!isMobileViewport || isMobileNavOpen}
@@ -113,7 +126,12 @@ export function AppShell() {
         isCollapsed={sidebarCollapsed}
         collapseLabel={t('nav.collapse')}
         expandLabel={t('nav.expand')}
-        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        onToggleCollapse={() =>
+          setSidebarCollapsed(!useUiPreferencesStore.getState().sidebarCollapsed)
+        }
+        width={sidebarWidth}
+        onResize={setSidebarWidth}
+        resizeLabel={t('nav.resize')}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
@@ -140,7 +158,14 @@ export function AppShell() {
               label={language.label}
             />
           }
-          user={user ? { name: user.name } : null}
+          user={user ? { name: user.name, roleLabel: t(`role.${user.role}`) } : null}
+          userMenu={{
+            label: t('nav.userMenu'),
+            changePasswordLabel: t('nav.changePassword'),
+            onChangePassword: openChangePassword,
+            logoutLabel: t('nav.logout'),
+            onLogout: handleLogout,
+          }}
           menuLabel={t('nav.open')}
           onMenuClick={() => setIsMobileNavOpen(true)}
           menuExpanded={isMobileNavOpen}
@@ -168,6 +193,7 @@ export function AppShell() {
           )}
         </div>
       </div>
+      {isChangePasswordOpen && user && <ChangePasswordDialog onClose={closeChangePassword} />}
     </div>
   )
 }

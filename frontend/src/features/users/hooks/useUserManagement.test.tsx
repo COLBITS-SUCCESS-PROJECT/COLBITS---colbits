@@ -239,6 +239,35 @@ describe('useUserManagement', () => {
     })
   })
 
+  it('gives a user a new generated temporary password (F-05)', async () => {
+    let request: { path: string; body: unknown } | null = null
+    server.events.on('request:start', async ({ request: sent }) => {
+      if (sent.method === 'PATCH') {
+        request = { path: new URL(sent.url).pathname, body: await sent.clone().json() }
+      }
+    })
+    const { result } = await renderReady()
+
+    let password: string | null = null
+    await act(async () => {
+      password = await result.current.resetPassword('3')
+    })
+    expect(password).toHaveLength(16)
+    expect(request).toEqual({ path: `${USERS_ENDPOINT}/3`, body: { password } })
+    server.events.removeAllListeners()
+  })
+
+  it('reports a failed new password', async () => {
+    server.use(
+      http.patch(`*${USERS_ENDPOINT}/:id`, () => HttpResponse.json({}, { status: SERVER_ERROR }))
+    )
+    const { result } = await renderReady()
+
+    await act(async () => {
+      expect(await result.current.resetPassword('3')).toBeNull()
+    })
+  })
+
   it('is in error when the users cannot be loaded, and loads them on retry', async () => {
     server.use(
       http.get(`*${USERS_ENDPOINT}`, () => HttpResponse.json({}, { status: SERVER_ERROR }), {

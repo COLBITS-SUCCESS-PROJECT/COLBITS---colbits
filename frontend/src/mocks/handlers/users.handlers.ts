@@ -56,6 +56,8 @@ const userById = (id: unknown) => mockUsers().find((user) => String(user.id) ===
 
 const notFound = () => problem(NOT_FOUND, 'Not Found', 'User not found')
 const conflict = () => problem(CONFLICT, 'Conflict', 'Username already exists')
+const passwordTooShort = () =>
+  problem(BAD_REQUEST, 'Bad Request', 'password must be a string of at least 6 characters')
 const invalidFullName = () =>
   problem(
     BAD_REQUEST,
@@ -73,13 +75,7 @@ export const usersHandlers = [
     const rejected = rejectUnlessAdmin(request)
     if (rejected) return rejected
     const body = (await request.json()) as CreateUserRequestDto
-    if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) {
-      return problem(
-        BAD_REQUEST,
-        'Bad Request',
-        'password must be a string of at least 6 characters'
-      )
-    }
+    if ((body.password ?? '').length < MIN_PASSWORD_LENGTH) return passwordTooShort()
     const fullName = validFullName(body.full_name)
     if (fullName === null) return invalidFullName()
     if (usernameTaken(body.username)) return conflict()
@@ -111,6 +107,10 @@ export const usersHandlers = [
     const user = userById(params['id'])
     if (!user) return notFound()
     const body = (await request.json()) as UpdateUserRequestDto
+    // F-05: a new temporary password is only checked; the mock users keep no password.
+    if (body.password !== undefined && body.password.length < MIN_PASSWORD_LENGTH) {
+      return passwordTooShort()
+    }
     // SCRUM-340: optional, but once sent it must be a valid name (it cannot clear the stored one).
     const fullName = body.full_name === undefined ? undefined : validFullName(body.full_name)
     if (fullName === null) return invalidFullName()

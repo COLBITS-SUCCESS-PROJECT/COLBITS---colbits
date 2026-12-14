@@ -90,7 +90,7 @@ export class UsersController {
     summary:
       'Modify an existing user account or its scope assignments (US19 · F-03, F-05, F-08, F-09).',
     description:
-      "A user's role cannot be changed: a body with a `role` field is rejected with 400, even when it repeats the current role (F-03). full_name is optional; when sent it replaces the stored name and cannot clear it: a null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400 (SCRUM-304). Rejects deactivating the last active Colbits administrator (CU-06 flow 2a).",
+      "A user's role cannot be changed: a body with a `role` field is rejected with 400, even when it repeats the current role (F-03). full_name is optional; when sent it replaces the stored name and cannot clear it: a null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400 (SCRUM-304). Rejects deactivating the last active Colbits administrator (CU-06 flow 2a). A `password` sets a new temporary password that the administrator shares with the user (F-05): every open session of the user ends and a lock from failed logins is lifted.",
   })
   @ApiOkResponse({ type: UserResponseDto })
   @ApiBadRequestResponse({ type: ErrorResponseDto })

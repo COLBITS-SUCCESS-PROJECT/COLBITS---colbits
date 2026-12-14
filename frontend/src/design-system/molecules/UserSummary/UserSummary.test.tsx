@@ -33,6 +33,28 @@ describe('UserSummary', () => {
     expect(onLogout).toHaveBeenCalledTimes(1)
   })
 
+  it('offers change password only with a handler (F-05)', async () => {
+    const onChangePassword = vi.fn()
+    const { rerender } = render(
+      <UserSummary name="Monica C." roleLabel="x" logoutLabel="Cerrar sesión" onLogout={vi.fn()} />
+    )
+    expect(screen.queryByRole('button', { name: 'Cambiar contraseña' })).not.toBeInTheDocument()
+
+    rerender(
+      <UserSummary
+        name="Monica C."
+        roleLabel="x"
+        logoutLabel="Cerrar sesión"
+        onLogout={vi.fn()}
+        changePasswordLabel="Cambiar contraseña"
+        onChangePassword={onChangePassword}
+      />
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    expect(onChangePassword).toHaveBeenCalledTimes(1)
+  })
+
   it('uses the photo when avatarUrl is given', () => {
     const { container } = render(
       <UserSummary

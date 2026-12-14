@@ -45,6 +45,8 @@ export interface UpdateUserRequestDto {
   full_name?: string
   is_active?: boolean
   scopes?: ScopeAssignmentDto[]
+  /** F-05: a new temporary password. The backend ends the user's sessions and lifts a login lock. */
+  password?: string
 }
 
 /**

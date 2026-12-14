@@ -154,7 +154,7 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
     expect(text).toContain('Two-phase 1 (50 %)');
   });
 
-  it('declares an active minimum-duration filter in the header and the indicators rule', async () => {
+  it('declares an active minimum-duration filter in the header and both section rules', async () => {
     const text = printed(
       (
         await pdf('node1', {
@@ -166,10 +166,12 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
     );
 
     expect(text).toContain('Minimum duration filter Active (15 minutes)');
-    expect(text).toContain('Minimum-duration filter: applied.');
-    // Fault B (10 min) is filtered from the indicators, not from the charts.
+    expect(text.split('Minimum-duration filter: applied.')).toHaveLength(3);
+    // Fault B (10 min, single-phase) is filtered from the indicators and the charts, as on screen (F-54).
     expect(text).toContain('Total faults 1');
-    expect(text).toContain('Fuse faults (2)');
+    expect(text).toContain('Fuse faults (1)');
+    expect(text).toContain('Two-phase 1 (100 %)');
+    expect(text).not.toContain('Single-phase 1');
   });
 
   it('restricts a single-fuse user to that fuse (F-80, F-10)', async () => {

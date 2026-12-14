@@ -1,17 +1,19 @@
 /**
- * TemporaryPasswordDialog organism — shows the new user's temporary password once, so the
- * administrator can share it (F-07). Not in Figma.
- * TEMPORARY: remove once the backend emails a set-password link instead (spec Q3).
+ * TemporaryPasswordDialog organism — shows a temporary password once, so the administrator can
+ * share it: for a new user (F-07) or for one who lost theirs (F-05). The user can then change it.
+ * Not in Figma.
  */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Icon } from '@/design-system/atoms'
-import { useDialogFocus } from '../../hooks/useDialogFocus'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 
 export interface TemporaryPasswordDialogProps {
   userName: string
   email: string
   password: string
+  /** Why the password exists: a new account, or a new password for an existing one. */
+  reason?: 'created' | 'reset'
   onClose: () => void
 }
 
@@ -21,6 +23,7 @@ export function TemporaryPasswordDialog({
   userName,
   email,
   password,
+  reason = 'created',
   onClose,
 }: TemporaryPasswordDialogProps) {
   const { t } = useTranslation('users')
@@ -56,7 +59,7 @@ export function TemporaryPasswordDialog({
           <Icon name="shield" size="xl" />
         </span>
         <h2 id={titleId} className="text-lg font-bold text-text-heading">
-          {t('password.title')}
+          {t(reason === 'reset' ? 'password.resetTitle' : 'password.title')}
         </h2>
         <p id={descriptionId} className="text-label text-text-secondary">
           {t('password.description', { name: userName, email })}

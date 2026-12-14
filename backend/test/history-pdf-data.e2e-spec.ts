@@ -191,6 +191,31 @@ describe('History PDF report data (SCRUM-329 · F-77, F-79, F-80)', () => {
     );
   });
 
+  it('applies the minimum-duration filter to the charts as GET /history does, voltage alarms untouched (F-54)', async () => {
+    // Node 1: fault A lasts 30 min (10:00-10:30, two-phase), fault B 10 min (14:00-14:10, single-phase).
+    const data = await pdfData('node1', {
+      minDurationFilter: true,
+      minDurationMinutes: 15,
+    });
+    const http = await getHistory('node1', {
+      from: FROM.toISOString(),
+      to: new Date(TO.getTime() + 1).toISOString(),
+      min_duration_filter: 'true',
+      min_duration_minutes: '15',
+    });
+    expect(http.status).toBe(200);
+
+    expect(data.charts.totals).toEqual({ fuse_faults: 1, voltage_alarms: 3 });
+    expect(data.charts.phase_distribution).toEqual({ ...NONE, two_phase: 1 });
+    expect(data.charts.totals).toEqual(http.body.totals);
+    expect(data.charts.series).toEqual(http.body.series);
+    expect(data.charts.phase_distribution).toEqual(
+      http.body.phase_distribution,
+    );
+    expect(data.charts.rules.minimum_duration_filter_applied).toBe(true);
+    expect(data.indicators.rules.minimum_duration_filter_applied).toBe(true);
+  });
+
   it('keeps the indicators exactly as the CSV/XLSX report data builds them', async () => {
     const data = await pdfData('node1');
     const report = await reports.build(

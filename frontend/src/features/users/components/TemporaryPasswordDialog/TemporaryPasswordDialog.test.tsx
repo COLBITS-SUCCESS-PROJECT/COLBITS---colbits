@@ -1,4 +1,4 @@
-/** Unit tests for the TemporaryPasswordDialog organism (F-07, temporary until the backend emails a link). */
+/** Unit tests for the TemporaryPasswordDialog organism (F-05, F-07). */
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -27,6 +27,20 @@ describe('TemporaryPasswordDialog', () => {
     expect(screen.getByLabelText('Contraseña temporal')).toHaveTextContent('Ab3$kLmN9pQr7tUv')
     expect(screen.getByText(/Solo se muestra esta vez/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copiar contraseña' })).toHaveFocus()
+  })
+
+  it('names a new password for an existing user as such', () => {
+    render(
+      <TemporaryPasswordDialog
+        userName="Paula Ríos"
+        email="paula@colbits.com"
+        password="Ab3$kLmN9pQr7tUv"
+        reason="reset"
+        onClose={vi.fn()}
+      />
+    )
+
+    expect(screen.getByRole('dialog', { name: 'Nueva contraseña temporal' })).toBeInTheDocument()
   })
 
   it('copies the password to the clipboard and says so', async () => {

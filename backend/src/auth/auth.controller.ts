@@ -10,7 +10,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiBearerAuth,
+  ApiTooManyRequestsResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
@@ -19,6 +21,7 @@ import {
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import {
   LoginResponseDto,
@@ -76,6 +79,31 @@ export class AuthController {
       message: 'Access granted! You are inside the protected route.',
       user: req['user'],
     };
+  }
+
+  @Post('change-password')
+  @UseGuards(AuthGuard)
+  @HttpCode(HttpStatus.OK)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Change the password of the signed-in account (F-05, NF-04).',
+    description:
+      'Any role. Checks current_password, stores new_password (8 to 72 bytes, different from the current one) as a salted bcrypt hash, and closes every session of the account, this one included: the user logs in again with the new password. A wrong current_password is a 400 (not 401) and counts as a failed login: after 5 in a row the account is locked (NF-05) and this endpoint answers 429.',
+  })
+  @ApiOkResponse({ type: LogoutResponseDto, description: 'Password changed.' })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description:
+      'current_password missing or wrong, or new_password too short, too long or equal to the current one.',
+  })
+  @ApiUnauthorizedResponse({ type: ErrorResponseDto })
+  @ApiTooManyRequestsResponse({ type: ErrorResponseDto })
+  changePassword(@Req() req: any, @Body() body: ChangePasswordDto) {
+    return this.authService.changePassword(
+      req.user?.sub,
+      body?.current_password,
+      body?.new_password,
+    );
   }
 
   // SCRUM-147 / F-11: Logout endpoint

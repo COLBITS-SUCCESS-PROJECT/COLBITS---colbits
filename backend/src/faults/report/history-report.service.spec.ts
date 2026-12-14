@@ -51,6 +51,7 @@ const INDICATORS = {
 
 const HISTORY = {
   interval: 'day',
+  minimum_duration_filter: { active: false, threshold_minutes: 1, threshold_seconds: 60 },
   totals: { fuse_faults: 1, voltage_alarms: 2 },
   series: [],
   phase_distribution: { single_phase: 1, two_phase: 0, three_phase: 0, unclassified: 0 },
@@ -373,6 +374,8 @@ describe('HistoryReportService.buildPdfData (SCRUM-329 · F-77, F-79, F-80)', ()
         to: new Date(TO.getTime() + 1),
         interval: 'day',
         selection: { zoneIds: [], substationIds: [], circuitIds: [7], nodes: [] },
+        minDurationFilter: false,
+        minDurationMinutes: undefined,
       },
       NOW,
     );
@@ -385,6 +388,23 @@ describe('HistoryReportService.buildPdfData (SCRUM-329 · F-77, F-79, F-80)', ()
       to: toBogotaIso(new Date(TO.getTime() + 1)),
       to_inclusive: false,
     });
+  });
+
+  it('passes the minimum-duration filter of the report to the charts (F-54)', async () => {
+    const { service, historyService } = setup({ filterName: 'Circuit 7' });
+
+    await service.buildPdfData(
+      7,
+      RESTRICTED,
+      query({ circuitId: 7, minDurationFilter: true, minDurationMinutes: 5 }),
+      NOW,
+    );
+
+    expect(historyService.history).toHaveBeenCalledWith(
+      RESTRICTED,
+      expect.objectContaining({ minDurationFilter: true, minDurationMinutes: 5 }),
+      NOW,
+    );
   });
 
   it('reads no chart data when the selection is rejected (404)', async () => {

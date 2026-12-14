@@ -5,4 +5,10 @@ export {
   type NavSidebarProps,
   type NavSidebarUser,
 } from './NavSidebar'
-export { TopBar, type TopBarNotifications, type TopBarProps, type TopBarUser } from './TopBar'
+export {
+  TopBar,
+  type TopBarNotifications,
+  type TopBarProps,
+  type TopBarUser,
+  type TopBarUserMenu,
+} from './TopBar'

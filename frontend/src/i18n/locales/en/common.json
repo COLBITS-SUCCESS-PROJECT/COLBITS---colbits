@@ -6,10 +6,13 @@
     "label": "Main navigation",
     "section": "Menu",
     "logout": "Log out",
+    "changePassword": "Change password",
+    "userMenu": "User menu",
     "open": "Open navigation menu",
     "close": "Close navigation menu",
     "collapse": "Collapse menu",
-    "expand": "Expand menu"
+    "expand": "Expand menu",
+    "resize": "Resize menu: drag, or use the arrow keys"
   },
   "role": {
     "ADMIN": "Administrator",
