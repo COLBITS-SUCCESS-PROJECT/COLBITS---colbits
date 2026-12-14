@@ -9,6 +9,8 @@ ENV HUSKY=0
 ARG VITE_API_BASE_URL
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_APP_ENV=production
+ARG VITE_ENABLE_CHATBOT=false
+ENV VITE_ENABLE_CHATBOT=$VITE_ENABLE_CHATBOT
 COPY frontend/ .
 # --ignore-scripts: no package can run code while installing.
 RUN pnpm install --frozen-lockfile --ignore-scripts && pnpm build

@@ -20,6 +20,7 @@ import { useLogout } from '@/hooks/useLogout'
 import { useSessionKeepAlive } from '@/hooks/useSessionKeepAlive'
 import { formatDateTime } from '@/utils/formatDateTime'
 import { ROUTES } from '@/app/router/routes'
+import { ENV } from '@/config/env'
 
 interface ShellSection {
   to: string
@@ -56,7 +57,7 @@ export function AppShell() {
   const [assistantOpen, setAssistantOpen] = useState(false)
   const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false)
   const assistantLauncher = useRef<HTMLButtonElement>(null)
-  const showAssistant = import.meta.env.DEV && Boolean(user)
+  const showAssistant = ENV.ENABLE_CHATBOT && Boolean(user)
   const closeAssistant = () => {
     setAssistantOpen(false)
     assistantLauncher.current?.focus()

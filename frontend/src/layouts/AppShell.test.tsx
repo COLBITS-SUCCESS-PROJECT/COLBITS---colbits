@@ -74,6 +74,23 @@ describe('AppShell', () => {
     expect(screen.getByText('dashboard-content')).toBeInTheDocument()
   })
 
+  it('shows the assistant launcher after sign-in', async () => {
+    useAuthStore.getState().setSession({ ...OPERATOR, role: 'VIEWER' }, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    const launcher = screen.getByRole('button', { name: 'Abrir asistente' })
+    await userEvent.click(launcher)
+
+    expect(launcher).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('dialog', { name: 'Asistente Colbits' })).toBeInTheDocument()
+  })
+
+  it('keeps the assistant launcher hidden without a session', () => {
+    renderShellAt(ROUTES.dashboard)
+
+    expect(screen.queryByRole('button', { name: 'Abrir asistente' })).not.toBeInTheDocument()
+  })
+
   it('opens the mobile navigation drawer from the top bar', async () => {
     vi.stubGlobal(
       'matchMedia',
