@@ -49,7 +49,3 @@ UPDATE public.users SET password_hash = $2 WHERE id = $1::int`;
 /** $1 token id. */
 export const MARK_TOKEN_USED_SQL = `
 UPDATE public.password_reset_tokens SET used_at = NOW() WHERE id = $1::int`;
-
-/** $1 user id. Sessions opened with the old password end with it. */
-export const CLOSE_USER_SESSIONS_SQL = `
-DELETE FROM public.user_sessions WHERE user_id = $1::int`;

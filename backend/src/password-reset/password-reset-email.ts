@@ -1,3 +1,4 @@
+import { escapeHtml } from '../mail/html';
 import type { MailMessage } from '../mail/mail.service';
 
 /**
@@ -12,15 +13,6 @@ export interface PasswordResetEmailInput {
   name: string | null;
   link: string;
   validMinutes: number;
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 interface Copy {

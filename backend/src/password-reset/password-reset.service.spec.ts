@@ -7,7 +7,10 @@ import {
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcrypt';
 import { DataSource, Repository } from 'typeorm';
-import { RESET_FAILED_LOGINS_SQL } from '../auth/session-security';
+import {
+  CLOSE_USER_SESSIONS_SQL,
+  RESET_FAILED_LOGINS_SQL,
+} from '../auth/session-security';
 import { User } from '../auth/user.entity';
 import {
   MailMessage,
@@ -15,7 +18,6 @@ import {
   MailService,
 } from '../mail/mail.service';
 import {
-  CLOSE_USER_SESSIONS_SQL,
   CREATE_TOKEN_SQL,
   DELETE_TOKEN_SQL,
   DELETE_USER_TOKENS_SQL,

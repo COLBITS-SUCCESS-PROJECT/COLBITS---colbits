@@ -238,6 +238,8 @@ describe('F-03: a single Colbits administrator (e2e)', () => {
         role: CONSULTATION_ROLE,
         is_active: true,
         scopes: SCOPES,
+        // F-07: the temporary password was emailed (the e2e run sends to the Mailpit test mailbox).
+        welcome_email_sent: true,
       });
       expect((await rowOf(name))?.role).toBe(CONSULTATION_ROLE);
       expect(await scopesOf(body.id)).toEqual(SCOPES);

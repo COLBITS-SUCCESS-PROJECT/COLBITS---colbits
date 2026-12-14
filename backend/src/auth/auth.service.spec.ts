@@ -1,4 +1,8 @@
-import { UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -7,6 +11,7 @@ import { AuthService } from './auth.service';
 import {
   ACTIVE_LOCK_SQL,
   CLOSE_SESSION_SQL,
+  CLOSE_USER_SESSIONS_SQL,
   DELETE_IDLE_SESSIONS_SQL,
   OPEN_SESSION_SQL,
   RECORD_FAILED_LOGIN_SQL,
@@ -29,6 +34,8 @@ describe('AuthService', () => {
   };
   let jwt: jest.Mocked<Pick<JwtService, 'signAsync'>>;
   let query: jest.Mock;
+  let txQuery: jest.Mock;
+  let txUpdate: jest.Mock;
   let locked: boolean;
   let activeAdmin: User;
 
@@ -54,6 +61,8 @@ describe('AuthService', () => {
     query = jest.fn(async (sql: string) =>
       sql === ACTIVE_LOCK_SQL && locked ? [{ locked_until: new Date() }] : [],
     );
+    txQuery = jest.fn().mockResolvedValue([]);
+    txUpdate = jest.fn().mockResolvedValue({ affected: 1 });
     service = buildService();
   });
 
@@ -62,7 +71,12 @@ describe('AuthService', () => {
       users as unknown as Repository<User>,
       blacklist as unknown as Repository<TokenBlacklist>,
       jwt as unknown as JwtService,
-      { query } as unknown as DataSource,
+      {
+        query,
+        transaction: jest.fn(async (work: (manager: unknown) => Promise<unknown>) =>
+          work({ query: txQuery, update: txUpdate }),
+        ),
+      } as unknown as DataSource,
       { get: jest.fn((key: string) => settings[key]) } as unknown as ConfigService,
     );
   }
@@ -221,6 +235,75 @@ describe('AuthService', () => {
     it('also closes the session of the token', async () => {
       await service.logout('abc.def.ghi', 'session-1');
       expect(callsOf(CLOSE_SESSION_SQL)).toEqual([[CLOSE_SESSION_SQL, ['session-1']]]);
+    });
+  });
+  describe('changePassword (F-05, NF-04, NF-05)', () => {
+    const NEW_PASSWORD = 'brand-new-pass';
+
+    it('stores a salted bcrypt hash and closes every session of the account', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await expect(
+        service.changePassword(1, PASSWORD, NEW_PASSWORD),
+      ).resolves.toEqual({ message: 'Password changed' });
+
+      const [, criteria, changes] = txUpdate.mock.calls[0];
+      expect(criteria).toEqual({ id: 1 });
+      expect(changes.password_hash).toMatch(/^\$2[aby]\$10\$/);
+      await expect(bcrypt.compare(NEW_PASSWORD, changes.password_hash)).resolves.toBe(true);
+      expect(txQuery.mock.calls.map(([sql]) => sql)).toEqual([
+        CLOSE_USER_SESSIONS_SQL,
+        RESET_FAILED_LOGINS_SQL,
+      ]);
+    });
+
+    it('answers 400 for a wrong current password and counts it as a failed login', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await expect(
+        service.changePassword(1, 'wrong-password', NEW_PASSWORD),
+      ).rejects.toThrow(new BadRequestException('Current password is incorrect'));
+      expect(callsOf(RECORD_FAILED_LOGIN_SQL)).toEqual([[RECORD_FAILED_LOGIN_SQL, [1, 5, 15]]]);
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('answers 429 while the account is locked, even with the right password', async () => {
+      users.findOne.mockResolvedValue(activeAdmin);
+      locked = true;
+
+      const error = await service
+        .changePassword(1, PASSWORD, NEW_PASSWORD)
+        .catch((caught: { getStatus: () => number }) => caught);
+      expect((error as { getStatus: () => number }).getStatus()).toBe(
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a missing current password', undefined, NEW_PASSWORD],
+      ['a new password under 8 characters', PASSWORD, 'short'],
+      ['a new password over 72 bytes', PASSWORD, 'ñ'.repeat(37)],
+      ['the same password again', PASSWORD, PASSWORD],
+    ])('refuses %s with 400 and changes nothing', async (_label, current, next) => {
+      users.findOne.mockResolvedValue(activeAdmin);
+
+      await expect(
+        service.changePassword(1, current, next),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('answers 401 when the account no longer exists or is inactive', async () => {
+      users.findOne.mockResolvedValueOnce(null);
+      await expect(
+        service.changePassword(1, PASSWORD, NEW_PASSWORD),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
+
+      users.findOne.mockResolvedValueOnce({ ...activeAdmin, is_active: false });
+      await expect(
+        service.changePassword(1, PASSWORD, NEW_PASSWORD),
+      ).rejects.toBeInstanceOf(UnauthorizedException);
     });
   });
 });

@@ -112,6 +112,9 @@ RETURNING s.session_id
 )
 SELECT session_id FROM touched`;
 
+/** $1 user id. Every session of the user ends: used when the password changes. */
+export const CLOSE_USER_SESSIONS_SQL = `DELETE FROM public.user_sessions WHERE user_id = $1::int`;
+
 /** $1 session id. */
 export const CLOSE_SESSION_SQL = `DELETE FROM public.user_sessions WHERE session_id = $1`;
 

@@ -13,10 +13,13 @@ import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
 import {
+  CLOSE_USER_SESSIONS_SQL,
   positiveInteger,
   RESET_FAILED_LOGINS_SQL,
 } from '../auth/session-security';
 import { User } from '../auth/user.entity';
+import { BCRYPT_ROUNDS, validateNewPassword } from '../auth/password-policy';
+import { frontendUrl } from '../mail/frontend-url';
 import { MailNotConfiguredError, MailService } from '../mail/mail.service';
 import {
   PasswordResetDoneDto,
@@ -26,7 +29,6 @@ import {
 } from './dto/password-reset.dto';
 import { passwordResetEmail } from './password-reset-email';
 import {
-  CLOSE_USER_SESSIONS_SQL,
   CREATE_TOKEN_SQL,
   DELETE_TOKEN_SQL,
   DELETE_USER_TOKENS_SQL,
@@ -39,16 +41,8 @@ import {
 
 /** How long a link works unless PASSWORD_RESET_LINK_MINUTES says otherwise. */
 export const DEFAULT_RESET_LINK_MINUTES = 60;
-/** Where the frontend runs unless FRONTEND_URL says otherwise (same default as CORS_ORIGIN). */
-export const DEFAULT_FRONTEND_URL = 'http://localhost:47173';
 /** Frontend page that reads the token (frontend ROUTES.resetPassword). */
 export const RESET_PAGE_PATH = '/reset-password';
-
-export const PASSWORD_MIN_LENGTH = 8;
-/** bcrypt ignores everything after 72 bytes, so a longer password would be silently cut. */
-export const PASSWORD_MAX_BYTES = 72;
-
-const BCRYPT_ROUNDS = 10;
 /** 32 random bytes in base64url: 43 characters. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -86,21 +80,6 @@ function problemOf(row: TokenRow | undefined): ResetLinkProblem | null {
   if (row.used) return 'used';
   if (row.expired) return 'expired';
   return null;
-}
-
-function frontendUrl(config: ConfigService): string {
-  const raw =
-    config.get<string>('FRONTEND_URL')?.trim() || DEFAULT_FRONTEND_URL;
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw new Error(`FRONTEND_URL must be an http(s) URL, got "${raw}"`);
-  }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error(`FRONTEND_URL must be an http(s) URL, got "${raw}"`);
-  }
-  return raw.replace(/\/+$/, '');
 }
 
 /**
@@ -211,7 +190,7 @@ export class PasswordResetService implements OnModuleInit {
     password: unknown,
   ): Promise<PasswordResetDoneDto> {
     // Checked first: a password that is refused does not use the link up.
-    const newPassword = this.validatePassword(password);
+    const newPassword = validateNewPassword(password);
     const passwordHash = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
 
     await this.dataSource.transaction(async (manager) => {
@@ -244,18 +223,5 @@ export class PasswordResetService implements OnModuleInit {
       hashResetToken(token),
     ])) as TokenRow[];
     return rows[0];
-  }
-
-  private validatePassword(value: unknown): string {
-    if (
-      typeof value !== 'string' ||
-      value.length < PASSWORD_MIN_LENGTH ||
-      Buffer.byteLength(value, 'utf8') > PASSWORD_MAX_BYTES
-    ) {
-      throw new BadRequestException(
-        `password must be a string of at least ${PASSWORD_MIN_LENGTH} characters and at most ${PASSWORD_MAX_BYTES} bytes`,
-      );
-    }
-    return value;
   }
 }

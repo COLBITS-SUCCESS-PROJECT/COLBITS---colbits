@@ -1,4 +1,11 @@
-import { Injectable, OnModuleInit, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -7,10 +14,18 @@ import { DataSource, Repository } from 'typeorm';
 import { User, USERS_FULL_NAME_COLUMN_SQL } from './user.entity';
 import { TokenBlacklist } from './token-blacklist.entity';
 import * as bcrypt from 'bcrypt';
-import { INVALID_CREDENTIALS } from './auth.constants';
+import {
+  CURRENT_PASSWORD_WRONG,
+  INVALID_CREDENTIALS,
+  PASSWORD_UNCHANGED,
+  SESSION_NOT_VALID,
+  TOO_MANY_PASSWORD_ATTEMPTS,
+} from './auth.constants';
+import { BCRYPT_ROUNDS, validateNewPassword } from './password-policy';
 import {
   ACTIVE_LOCK_SQL,
   CLOSE_SESSION_SQL,
+  CLOSE_USER_SESSIONS_SQL,
   DELETE_IDLE_SESSIONS_SQL,
   OPEN_SESSION_SQL,
   RECORD_FAILED_LOGIN_SQL,
@@ -89,6 +104,54 @@ export class AuthService implements OnModuleInit {
     return {
       access_token: await this.jwtService.signAsync(payload),
     };
+  }
+
+  /**
+   * F-05: the signed-in user replaces their own password. The new one is stored as a salted bcrypt
+   * hash (NF-04) and every session of the account ends, this one included, so the user logs in
+   * again with it. A wrong current password counts as a failed login (NF-05).
+   */
+  async changePassword(
+    userId: unknown,
+    currentPassword: unknown,
+    newPassword: unknown,
+  ): Promise<{ message: string }> {
+    if (!isNonEmptyString(currentPassword)) {
+      throw new BadRequestException('current_password is required');
+    }
+    const next = validateNewPassword(newPassword, 'new_password');
+
+    const id = Number(userId);
+    const user = Number.isSafeInteger(id)
+      ? await this.usersRepository.findOne({ where: { id } })
+      : null;
+    if (!user || !user.is_active) {
+      throw new UnauthorizedException(SESSION_NOT_VALID);
+    }
+
+    const lock: unknown[] = await this.dataSource.query(ACTIVE_LOCK_SQL, [user.id]);
+    if (lock.length > 0) {
+      throw new HttpException(TOO_MANY_PASSWORD_ATTEMPTS, HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (!(await bcrypt.compare(currentPassword, user.password_hash))) {
+      await this.dataSource.query(RECORD_FAILED_LOGIN_SQL, [
+        user.id,
+        this.settings.maxFailedAttempts,
+        this.settings.lockoutMinutes,
+      ]);
+      throw new BadRequestException(CURRENT_PASSWORD_WRONG);
+    }
+    if (next === currentPassword) {
+      throw new BadRequestException(PASSWORD_UNCHANGED);
+    }
+
+    const passwordHash = await bcrypt.hash(next, BCRYPT_ROUNDS);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.update(User, { id: user.id }, { password_hash: passwordHash });
+      await manager.query(CLOSE_USER_SESSIONS_SQL, [user.id]);
+      await manager.query(RESET_FAILED_LOGINS_SQL, [user.id]);
+    });
+    return { message: 'Password changed' };
   }
 
   // SCRUM-147 / F-11: Invalidate token on logout, and close its session.
