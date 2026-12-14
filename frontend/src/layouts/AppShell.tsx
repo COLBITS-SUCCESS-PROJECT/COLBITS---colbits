@@ -60,6 +60,11 @@ export function AppShell() {
     assistantLauncher.current?.focus()
   }
   const closeMobileNav = useCallback(() => setIsMobileNavOpen(false), [])
+  // F-05: every signed-in user can replace their password (e.g. the temporary one).
+  const openChangePassword = useCallback(() => {
+    setIsMobileNavOpen(false)
+    navigate(ROUTES.changePassword)
+  }, [navigate])
 
   useEffect(() => {
     if (!isMobileViewport) setIsMobileNavOpen(false)
@@ -106,6 +111,8 @@ export function AppShell() {
         user={user ? { name: user.name, roleLabel: t(`role.${user.role}`) } : null}
         logoutLabel={t('nav.logout')}
         onLogout={handleLogout}
+        changePasswordLabel={t('nav.changePassword')}
+        onChangePassword={openChangePassword}
         closeLabel={t('nav.close')}
         isMobile={isMobileViewport}
         isMobileOpen={!isMobileViewport || isMobileNavOpen}

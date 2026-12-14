@@ -14,6 +14,7 @@ import {
   FileText,
   Filter,
   Info,
+  KeyRound,
   Layers,
   LoaderCircle,
   LogOut,
@@ -83,6 +84,8 @@ export const ICON_REGISTRY = {
   // Not in Figma — collapsible sidebar (SCRUM-215)
   'sidebar-collapse': PanelLeftClose,
   'sidebar-expand': PanelLeftOpen,
+  // Not in Figma — change password, next to logout in the sidebar (F-05)
+  key: KeyRound,
 } as const satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof ICON_REGISTRY

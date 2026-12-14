@@ -29,6 +29,9 @@ export interface NavSidebarProps {
   user: NavSidebarUser | null
   logoutLabel: string
   onLogout: () => void
+  /** Shown with `onChangePassword` in the user footer (F-05). */
+  changePasswordLabel?: string
+  onChangePassword?: () => void
   closeLabel?: string
   isMobile?: boolean
   isMobileOpen?: boolean
@@ -49,6 +52,8 @@ export function NavSidebar({
   user,
   logoutLabel,
   onLogout,
+  changePasswordLabel,
+  onChangePassword,
   closeLabel,
   isMobile = false,
   isMobileOpen = true,
@@ -184,6 +189,8 @@ export function NavSidebar({
             avatarUrl={user.avatarUrl}
             logoutLabel={logoutLabel}
             onLogout={onLogout}
+            changePasswordLabel={changePasswordLabel}
+            onChangePassword={onChangePassword}
           />
         )}
       </aside>

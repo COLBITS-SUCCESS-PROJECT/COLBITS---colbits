@@ -6,6 +6,7 @@
     "label": "Navegación principal",
     "section": "Menú",
     "logout": "Cerrar sesión",
+    "changePassword": "Cambiar contraseña",
     "open": "Abrir menú de navegación",
     "close": "Cerrar menú de navegación",
     "collapse": "Contraer menú",

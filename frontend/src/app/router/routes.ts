@@ -10,4 +10,6 @@ export const ROUTES = {
   reports: '/reports',
   settings: '/settings',
   users: '/users',
+  /** The signed-in user changes their own password (F-05); every role. */
+  changePassword: '/account/password',
 } as const

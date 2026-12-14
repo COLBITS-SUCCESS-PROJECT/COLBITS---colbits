@@ -30,6 +30,7 @@ function renderShellAt(path: string) {
           <Route element={<AppShell />}>
             <Route path={ROUTES.dashboard} element={<p>dashboard-content</p>} />
             <Route path={ROUTES.reports} element={<p>reports-content</p>} />
+            <Route path={ROUTES.changePassword} element={<p>change-password-page</p>} />
           </Route>
           <Route path={ROUTES.login} element={<p>login-page</p>} />
         </Routes>
@@ -145,6 +146,16 @@ describe('AppShell', () => {
     expect(await screen.findByText('login-page')).toBeInTheDocument()
     expect(isTokenRevoked('token')).toBe(true)
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
+  })
+
+  it('opens the change password page from the sidebar footer (F-05)', async () => {
+    useAuthStore.getState().setSession(OPERATOR, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    expect(screen.getByText('change-password-page')).toBeInTheDocument()
+    expect(useAuthStore.getState().isAuthenticated).toBe(true)
   })
 
   it('hides the freshness pill until live data has arrived', () => {

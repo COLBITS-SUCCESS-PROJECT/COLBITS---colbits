@@ -29,6 +29,12 @@ export const appRoutes: RouteObject[] = [
               { path: ROUTES.reports + '/*', element: <></> },
             ],
           },
+          // F-05: every signed-in user can change their own password.
+          {
+            path: ROUTES.changePassword,
+            lazy: () =>
+              import('@/features/auth').then((m) => ({ Component: m.ChangePasswordPage })),
+          },
           // User management is for the Colbits administrator only (F-05, US19 — Sprint 5).
           {
             element: <RequireRole roles={['ADMIN']} />,

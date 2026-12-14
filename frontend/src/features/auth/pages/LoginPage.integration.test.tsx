@@ -174,6 +174,20 @@ describe('LoginPage', () => {
     })
   })
 
+  it('says the password was changed after a password change (F-05)', () => {
+    renderLoginPage(`${ROUTES.login}?session=password-changed`)
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Tu contraseña se cambió. Inicia sesión con la nueva.'
+    )
+  })
+
+  it('shows no notice for an unknown session value', () => {
+    renderLoginPage(`${ROUTES.login}?session=other`)
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   describe('after the API ended the session (F-02, SCRUM-145)', () => {
     const EXPIRED_ENTRY = `${ROUTES.login}?session=expired`
 
