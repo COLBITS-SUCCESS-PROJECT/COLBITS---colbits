@@ -60,6 +60,9 @@ describe('resolvePeriod (SPEC-CHAT §6.1)', () => {
       '2026-12-07T05:00:00.000Z',
     );
     expect(range('este mes').from).toBe('2026-12-01T05:00:00.000Z');
+    // B7: "del mes" and "de la semana" are the same periods.
+    expect(range('aperturas del mes').label).toBe('Este mes');
+    expect(range('fallas de la semana').label).toBe('Esta semana');
   });
 
   it('última semana, último mes and últimas N horas', () => {

@@ -27,6 +27,8 @@ export interface IntentRule {
 }
 
 const COUNT_WORDS = ['cuant', 'cantidad', 'numero', 'total'];
+/** A Falcon, or how users call it (B7: "equipos instalados"). */
+const FALCON_WORDS = ['falcon', 'dispositiv', 'equipo'];
 
 /** Table 4.2, in order. NO_ENTENDIDO is the fallback when no rule matches. */
 export const INTENT_RULES: readonly IntentRule[] = [
@@ -62,11 +64,27 @@ export const INTENT_RULES: readonly IntentRule[] = [
       ],
     ],
   },
+  // 2b · RF-IA-03 rankings are not supported yet: "not understood" beats a wrong figure (B7).
+  {
+    intent: 'NO_ENTENDIDO',
+    requires: [
+      [
+        'ranking',
+        'con mas',
+        'con menos',
+        'mas fallas',
+        'menos fallas',
+        'peor',
+        'mayor',
+        'menor',
+      ],
+    ],
+  },
   {
     intent: 'EXCEL_FALCONS_POR_NODO',
     requires: [
       ['excel', 'xlsx', 'hoja de calculo', 'descarg', 'export'],
-      ['falcon', 'dispositiv', 'equipo'],
+      FALCON_WORDS,
     ],
   },
   {
@@ -85,12 +103,13 @@ export const INTENT_RULES: readonly IntentRule[] = [
   },
   {
     intent: 'CONTAR_NODOS_CON_FALCON',
-    requires: [['nodo'], ['falcon'], COUNT_WORDS],
+    // Plural: the singular "nodo" names a place ("falcons del nodo 0000100001").
+    requires: [['nodos'], FALCON_WORDS, COUNT_WORDS],
   },
   {
     intent: 'LISTAR_FALCONS',
     requires: [
-      ['falcon'],
+      FALCON_WORDS,
       [
         'list',
         'cuales',
@@ -105,7 +124,7 @@ export const INTENT_RULES: readonly IntentRule[] = [
     ],
     excludes: COUNT_WORDS,
   },
-  { intent: 'CONTAR_FALCONS', requires: [['falcon']] },
+  { intent: 'CONTAR_FALCONS', requires: [FALCON_WORDS] },
   {
     intent: 'APERTURAS_PERIODO',
     requires: [['apertur', 'abri', 'abiert', 'fusible']],

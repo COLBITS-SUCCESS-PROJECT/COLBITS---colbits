@@ -93,6 +93,14 @@ export function placeKey(place: Pick<Place, 'type' | 'id'>): string {
   return `${place.type}:${place.id}`;
 }
 
+/** Name, name without the "S/E" prefix ("sur 3", as users write it, B7) and code. */
+function substationNorms(name: string, code: string | null): string[] {
+  const withoutPrefix = name.startsWith('se ') ? name.slice(3) : null;
+  return [name, withoutPrefix, code].filter(
+    (norm): norm is string => norm !== null && norm.length > 0,
+  );
+}
+
 function lastNumber(normalized: string): string | null {
   const numbers = normalized.match(/\d+/g);
   return numbers ? numbers[numbers.length - 1] : null;
@@ -128,7 +136,7 @@ export function buildCatalog(rows: readonly CatalogRow[]): PlaceCatalog {
       type: 'SUBSTATION',
       id: substationId,
       name: row.substation_name,
-      norms: codeNorm ? [substationNorm, codeNorm] : [substationNorm],
+      norms: substationNorms(substationNorm, codeNorm),
       number:
         lastNumber(substationNorm) ?? (codeNorm ? lastNumber(codeNorm) : null),
       ancestors: { zoneId },

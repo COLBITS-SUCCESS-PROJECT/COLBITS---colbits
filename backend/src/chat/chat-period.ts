@@ -80,10 +80,10 @@ export function resolvePeriod(text: string, now: Date): PeriodResult {
   if (/\bultima hora\b/.test(text)) return lastHours(now, 1);
   if (/\bultima semana\b/.test(text)) return lastDays(now, 7);
   if (/\bultimo mes\b/.test(text)) return lastDays(now, 30);
-  if (/\besta semana\b/.test(text)) {
+  if (/\b(esta|de la) semana\b/.test(text)) {
     return ok(startOfBogotaWeek(now), now, 'Esta semana', 'esta semana');
   }
-  if (/\beste mes\b/.test(text)) {
+  if (/\b(este|del) mes\b/.test(text)) {
     return ok(startOfBogotaMonth(now), now, 'Este mes', 'este mes');
   }
   if (/\bayer\b/.test(text)) {

@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | SPEC-CHAT |
 | Historia | As a consultation user, I want a chat that answers in Spanish from a fixed set of questions about my part of the network, so that I get answers without going through every view. |
-| Versión | 1.1 · 14 dic 2026 |
+| Versión | 1.2 · 14 dic 2026 |
 | Estado | En implementación. Revisión de viabilidad superada (sección 11.1, resultados en 11.1.1) |
 | Alcance | Backend (`ChatModule`: interpretación de la pregunta, consultas, exportación XLSX) y frontend (`features/chatbot`: conversación real en lugar de la vista previa) |
 | Presupuesto | **6 horas** de vibe coding supervisado con Claude Code. Hay una revisión de viabilidad a los 30 min (sección 11): si no se pasa, la historia no se hace |
@@ -124,11 +124,12 @@ La misma función se aplica a los nombres del catálogo (sección 5), así ambos
 | --- | --- | --- | --- |
 | 1 | `SOLICITUD_ESCRITURA` | [`borr`, `elimin`, `modific`, `cambi`, `actualiz`, `agreg`, `crea`, `insert`, `reinici`, `apag`, `cierr`, `cerr`] | — |
 | 2 | `AYUDA` | [`ayuda`, `que puedes`, `que sabes`, `opciones`, `que preguntas`, `como funciona`] | — |
+| 2b | `NO_ENTENDIDO` (rankings de RF-IA-03, aún no soportados) | [`ranking`, `con mas`, `con menos`, `mas fallas`, `menos fallas`, `peor`, `mayor`, `menor`] | — |
 | 3 | `EXCEL_FALCONS_POR_NODO` | [`excel`, `xlsx`, `hoja de calculo`, `descarg`, `export`] · [`falcon`, `dispositiv`, `equipo`] | — |
 | 4 | `FALCONS_INACTIVOS` | [`inactiv`, `sin report`, `no report`, `sin dato`, `desconect`, `caid`, `sin comunic`] | — |
-| 5 | `CONTAR_NODOS_CON_FALCON` | [`nodo`] · [`falcon`] · [`cuant`, `cantidad`, `numero`, `total`] | — |
-| 6 | `LISTAR_FALCONS` | [`falcon`] · [`list`, `cuales`, `compart`, `muestr`, `mostr`, `dame`, `ver`, `instalad`, `detalle`] | [`cuant`, `cantidad`, `numero`, `total`] |
-| 7 | `CONTAR_FALCONS` | [`falcon`] | — |
+| 5 | `CONTAR_NODOS_CON_FALCON` | [`nodos`] · [`falcon`, `dispositiv`, `equipo`] · [`cuant`, `cantidad`, `numero`, `total`] | — |
+| 6 | `LISTAR_FALCONS` | [`falcon`, `dispositiv`, `equipo`] · [`list`, `cuales`, `compart`, `muestr`, `mostr`, `dame`, `ver`, `instalad`, `detalle`] | [`cuant`, `cantidad`, `numero`, `total`] |
+| 7 | `CONTAR_FALCONS` | [`falcon`, `dispositiv`, `equipo`] | — |
 | 8 | `APERTURAS_PERIODO` | [`apertur`, `abri`, `abiert`, `fusible`] | — |
 | 9 | `FALLAS_PERIODO` | [`falla`, `fallo`, `evento`, `incidente`, `averia`] | — |
 | 10 | `NO_ENTENDIDO` | (siempre) | — |
@@ -137,6 +138,8 @@ Notas:
 - `SOLICITUD_ESCRITURA` va primero para que "borra los falcons del circuito 7" nunca llegue a una consulta (F-87).
 - `FALCONS_INACTIVOS` va antes de contar y listar para que "¿cuántos falcons están inactivos?" responda con inactivos. En v1.0 el asistente siempre lista los inactivos con su total (sección 6.6).
 - `CONTAR_FALCONS` es la regla por defecto cuando aparece `falcon` y no se cumple otra (por ejemplo "falcons en el circuito 7").
+- La regla 5 pide el plural `nodos`: el singular `nodo` casi siempre anuncia un lugar ("falcons del nodo 0000100001") y no la pregunta por nodos con Falcon (B7).
+- La regla 2b evita responder una cifra equivocada a un ranking ("¿cuál es el falcon con más fallas?"): mejor "no entendí" con sugerencias que contar Falcons (B7).
 - Si se agregan intenciones de RF-IA-03, se insertan en esta tabla en la posición adecuada y con su CA de enrutamiento.
 
 ---
@@ -154,6 +157,7 @@ En cada pregunta (o con un caché de 60 s por usuario [DC-05]) se carga el catá
 | `CIRCUIT` | `public.circuits` | `circuito`, `alimentador`, `cir` y `cto` (pegados a un número: `cir7`, `cto1`) |
 | `NODE` | `public.nodes` | `nodo` (solo si le sigue un número) |
 
+- Una subestación se encuentra también por su nombre sin el prefijo `S/E` (`sur 3`, `norte 1`), como suelen escribirlo los usuarios (B7).
 - `se` **no** anuncia subestación: es una palabra común ("se abrieron"). Un nombre como `S/E NORTE 1` (normalizado `se norte 1`) se encuentra igual por el paso 2 de 5.2 [DC-10].
 - Una zona, subestación o circuito está en el catálogo si al menos un nodo del alcance le pertenece (`applyNodeScope` sobre `nodes`, como en `InactiveDevicesService`). Un administrador ve todo.
 - Por cada lugar se guardan su `id`, su nombre original (para mostrarlo), su nombre normalizado (y su código normalizado, en subestaciones) y su padre (subestación de un circuito, circuito de un nodo, zona de una subestación). Si el nombre tiene un número (`CTO 1`, `North Ring 01`), se guarda también el número solo (`1`), que se usa en 5.2 paso 1.
@@ -198,9 +202,9 @@ Siempre en hora de Colombia (`America/Bogota`). `now` es el reloj del servidor.
 | --- | --- | --- |
 | (nada), `hoy` | hoy 00:00 | `now` |
 | `ayer` | ayer 00:00 | hoy 00:00 |
-| `esta semana` | lunes de esta semana 00:00 | `now` |
+| `esta semana`, `de la semana` | lunes de esta semana 00:00 | `now` |
 | `ultima semana`, `ultimos 7 dias` | `now` − 7 d | `now` |
-| `este mes` | día 1 del mes 00:00 | `now` |
+| `este mes`, `del mes` | día 1 del mes 00:00 | `now` |
 | `ultimo mes`, `ultimos 30 dias` | `now` − 30 d | `now` |
 | `ultimos N dias` (N de 1 a 90) | `now` − N d | `now` |
 | `ultimas N horas` (N de 1 a 72) | `now` − N h | `now` |
@@ -507,3 +511,4 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 | --- | --- | --- |
 | 1.0 | 2026-12-13 | Primera versión. Asistente por reglas para las 8 preguntas del equipo, con plan de 6 horas y revisión de viabilidad. |
 | 1.1 | 2026-12-14 | Resultados de la revisión de viabilidad (11.1.1). Normalización y palabras de tipo ajustadas a los nombres reales, refinamiento por jerarquía, fallas y aperturas desde `HistoryService`, consulta de existencia de datos. DC-10 a DC-13, CA-CHAT-08b. |
+| 1.2 | 2026-12-14 | Ajustes de B7 (prueba con 25 frases): regla 2b para rankings, `nodos` en plural en la regla 5, `dispositiv`/`equipo` como sinónimos de Falcon, `del mes`/`de la semana`, subestación sin `S/E`. |

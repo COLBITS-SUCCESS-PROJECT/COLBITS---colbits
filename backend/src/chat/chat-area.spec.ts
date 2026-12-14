@@ -150,6 +150,12 @@ describe('resolveArea (SPEC-CHAT §5.2)', () => {
       });
     });
 
+    it('B7: a substation without its "S/E" prefix', () => {
+      expect(
+        placeOf('cuales son los falcons de la subestacion sur 3', GENERATOR_CATALOG),
+      ).toEqual({ type: 'SUBSTATION', id: 3 });
+    });
+
     it('DC-10: "se" in a sentence is not a substation', () => {
       expect(
         areaOf('cuantos fusibles se abrieron ayer', GENERATOR_CATALOG),
