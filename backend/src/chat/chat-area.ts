@@ -356,7 +356,7 @@ export function nodesOfArea(place: Place | null, catalog: PlaceCatalog): string[
   return catalog.nodes
     .filter(inArea)
     .map((node) => node.name)
-    .sort();
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export const WHOLE_SCOPE_LABEL = 'Toda tu red asignada';

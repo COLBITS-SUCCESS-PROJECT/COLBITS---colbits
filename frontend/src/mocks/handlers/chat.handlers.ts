@@ -97,7 +97,8 @@ export const chatHandlers = [
     if (!(token in MOCK_SCOPES) || isTokenRevoked(token)) {
       return problem(401, 'Unauthorized', 'Missing or invalid access token')
     }
-    return new HttpResponse(new Blob(['PK mock xlsx'], { type: XLSX_TYPE }), {
+    // A string body, not a Blob: jsdom's Blob is not a valid fetch body on every Node version (CI: 20).
+    return new HttpResponse('PK mock xlsx', {
       headers: { 'Content-Type': XLSX_TYPE },
     })
   }),
