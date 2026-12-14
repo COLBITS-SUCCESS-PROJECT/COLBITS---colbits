@@ -2,12 +2,15 @@
   "title": "Asistente Colbits",
   "open": "Abrir asistente",
   "close": "Minimizar asistente",
-  "preview": "Vista previa · Envío deshabilitado",
-  "example": "Conversación de ejemplo",
-  "question": "¿Qué dispositivos están inactivos en el circuito 1?",
-  "answer": "En este ejemplo hay un dispositivo inactivo en el circuito 1.",
+  "greeting": "Hola, soy el asistente de Colbits. Pregúntame cuántos Falcons hay y dónde, cuáles están inactivos, o qué fallas y aperturas hubo en tu red asignada.",
+  "conversation": "Conversación con el asistente",
+  "suggestions": "Preguntas sugeridas",
   "input": "Tu pregunta",
   "placeholder": "Pregunta sobre la red…",
   "send": "Enviar pregunta",
-  "me": "Tú"
+  "me": "Tú",
+  "thinking": "Consultando…",
+  "error": "No pude consultar en este momento. Intenta de nuevo.",
+  "download": "Descargar Excel",
+  "downloadError": "No se pudo descargar el archivo. Intenta de nuevo."
 }

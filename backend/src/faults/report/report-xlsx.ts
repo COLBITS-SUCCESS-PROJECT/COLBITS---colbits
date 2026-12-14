@@ -39,12 +39,18 @@ const PACKAGE_REL_NS =
 const HEADER_STYLE = 1;
 
 export function reportXlsx(report: HistoryReport): Uint8Array {
-  const sheets: ReportTable[] = [
+  return xlsxWorkbook([
     { name: 'Report', headers: ['Field', 'Value'], rows: summaryRows(report) },
     faultTable(report),
     ...breakdownTables(report),
-  ];
+  ]);
+}
 
+/**
+ * Any list of tables as an XLSX workbook, one sheet per table in order (SPEC-CHAT DC-09: the one
+ * way to write XLSX in the project; the chat's Falcons-by-node export uses it too).
+ */
+export function xlsxWorkbook(sheets: readonly ReportTable[]): Uint8Array {
   const files: Record<string, string> = {
     '[Content_Types].xml': contentTypesXml(sheets.length),
     '_rels/.rels': rootRelsXml(),

@@ -32,5 +32,7 @@ import { HistoryReportService } from './report/history-report.service';
     FaultIndicatorsService,
     HistoryReportService,
   ],
+  // SPEC-CHAT §13.2: the chat reads the SMAC phase alarms (active and resolved).
+  exports: [ActiveFaultsService],
 })
 export class FaultsModule {}

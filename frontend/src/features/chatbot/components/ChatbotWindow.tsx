@@ -1,9 +1,41 @@
-/** Responsive bilingual chat preview. Draft text lives only in the current session. */
+/**
+ * SPEC-CHAT §8 · Rule-based assistant window. The messages and the draft live only in this component
+ * (the current session, FE-C02); the backend interprets the question and writes the answer (FE-C10).
+ */
 import { createPortal } from 'react-dom'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Icon, IconButton } from '@/design-system/atoms'
+import { MAX_MESSAGE_LENGTH } from '../api/chat.api'
+import type { ChatAnswerDto } from '../api/chat.dto'
+import { useChatMutation } from '../hooks/useChatMutation'
+import { ChatAnswer } from './ChatAnswer'
 import { ChatBubble } from './ChatBubble'
+
+/**
+ * FE-C07 (SPEC-CHAT §13.4): the starting questions, half Falcon and half SMAC. They are questions for the backend, which understands Spanish only,
+ * so they are not translated (the interface around them is).
+ */
+export const STARTER_QUESTIONS = [
+  '¿Cuántos Falcons hay en mi red?',
+  '¿Cuántos SMAC hay en mi red?',
+  '¿Qué dispositivos están inactivos?',
+  '¿Qué fallas hubo hoy?',
+  '¿Qué transformadores tuvieron sobrecarga hoy?',
+  '¿Qué alarmas de fase hubo hoy?',
+] as const
+
+type ChatMessage =
+  | { id: number; kind: 'question'; text: string }
+  | { id: number; kind: 'answer'; answer: ChatAnswerDto }
+  | { id: number; kind: 'error' }
+
+/** A message before it gets its id (Omit applied to each member of the union). */
+type NewChatMessage = ChatMessage extends infer M
+  ? M extends unknown
+    ? Omit<M, 'id'>
+    : never
+  : never
 
 interface ChatbotWindowProps {
   anchor?: HTMLElement | null
@@ -11,10 +43,80 @@ interface ChatbotWindowProps {
   onClose: () => void
 }
 
-export function ChatbotWindow({ open, onClose, anchor }: ChatbotWindowProps) {
+function SuggestionChips({
+  questions,
+  disabled,
+  label,
+  onPick,
+}: Readonly<{
+  questions: readonly string[]
+  disabled: boolean
+  label: string
+  onPick: (question: string) => void
+}>) {
+  if (questions.length === 0) return null
+  return (
+    <ul aria-label={label} className="flex flex-wrap gap-2">
+      {questions.map((question) => (
+        <li key={question}>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(question)}
+            className="rounded-full border border-border-strong bg-bg-surface px-3 py-1 text-left text-xs text-action-link enabled:hover:bg-bg-surface-alt disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-border-focus"
+          >
+            {question}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowProps>) {
   const { t } = useTranslation('chatbot')
   const [draft, setDraft] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const nextId = useRef(0)
+  const logRef = useRef<HTMLDivElement>(null)
+  const chat = useChatMutation()
+  const pending = chat.isPending
+
+  // FE-C12: always show the latest message.
+  useEffect(() => {
+    const log = logRef.current
+    if (log) log.scrollTop = log.scrollHeight
+  }, [messages, pending, open])
+
   if (!open) return null
+
+  const add = (message: NewChatMessage) =>
+    setMessages((current) => [...current, { ...message, id: nextId.current++ }])
+
+  const send = (text: string) => {
+    const question = text.trim()
+    if (question.length === 0 || pending) return
+    add({ kind: 'question', text: question })
+    setDraft('')
+    chat.mutate(question, {
+      onSuccess: (answer) => add({ kind: 'answer', answer }),
+      // FE-C09: the question goes back to the field, ready to send again.
+      onError: () => {
+        add({ kind: 'error' })
+        setDraft(question)
+      },
+    })
+  }
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault()
+      send(draft)
+    }
+  }
+
+  const lastAnswerId = [...messages].reverse().find((message) => message.kind === 'answer')?.id
+
   const panel = (
     <aside
       aria-label={t('title')}
@@ -30,7 +132,7 @@ export function ChatbotWindow({ open, onClose, anchor }: ChatbotWindowProps) {
             onClose()
           }
         }}
-        className="flex max-h-[min(26rem,54dvh)] min-h-0 w-full flex-col overflow-auto bg-bg-surface"
+        className="flex max-h-[min(34rem,70dvh)] min-h-0 w-full flex-col bg-bg-surface"
       >
         <header className="flex shrink-0 items-center gap-3 bg-nav-bg px-4 py-2 text-nav-text-active">
           <Icon name="chat" size="xl" />
@@ -39,27 +141,82 @@ export function ChatbotWindow({ open, onClose, anchor }: ChatbotWindowProps) {
           </h2>
           <IconButton autoFocus label={t('close')} icon="minus" onClick={onClose} tone="inverse" />
         </header>
-        <div className="flex min-h-16 flex-1 flex-col gap-3 overflow-y-auto bg-bg-surface-alt p-4">
-          <p className="text-xs font-semibold text-text-secondary">{t('example')}</p>
-          <ChatBubble outgoing speaker={t('me')} text={t('question')} />
-          <ChatBubble speaker={t('title')} text={t('answer')} />
+        <div
+          ref={logRef}
+          role="log"
+          aria-live="polite"
+          aria-label={t('conversation')}
+          className="flex min-h-16 flex-1 flex-col gap-3 overflow-y-auto bg-bg-surface-alt p-4"
+        >
+          <ChatBubble speaker={t('title')}>
+            <p>{t('greeting')}</p>
+          </ChatBubble>
+          {messages.length === 0 && (
+            <SuggestionChips
+              questions={STARTER_QUESTIONS}
+              disabled={pending}
+              label={t('suggestions')}
+              onPick={send}
+            />
+          )}
+          {messages.map((message) => {
+            if (message.kind === 'question') {
+              return (
+                <ChatBubble key={message.id} outgoing speaker={t('me')}>
+                  {message.text}
+                </ChatBubble>
+              )
+            }
+            if (message.kind === 'error') {
+              return (
+                <ChatBubble key={message.id} speaker={t('title')}>
+                  <p role="alert">{t('error')}</p>
+                </ChatBubble>
+              )
+            }
+            return (
+              <div key={message.id} className="flex flex-col gap-2">
+                <ChatBubble speaker={t('title')}>
+                  <ChatAnswer answer={message.answer} />
+                </ChatBubble>
+                {/* FE-C08: only the latest answer offers its follow-up questions. */}
+                {message.id === lastAnswerId && (
+                  <SuggestionChips
+                    questions={message.answer.suggestions}
+                    disabled={pending}
+                    label={t('suggestions')}
+                    onPick={send}
+                  />
+                )}
+              </div>
+            )
+          })}
+          {pending && (
+            <output className="flex items-center gap-2 text-xs text-text-secondary">
+              <Icon name="loader" size="sm" className="animate-spin" />
+              {t('thinking')}
+            </output>
+          )}
         </div>
         <footer className="shrink-0 border-t border-border-default p-3">
           <div className="flex items-end gap-2">
             <textarea
               aria-label={t('input')}
-              aria-describedby="assistant-preview"
               placeholder={t('placeholder')}
               rows={1}
+              maxLength={MAX_MESSAGE_LENGTH}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={onKeyDown}
               className="min-w-0 flex-1 resize-none rounded-lg border border-border-strong bg-bg-surface px-3 py-2 text-base text-text-primary focus-visible:outline-2 focus-visible:outline-border-focus"
             />
-            <IconButton icon="send" label={t('send')} disabled />
+            <IconButton
+              icon="send"
+              label={t('send')}
+              disabled={draft.trim().length === 0 || pending}
+              onClick={() => send(draft)}
+            />
           </div>
-          <p id="assistant-preview" className="mt-2 text-xs text-text-secondary">
-            {t('preview')}
-          </p>
         </footer>
       </section>
     </aside>

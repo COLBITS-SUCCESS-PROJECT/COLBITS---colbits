@@ -11,6 +11,7 @@ import { FaultsModule } from './faults/faults.module';
 import { HistoryModule } from './history/history.module';
 import { UsersModule } from './users/users.module';
 import { ScenariosModule } from './scenarios/scenarios.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { ScenariosModule } from './scenarios/scenarios.module';
     HistoryModule,
     UsersModule,
     ScenariosModule,
+    ChatModule,
   ],
   controllers: [AppController],
   providers: [AppService],
