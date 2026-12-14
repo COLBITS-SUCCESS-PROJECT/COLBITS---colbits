@@ -5,7 +5,7 @@
 | ID | SPEC-CHAT |
 | Historia | As a consultation user, I want a chat that answers in Spanish from a fixed set of questions about my part of the network, so that I get answers without going through every view. |
 | Versión | 1.3 · 14 dic 2026 |
-| Estado | v1.3 en implementación (SMAC y alarmas de transformador, sección 13); v1.2 implementado. Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
+| Estado | Implementado (v1.3: SMAC y alarmas de transformador, sección 13, verificado contra la base de datos el 14 dic 2026). Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
 | Alcance | Backend (`ChatModule`: interpretación de la pregunta, consultas, exportación XLSX) y frontend (`features/chatbot`: conversación real en lugar de la vista previa) |
 | Presupuesto | **6 horas** de vibe coding supervisado con Claude Code. Hay una revisión de viabilidad a los 30 min (sección 11): si no se pasa, la historia no se hace |
 | Requisitos cubiertos | F-81, F-84, F-86, F-87, F-88 · parcial: F-82, F-89 · RF-IA-01, RF-IA-04, RF-IA-06, RF-IA-07, RF-IA-08 (sin botón al mapa) · parcial: RF-IA-02 |
@@ -72,7 +72,7 @@ ChatbotWindow ── POST /chat {message} ──►   ChatController (AuthGuard)
         │                                     5. handler[intent](area, period)   (chat-handlers.ts)
         └──────────── ChatAnswerDto ◄──────── 6. plantilla de texto en español   (chat-messages.ts)
 
-GET /chat/export/falcons-by-node?... ──►     XLSX con la misma área (reusa el escritor de report-xlsx)
+GET /chat/export/devices-by-node?... ──►     XLSX con la misma área (reusa el escritor de report-xlsx)
 ```
 
 Archivos nuevos del backend (todos en `backend/src/chat/`):
@@ -80,7 +80,7 @@ Archivos nuevos del backend (todos en `backend/src/chat/`):
 | Archivo | Qué hace | Lógica pura (test sin BD) |
 | --- | --- | --- |
 | `chat.module.ts` | Importa `ScopeModule`, `DeviceModule`, `HistoryModule`, `AuthModule`, `TypeOrmModule.forFeature([Node, User, TokenBlacklist])` | — |
-| `chat.controller.ts` | `POST /chat` y `GET /chat/export/falcons-by-node` | — |
+| `chat.controller.ts` | `POST /chat` y `GET /chat/export/devices-by-node` (§13.1; antes `falcons-by-node`) | — |
 | `chat.service.ts` | Orquesta los pasos 1 a 6 | — |
 | `chat-text.ts` | `normalize()` | ✔ |
 | `chat-intents.ts` | Tabla de reglas y `detectIntent()` | ✔ |
@@ -88,7 +88,7 @@ Archivos nuevos del backend (todos en `backend/src/chat/`):
 | `chat-area.ts` | Catálogo de lugares en alcance y `resolveArea()` (la coincidencia es pura; la carga del catálogo usa BD) | ✔ (coincidencia) |
 | `chat-handlers.ts` | Un manejador por intención; llama a los servicios existentes | — |
 | `chat-messages.ts` | Plantillas de texto en español | ✔ |
-| `chat-falcons.sql.ts` | La única consulta nueva: Falcons asignados por nodo (sección 6.1) | — |
+| `chat-devices.sql.ts` | La única consulta nueva: Falcons y SMAC asignados por nodo (secciones 6.3 y 13.1; antes `chat-falcons.sql.ts`) | — |
 | `dto/chat-answer.dto.ts` | Contrato de la sección 7 | — |
 
 ---
@@ -228,7 +228,7 @@ Un N fuera de rango → el asistente responde que solo consulta hasta 90 días o
 | Apertura | Una apertura individual de fusible (`FuseFault.openings`) de esas fallas. Una falla trifásica son 3 aperturas. |
 | Falcon inactivo | El que `InactiveDevicesService` marca como inactivo **ahora** [INACT RN-I05]. |
 
-### 6.3 Única consulta nueva (`chat-falcons.sql.ts`)
+### 6.3 Única consulta nueva (`chat-devices.sql.ts`)
 
 ```sql
 -- Falcons asignados por nodo, solo en los nodos dados (ya filtrados por alcance y área).
@@ -270,11 +270,11 @@ Reglas comunes:
 - **Sin datos ≠ cero:** si la consulta de un periodo no encuentra telemetría ni eventos en el área, la respuesta dice "No hay datos registrados para … en ese periodo" y **no** escribe "0 fallas" [REQ F-88, RF-IA-07] [DC-08]. Si hay datos pero ninguna falla, sí dice "No hubo fallas".
 - **Siempre declara qué consultó:** cada respuesta con cifras rellena `scope_label` y, si aplica, `range` (sección 7) [REQ RF-IA-08].
 - **Solo lectura:** el módulo no tiene ningún `INSERT`, `UPDATE` ni `DELETE` [REQ F-87].
-- Para saber si hay datos (regla `NO_DATA`) se usa una segunda consulta mínima de solo lectura, `AREA_HAS_RECORDS_SQL` en `chat-falcons.sql.ts`: ¿existe algún registro de `falcon_values` o de `alarms` de los fusibles del área en `[from, to)`? [DC-13]
+- Para saber si hay datos (regla `NO_DATA`) se usa una segunda consulta mínima de solo lectura, `AREA_HAS_RECORDS_SQL` en `chat-devices.sql.ts`: ¿existe algún registro de `falcon_values` o de `alarms` de los fusibles del área en `[from, to)`? [DC-13]
 
 ### 6.5 Excel de Falcons por nodo
 
-`GET /chat/export/falcons-by-node?zone_id=&substation_id=&circuit_id=&node=`
+`GET /chat/export/devices-by-node?device=&zone_id=&substation_id=&circuit_id=&node=` (`device`: 13.1)
 - Mismo `AuthGuard` y mismo alcance. Un id fuera del alcance → archivo con encabezado y **cero** filas, nunca un error que revele que existe (F-80, F-86).
 - Hoja "Reporte" (Campo, Valor): el encabezado como el resto de exportaciones: solicitado por, fecha y hora de generación, área consultada (F-78), y los totales de nodos con Falcon y Falcons.
 - Hoja "Falcons por nodo": Nodo, Circuito, Subestación, Cantidad de Falcons. Ordenada por Nodo.
@@ -334,7 +334,7 @@ Content-Type: application/json
 | `range` | `{ "from": ISO, "to": ISO, "label": "Hoy" }` en fallas y aperturas; `null` en el resto. |
 | `table` | Opcional. Las celdas ya vienen formateadas como texto (fechas en hora de Colombia). `truncated = true` si `total` > filas. |
 | `node_names` | Nodos que aparecen en la respuesta (para el botón del mapa en una versión futura). |
-| `download` | `{ "path": "/chat/export/falcons-by-node?circuit_id=7", "filename": "falcons-por-nodo-CIR-07.xlsx" }` o `null`. |
+| `download` | `{ "path": "/chat/export/devices-by-node?device=falcon&circuit_id=7", "filename": "falcons-por-nodo-CIR-07.xlsx" }` o `null`. |
 | `suggestions` | De 0 a 4 textos; el front los muestra como chips y, al pulsarlos, los envía como pregunta. |
 
 ---
@@ -497,7 +497,7 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 | DC-10 | `se` no es palabra de tipo; las subestaciones se encuentran por nombre (`s/e norte 1`), código (`sub-n-001`) o con `subestacion`/`sub`. | "se" aparece en frases normales ("se abrieron") y generaría falsos "no encontré la subestación". |
 | DC-11 | Un circuito se muestra con su subestación y se desambigua por jerarquía ("CTO 1 de S/E NORTE 1"). Las sugerencias de aclaración usan esa forma, así que pulsarlas siempre resuelve a un solo lugar. | Los nombres de circuito se repiten entre subestaciones (V1). |
 | DC-12 | Fallas y aperturas = fallas que **empiezan** en el periodo (`HistoryService.fuseFaultsStartedIn`), no las que se solapan con él. | Es la única fuente que da aperturas y fallas juntas, y coincide con la serie del análisis histórico (F-85). Una falla abierta ayer y aún activa no es "una falla de hoy". |
-| DC-13 | Consultas auxiliares de solo lectura en `chat-falcons.sql.ts`, además de la de 6.3: `AREA_HAS_RECORDS_SQL` (`SELECT EXISTS`, distingue "sin datos" de "cero"), `CATALOG_SQL` (ancestros de los nodos del alcance, 5.1) y `FUSE_SET_NODES_SQL` (nodo de cada `fuses_set` de una falla, para la tabla). | F-88 exige no confundir sin datos con cero; las otras dos solo traducen ids que los servicios existentes no exponen. |
+| DC-13 | Consultas auxiliares de solo lectura en `chat-devices.sql.ts`, además de la de 6.3: `AREA_HAS_RECORDS_SQL` (`SELECT EXISTS`, distingue "sin datos" de "cero"), `CATALOG_SQL` (ancestros de los nodos del alcance, 5.1) y `FUSE_SET_NODES_SQL` (nodo de cada `fuses_set` de una falla, para la tabla). | F-88 exige no confundir sin datos con cero; las otras dos solo traducen ids que los servicios existentes no exponen. |
 | DC-14 | Con "dispositivos" o "equipos" (o sin tipo) se responde por Falcons y SMAC, cada uno con su cifra. | Son dispositivos distintos (fusibles y transformadores); sumarlos sin separar daría una cifra que no corresponde a ninguna vista. |
 | DC-15 | Alarmas de fase del periodo = las que se solapan con él (activas que empezaron antes y resueltas dentro). | Reutiliza `activeFaults` y `resolvedSourceAlarms` sin SQL nuevo; una alarma que sigue activa sí es "de hoy". |
 
