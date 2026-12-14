@@ -251,10 +251,13 @@ export function MapCanvas({
           {children}
         </div>
       )}
-      {assistantAnchor && (
-        <div ref={assistantAnchor} className="absolute right-4 bottom-17 z-10 xl:bottom-9" />
-      )}
       {state && <MapStateOverlay state={state} onRetry={onRetry} />}
+      {assistantAnchor && (
+        <div
+          ref={assistantAnchor}
+          className="pointer-events-none absolute inset-x-4 top-0 bottom-17 z-10 flex flex-col items-end justify-end xl:bottom-9"
+        />
+      )}
     </section>
   )
 }
