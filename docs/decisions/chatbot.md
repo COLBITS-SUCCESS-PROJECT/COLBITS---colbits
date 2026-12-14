@@ -4,8 +4,8 @@
 | --- | --- |
 | ID | SPEC-CHAT |
 | Historia | As a consultation user, I want a chat that answers in Spanish from a fixed set of questions about my part of the network, so that I get answers without going through every view. |
-| Versión | 1.2 · 14 dic 2026 |
-| Estado | Implementado (v1.2). Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
+| Versión | 1.3 · 14 dic 2026 |
+| Estado | v1.3 en implementación (SMAC y alarmas de transformador, sección 13); v1.2 implementado. Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
 | Alcance | Backend (`ChatModule`: interpretación de la pregunta, consultas, exportación XLSX) y frontend (`features/chatbot`: conversación real en lugar de la vista previa) |
 | Presupuesto | **6 horas** de vibe coding supervisado con Claude Code. Hay una revisión de viabilidad a los 30 min (sección 11): si no se pasa, la historia no se hace |
 | Requisitos cubiertos | F-81, F-84, F-86, F-87, F-88 · parcial: F-82, F-89 · RF-IA-01, RF-IA-04, RF-IA-06, RF-IA-07, RF-IA-08 (sin botón al mapa) · parcial: RF-IA-02 |
@@ -30,13 +30,13 @@
 
 | # | Pregunta de ejemplo | Intención |
 | --- | --- | --- |
-| 1 | ¿Cuántos Falcons hay en X subestación? | `CONTAR_FALCONS` |
-| 2 | ¿cuántos falcons hay en X circuito? | `CONTAR_FALCONS` |
-| 3 | ¿Cuántos nodos con Falcon hay en X zona? | `CONTAR_NODOS_CON_FALCON` |
-| 4 | Me puedes compartir un listado de los Falcon instalados en X | `LISTAR_FALCONS` |
-| 5 | Dame el Excel con la cantidad de Falcons por nodo. | `EXCEL_FALCONS_POR_NODO` |
+| 1 | ¿Cuántos Falcons hay en X subestación? | `CONTAR_DISPOSITIVOS` |
+| 2 | ¿cuántos falcons hay en X circuito? | `CONTAR_DISPOSITIVOS` |
+| 3 | ¿Cuántos nodos con Falcon hay en X zona? | `CONTAR_NODOS_CON_DISPOSITIVO` |
+| 4 | Me puedes compartir un listado de los Falcon instalados en X | `LISTAR_DISPOSITIVOS` |
+| 5 | Dame el Excel con la cantidad de Falcons por nodo. | `EXCEL_DISPOSITIVOS_POR_NODO` |
 | 6 | ¿Qué fallas hubo hoy? | `FALLAS_PERIODO` |
-| 7 | ¿Qué Falcons están inactivos? | `FALCONS_INACTIVOS` |
+| 7 | ¿Qué Falcons están inactivos? | `DISPOSITIVOS_INACTIVOS` |
 | 8 | ¿Cuántas aperturas hubo hoy? | `APERTURAS_PERIODO` |
 
 Además hay tres intenciones de control: `SOLICITUD_ESCRITURA` (F-87), `AYUDA` y `NO_ENTENDIDO`.
@@ -125,19 +125,25 @@ La misma función se aplica a los nombres del catálogo (sección 5), así ambos
 | 1 | `SOLICITUD_ESCRITURA` | [`borr`, `elimin`, `modific`, `cambi`, `actualiz`, `agreg`, `crea`, `insert`, `reinici`, `apag`, `cierr`, `cerr`] | — |
 | 2 | `AYUDA` | [`ayuda`, `que puedes`, `que sabes`, `opciones`, `que preguntas`, `como funciona`] | — |
 | 2b | `NO_ENTENDIDO` (rankings de RF-IA-03, aún no soportados) | [`ranking`, `con mas`, `con menos`, `mas fallas`, `menos fallas`, `peor`, `mayor`, `menor`] | — |
-| 3 | `EXCEL_FALCONS_POR_NODO` | [`excel`, `xlsx`, `hoja de calculo`, `descarg`, `export`] · [`falcon`, `dispositiv`, `equipo`] | — |
-| 4 | `FALCONS_INACTIVOS` | [`inactiv`, `sin report`, `no report`, `sin dato`, `desconect`, `caid`, `sin comunic`] | — |
-| 5 | `CONTAR_NODOS_CON_FALCON` | [`nodos`] · [`falcon`, `dispositiv`, `equipo`] · [`cuant`, `cantidad`, `numero`, `total`] | — |
-| 6 | `LISTAR_FALCONS` | [`falcon`, `dispositiv`, `equipo`] · [`list`, `cuales`, `compart`, `muestr`, `mostr`, `dame`, `ver`, `instalad`, `detalle`] | [`cuant`, `cantidad`, `numero`, `total`] |
-| 7 | `CONTAR_FALCONS` | [`falcon`, `dispositiv`, `equipo`] | — |
-| 8 | `APERTURAS_PERIODO` | [`apertur`, `abri`, `abiert`, `fusible`] | — |
-| 9 | `FALLAS_PERIODO` | [`falla`, `fallo`, `evento`, `incidente`, `averia`] | — |
-| 10 | `NO_ENTENDIDO` | (siempre) | — |
+| 3 | `SOBRECARGA_PERIODO` | [`sobrecarg`, `sobre carga`, `carga alta`, `exceso de carga`] | — |
+| 4 | `DESBALANCE_PERIODO` | [`desbalanc`, `desequilibr`, `vuf`, `cuf`] | — |
+| 5 | `ALARMAS_FASE_PERIODO` | [`fase`] | [`falla`, `fallo`, `apertur`, `fusible`] |
+| 6 | `EXCEL_DISPOSITIVOS_POR_NODO` | [`excel`, `xlsx`, `hoja de calculo`, `descarg`, `export`] · DISPOSITIVO | — |
+| 7 | `DISPOSITIVOS_INACTIVOS` | [`inactiv`, `sin report`, `no report`, `sin dato`, `desconect`, `caid`, `sin comunic`] | — |
+| 8 | `CONTAR_NODOS_CON_DISPOSITIVO` | [`nodos`] · DISPOSITIVO · [`cuant`, `cantidad`, `numero`, `total`] | — |
+| 9 | `LISTAR_DISPOSITIVOS` | DISPOSITIVO · [`list`, `cuales`, `compart`, `muestr`, `mostr`, `dame`, `ver`, `instalad`, `detalle`] | [`cuant`, `cantidad`, `numero`, `total`] |
+| 10 | `CONTAR_DISPOSITIVOS` | DISPOSITIVO | — |
+| 11 | `APERTURAS_PERIODO` | [`apertur`, `abri`, `abiert`, `fusible`] | — |
+| 12 | `FALLAS_PERIODO` | [`falla`, `fallo`, `evento`, `incidente`, `averia`] | — |
+| 13 | `NO_ENTENDIDO` | (siempre) | — |
+
+DISPOSITIVO = [`falcon`, `smac`, `transformador`, `trafo`, `dispositiv`, `equipo`].
 
 Notas:
 - `SOLICITUD_ESCRITURA` va primero para que "borra los falcons del circuito 7" nunca llegue a una consulta (F-87).
-- `FALCONS_INACTIVOS` va antes de contar y listar para que "¿cuántos falcons están inactivos?" responda con inactivos. En v1.0 el asistente siempre lista los inactivos con su total (sección 6.6).
-- `CONTAR_FALCONS` es la regla por defecto cuando aparece `falcon` y no se cumple otra (por ejemplo "falcons en el circuito 7").
+- Las tres reglas de transformador (3 a 5) van antes de las de dispositivo, porque sus preguntas suelen nombrar "transformadores" ("¿qué transformadores tuvieron sobrecarga?"), y antes de inactivos, para que "caída de fase" no sea un inactivo.
+- `DISPOSITIVOS_INACTIVOS` va antes de contar y listar para que "¿cuántos falcons están inactivos?" responda con inactivos. En v1.0 el asistente siempre lista los inactivos con su total (sección 6.6).
+- `CONTAR_DISPOSITIVOS` es la regla por defecto cuando aparece una palabra de dispositivo y no se cumple otra (por ejemplo "falcons en el circuito 7").
 - La regla 5 pide el plural `nodos`: el singular `nodo` casi siempre anuncia un lugar ("falcons del nodo 0000100001") y no la pregunta por nodos con Falcon (B7).
 - La regla 2b evita responder una cifra equivocada a un ranking ("¿cuál es el falcon con más fallas?"): mejor "no entendí" con sugerencias que contar Falcons (B7).
 - Si se agregan intenciones de RF-IA-03, se insertan en esta tabla en la posición adecuada y con su CA de enrutamiento.
@@ -248,11 +254,11 @@ ORDER  BY n.name, f.custom_id;
 
 | Intención | Llama a | Respuesta (texto + tabla) |
 | --- | --- | --- |
-| `CONTAR_FALCONS` | `falconsOfNodes(nodes)` | "Hay **N** Falcons instalados en el circuito CIR-07." Sin tabla. Si N > 0, chip "Ver el listado". |
-| `CONTAR_NODOS_CON_FALCON` | `falconsOfNodes(nodes)` | "Hay **M** nodos con al menos un Falcon en la zona Anillo 04 (de T nodos en total)." Sin tabla. |
-| `LISTAR_FALCONS` | `falconsOfNodes(nodes)` | "Estos son los **N** Falcons instalados en …". Tabla: Falcon (`hw_id`), Fusible, Nodo, Circuito. Máximo **50** filas en el chat; si hay más: "Se muestran 50 de N. Descarga el Excel para ver todos." y botón de descarga [DC-02]. |
-| `EXCEL_FALCONS_POR_NODO` | `falconsOfNodes(nodes)` | "Aquí está el Excel con la cantidad de Falcons por nodo en … (M nodos, N Falcons)." + `download`. Sin tabla. |
-| `FALCONS_INACTIVOS` | `InactiveDevicesService.inactiveDevices(scope)` filtrado a `device_type = FALCON`, a los que hoy están inactivos y a los `nodes` del área | "Hay **K** Falcons inactivos en …". Tabla: Falcon, Nodo, Circuito, Último dato (hora Colombia), Sin datos hace. Mismo orden que el servicio (más antiguo primero) [INACT RN-I05]. Máximo 50 filas. |
+| `CONTAR_DISPOSITIVOS` | `falconsOfNodes(nodes)` | "Hay **N** Falcons instalados en el circuito CIR-07." Sin tabla. Si N > 0, chip "Ver el listado". |
+| `CONTAR_NODOS_CON_DISPOSITIVO` | `falconsOfNodes(nodes)` | "Hay **M** nodos con al menos un Falcon en la zona Anillo 04 (de T nodos en total)." Sin tabla. |
+| `LISTAR_DISPOSITIVOS` | `falconsOfNodes(nodes)` | "Estos son los **N** Falcons instalados en …". Tabla: Falcon (`hw_id`), Fusible, Nodo, Circuito. Máximo **50** filas en el chat; si hay más: "Se muestran 50 de N. Descarga el Excel para ver todos." y botón de descarga [DC-02]. |
+| `EXCEL_DISPOSITIVOS_POR_NODO` | `falconsOfNodes(nodes)` | "Aquí está el Excel con la cantidad de Falcons por nodo en … (M nodos, N Falcons)." + `download`. Sin tabla. |
+| `DISPOSITIVOS_INACTIVOS` | `InactiveDevicesService.inactiveDevices(scope)` filtrado a `device_type = FALCON`, a los que hoy están inactivos y a los `nodes` del área | "Hay **K** Falcons inactivos en …". Tabla: Falcon, Nodo, Circuito, Último dato (hora Colombia), Sin datos hace. Mismo orden que el servicio (más antiguo primero) [INACT RN-I05]. Máximo 50 filas. |
 | `FALLAS_PERIODO` | `HistoryService.resolveArea` + `HistoryService.fuseFaultsStartedIn(area, { from, to, asOf: now })` | "Hoy hubo **F** fallas en …" + resumen por clasificación (monofásica, bifásica, trifásica). Tabla: Inicio, Nodo, Circuito, Clasificación, Duración (o "Activa"). Máximo 50 filas, las más recientes primero. |
 | `APERTURAS_PERIODO` | los mismos | "Hoy hubo **A** aperturas de fusible en … (agrupadas en F fallas)." Sin tabla. |
 | `SOLICITUD_ESCRITURA` | nada | "Solo puedo consultar información; no puedo borrar, cambiar ni agregar datos." [REQ F-87] |
@@ -298,7 +304,7 @@ Content-Type: application/json
 ```json
 {
   "generated_at": "2026-12-14T09:12:00-05:00",
-  "intent": "LISTAR_FALCONS",
+  "intent": "LISTAR_DISPOSITIVOS",
   "status": "OK",
   "text": "Estos son los 3 Falcons instalados en el circuito CIR-07.",
   "scope_label": "Circuito CIR-07",
@@ -363,7 +369,7 @@ Content-Type: application/json
 | CA-CHAT-01 | `normalize("¿Cuántos FALCONS hay en el Circuito CIR-07?")` = `"cuantos falcons hay en el circuito cir7"`. |
 | CA-CHAT-02 | Las 8 preguntas de la sección 1, escritas tal cual, dan la intención indicada en su fila. |
 | CA-CHAT-03 | Las mismas 8 preguntas en MAYÚSCULAS, sin tildes y sin signos dan la misma intención. |
-| CA-CHAT-04 | Tabla de variantes (un caso por fila en un `it.each`): "falcons en el circuito 7" → `CONTAR_FALCONS` · "cuales falcons hay en sub-01" → `LISTAR_FALCONS` · "cuantos falcons estan inactivos" → `FALCONS_INACTIVOS` · "falcons sin reportar" → `FALCONS_INACTIVOS` · "exportar falcons por nodo" → `EXCEL_FALCONS_POR_NODO` · "cuantos fusibles se abrieron ayer" → `APERTURAS_PERIODO` · "hubo eventos esta semana" → `FALLAS_PERIODO` · "cuantos nodos tienen falcon" → `CONTAR_NODOS_CON_FALCON`. |
+| CA-CHAT-04 | Tabla de variantes (un caso por fila en un `it.each`): "falcons en el circuito 7" → `CONTAR_DISPOSITIVOS` · "cuales falcons hay en sub-01" → `LISTAR_DISPOSITIVOS` · "cuantos falcons estan inactivos" → `DISPOSITIVOS_INACTIVOS` · "falcons sin reportar" → `DISPOSITIVOS_INACTIVOS` · "exportar falcons por nodo" → `EXCEL_DISPOSITIVOS_POR_NODO` · "cuantos fusibles se abrieron ayer" → `APERTURAS_PERIODO` · "hubo eventos esta semana" → `FALLAS_PERIODO` · "cuantos nodos tienen falcon" → `CONTAR_NODOS_CON_DISPOSITIVO`. |
 | CA-CHAT-05 | "borra los falcons del circuito 7" → `SOLICITUD_ESCRITURA`; no se llama a ningún servicio de datos. (F-87) |
 | CA-CHAT-06 | "hola, como esta el clima" → `NO_ENTENDIDO`, con 4 sugerencias. |
 
@@ -492,6 +498,8 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 | DC-11 | Un circuito se muestra con su subestación y se desambigua por jerarquía ("CTO 1 de S/E NORTE 1"). Las sugerencias de aclaración usan esa forma, así que pulsarlas siempre resuelve a un solo lugar. | Los nombres de circuito se repiten entre subestaciones (V1). |
 | DC-12 | Fallas y aperturas = fallas que **empiezan** en el periodo (`HistoryService.fuseFaultsStartedIn`), no las que se solapan con él. | Es la única fuente que da aperturas y fallas juntas, y coincide con la serie del análisis histórico (F-85). Una falla abierta ayer y aún activa no es "una falla de hoy". |
 | DC-13 | Consultas auxiliares de solo lectura en `chat-falcons.sql.ts`, además de la de 6.3: `AREA_HAS_RECORDS_SQL` (`SELECT EXISTS`, distingue "sin datos" de "cero"), `CATALOG_SQL` (ancestros de los nodos del alcance, 5.1) y `FUSE_SET_NODES_SQL` (nodo de cada `fuses_set` de una falla, para la tabla). | F-88 exige no confundir sin datos con cero; las otras dos solo traducen ids que los servicios existentes no exponen. |
+| DC-14 | Con "dispositivos" o "equipos" (o sin tipo) se responde por Falcons y SMAC, cada uno con su cifra. | Son dispositivos distintos (fusibles y transformadores); sumarlos sin separar daría una cifra que no corresponde a ninguna vista. |
+| DC-15 | Alarmas de fase del periodo = las que se solapan con él (activas que empezaron antes y resueltas dentro). | Reutiliza `activeFaults` y `resolvedSourceAlarms` sin SQL nuevo; una alarma que sigue activa sí es "de hoy". |
 
 ### 12.2 Puntos abiertos
 
@@ -505,6 +513,55 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 
 ---
 
+## 13. Extensión v1.3 · SMAC y alarmas de transformador
+
+### 13.1 Tipo de dispositivo (paso 2b, `chat-device.ts`, lógica pura)
+
+Las intenciones de dispositivo (`CONTAR_DISPOSITIVOS`, `CONTAR_NODOS_CON_DISPOSITIVO`, `LISTAR_DISPOSITIVOS`, `EXCEL_DISPOSITIVOS_POR_NODO`, `DISPOSITIVOS_INACTIVOS`) se responden para el tipo que nombra la pregunta:
+
+| El texto contiene | Tipo |
+| --- | --- |
+| `falcon` y ninguna palabra de SMAC | `FALCON` |
+| `smac`, `transformador` o `trafo` y no `falcon` | `SMAC` |
+| las dos, o solo `dispositiv`/`equipo`, o ninguna | `ALL` (Falcons y SMAC por separado) [DC-14] |
+
+- SMAC instalado = `trafos.current_hw_id` no nulo, igual que en `InactiveDevicesService` y en la cobertura de datos. Nodo del SMAC = `trafos.node_id`.
+- Con `ALL`, cada cifra se da por tipo: "Hay **165** Falcons y **15** SMAC instalados en …". Nunca se suman Falcons y SMAC en una sola cifra sin decir cuántos son de cada tipo.
+- La consulta de 6.3 pasa a ser `DEVICES_BY_NODE_SQL`: la misma de Falcons unida (`UNION ALL`) a la de SMAC, con una columna `kind`; `$2` dice qué tipos leer. Conteo, nodos, listado y Excel siguen saliendo de una sola lectura.
+- Inactivos: el mismo `InactiveDevicesService`, filtrado por el tipo pedido (umbral de SMAC: `SMAC_INACTIVITY_HOURS`).
+- Excel: `GET /chat/export/devices-by-node?device=falcon|smac|all&…` (por defecto `all`). Hojas: "Reporte"; "Falcons por nodo", "SMAC por nodo" o "Dispositivos por nodo" (una columna de cantidad por tipo); "Detalle" (Nodo, Tipo, Elemento, Dispositivo). Nombre: `<falcons|smac|dispositivos>-por-nodo-<area>-<AAAAMMDD-HHmm>.xlsx`.
+
+### 13.2 Preguntas nuevas de transformador (RF-IA-03, P-02)
+
+Las tres llevan lugar y periodo (6.1), y se responden solo con servicios existentes, dentro del alcance (para sobrecarga y desbalance, el alcance por dispositivo de `HistoryService.resolveTransformerArea`).
+
+| Intención | Pregunta de ejemplo | Llama a | Respuesta |
+| --- | --- | --- | --- |
+| `SOBRECARGA_PERIODO` | ¿Qué transformadores tuvieron sobrecarga hoy? | `HistoryService.transformerIndicators` (los mismos números del análisis histórico de transformadores, F-71) | "Hoy **K** de T transformadores tuvieron sobrecarga (carga mayor que X %) en …". Tabla: Transformador, Nodo, Circuito, Carga máx., Lecturas sobre el umbral; mayor carga primero. |
+| `DESBALANCE_PERIODO` | ¿Hubo desbalance ayer en la S/E NORTE 1? | el mismo | "Ayer **K** de T transformadores tuvieron desbalance (tensión mayor que X % o corriente mayor que Y %) en …". El umbral de corriente se omite si no está configurado. Tabla: Transformador, Nodo, Circuito, VUF máx., CUF máx., Lecturas sobre el umbral. |
+| `ALARMAS_FASE_PERIODO` | ¿Qué alarmas de fase hubo esta semana? | `ActiveFaultsService.activeFaults` (activas) + `ActiveFaultsService.resolvedSourceAlarms(scope, from)` (resueltas), tipos `PHASE_LOSS` y `PHASE_OUT_OF_RANGE` | "Esta semana hubo **N** alarmas de fase en …: A de pérdida de fase y B fuera de rango (C activas)." Tabla: Inicio, Transformador, Nodo, Circuito, Alarma, Canal, Duración (o "Activa"); las más recientes primero. |
+
+- Una alarma de fase es del periodo si se **solapa** con él: empezó antes del fin del periodo y sigue activa o se resolvió después de su inicio. Es la misma regla con la que la lista de alarmas resueltas del monitoreo cuenta un episodio [DC-15].
+- Sobrecarga y desbalance cuentan **lecturas** por encima del umbral (`exceedances`), como el análisis histórico; un transformador "tuvo sobrecarga" si tiene al menos una.
+- **Sin datos ≠ cero (F-88):** si los SMAC del área no tienen ninguna lectura en el periodo (`summary.reading_count = 0`) y no hay alarmas, la respuesta es `NO_DATA`.
+- Los umbrales se leen de la respuesta del servicio (`thresholds`), nunca se fijan en el chat.
+
+### 13.3 Criterios de aceptación
+
+| CA | Given / When / Then |
+| --- | --- |
+| CA-CHAT-25 | (U) "¿cuántos smac hay?" → `CONTAR_DISPOSITIVOS` y tipo `SMAC`; "¿cuántos falcons hay?" → `FALCON`; "¿cuántos dispositivos hay?" y "falcons y smac" → `ALL`. |
+| CA-CHAT-26 | (U) "¿qué transformadores tuvieron sobrecarga hoy?" → `SOBRECARGA_PERIODO`; "¿hubo desbalance ayer?" → `DESBALANCE_PERIODO`; "alarmas de fase de esta semana" → `ALARMAS_FASE_PERIODO`; "¿qué fallas hubo en la fase R?" → `FALLAS_PERIODO`. |
+| CA-CHAT-27 | (BE) Con 2 SMAC en el circuito X, "¿cuántos smac hay en el circuito X?" dice 2; "¿cuántos dispositivos hay…?" da Falcons y SMAC por separado; el listado de SMAC tiene 2 filas con su transformador. |
+| CA-CHAT-28 | (BE) "¿qué smac están inactivos?" lista solo los SMAC inactivos ahora, en el orden del monitoreo. |
+| CA-CHAT-29 | (BE) Con un transformador con 3 lecturas sobre el umbral de carga y otro sin ninguna, "sobrecarga hoy" dice 1 de 2, con la carga máxima, y llama al servicio con el periodo y el lugar. |
+| CA-CHAT-30 | (BE) Desbalance: cuenta un transformador si supera el umbral de tensión o el de corriente; sin umbral de corriente, el texto no lo menciona. |
+| CA-CHAT-31 | (BE) Alarmas de fase: una activa que empezó antes del periodo y una resuelta dentro de él cuentan; una resuelta antes del periodo no; las alarmas de Falcon (`NO_VOLTAGE`) nunca. |
+| CA-CHAT-32 | (BE) Sobrecarga, desbalance o alarmas de fase sin ninguna lectura de SMAC en el periodo → `NO_DATA`, sin cifras. |
+| CA-CHAT-33 | (BE) El Excel con `device=smac` tiene la hoja "SMAC por nodo" con el mismo total que CA-CHAT-27. |
+
+---
+
 ## Historial
 
 | Versión | Fecha | Cambio |
@@ -512,3 +569,4 @@ Después de cada bloque: correr `npm test` del módulo y revisar el diff antes d
 | 1.0 | 2026-12-13 | Primera versión. Asistente por reglas para las 8 preguntas del equipo, con plan de 6 horas y revisión de viabilidad. |
 | 1.1 | 2026-12-14 | Resultados de la revisión de viabilidad (11.1.1). Normalización y palabras de tipo ajustadas a los nombres reales, refinamiento por jerarquía, fallas y aperturas desde `HistoryService`, consulta de existencia de datos. DC-10 a DC-13, CA-CHAT-08b. |
 | 1.2 | 2026-12-14 | Ajustes de B7 (prueba con 25 frases): regla 2b para rankings, `nodos` en plural en la regla 5, `dispositiv`/`equipo` como sinónimos de Falcon, `del mes`/`de la semana`, subestación sin `S/E`. |
+| 1.3 | 2026-12-14 | Sección 13: preguntas de dispositivo para SMAC (tipo de dispositivo, `DEVICES_BY_NODE_SQL`, Excel `devices-by-node`) y tres intenciones de transformador: sobrecarga, desbalance y alarmas de fase. Intenciones de Falcon renombradas a dispositivo. DC-14, DC-15, CA-CHAT-25 a 33. |
