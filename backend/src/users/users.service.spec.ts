@@ -483,6 +483,34 @@ describe('UsersService · single administrator (SCRUM-300 · F-03)', () => {
       expect(scopes.save).toHaveBeenCalledTimes(1);
     });
 
+    it('ends the sessions and lifts the login lock of a user given a new temporary password (F-05)', async () => {
+      const { service, users, tx } = makeFixture();
+      users.findOne.mockResolvedValue({
+        ...CONSULTATION,
+        password_hash: 'stored-hash',
+      });
+
+      await service.update(2, { password: 'Temporary-Pass-123' });
+
+      const statements = tx.query.mock.calls.map(([sql]) => String(sql));
+      expect(statements).toEqual(
+        expect.arrayContaining([
+          expect.stringContaining('DELETE FROM public.user_sessions'),
+          expect.stringContaining('DELETE FROM public.login_lockouts'),
+        ]),
+      );
+      expect(tx.query).toHaveBeenCalledWith(expect.any(String), [2]);
+    });
+
+    it('keeps the sessions when the password is not changed', async () => {
+      const { service, users, tx } = makeFixture();
+      users.findOne.mockResolvedValue({ ...CONSULTATION });
+
+      await service.update(2, { full_name: 'Renamed' });
+
+      expect(tx.query).not.toHaveBeenCalled();
+    });
+
     it('still lets the administrator be deactivated while another active administrator exists', async () => {
       const { service, users } = makeFixture();
       users.findOne.mockResolvedValue({ ...ADMIN });

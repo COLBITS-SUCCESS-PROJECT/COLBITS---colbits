@@ -7,6 +7,10 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { EntityManager, Repository } from 'typeorm';
+import {
+  CLOSE_USER_SESSIONS_SQL,
+  RESET_FAILED_LOGINS_SQL,
+} from '../auth/session-security';
 import { User } from '../auth/user.entity';
 import { UserScope } from '../scope/user-scope.entity';
 import {
@@ -219,6 +223,10 @@ export class UsersService {
 
       const saved = await tx.users.save(user);
 
+      if (dto.password !== undefined) {
+        await this.afterTemporaryPassword(tx, saved.id);
+      }
+
       let scopes: ScopeAssignmentDto[];
       if (isAdmin) {
         scopes = await this.replaceScopesInternal(tx, saved.id, []);
@@ -265,6 +273,18 @@ export class UsersService {
       );
       return this.toResponseDto(user, savedScopes);
     });
+  }
+
+  /**
+   * F-05: the administrator gave the user a new temporary password to share with them. Sessions
+   * opened with the old one end, and a lock from failed logins is lifted so the user can log in.
+   */
+  private async afterTemporaryPassword(
+    tx: UsersTx,
+    userId: number,
+  ): Promise<void> {
+    await tx.manager.query(CLOSE_USER_SESSIONS_SQL, [userId]);
+    await tx.manager.query(RESET_FAILED_LOGINS_SQL, [userId]);
   }
 
   /** Runs `work` in one database transaction: an error thrown inside it rolls every write back. */

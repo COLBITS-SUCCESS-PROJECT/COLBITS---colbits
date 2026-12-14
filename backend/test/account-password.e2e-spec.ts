@@ -7,14 +7,15 @@ import {
   startIsolatedApp,
   stopIsolatedApp,
 } from './support/isolated-e2e';
-import { clearMailbox, waitForEmail } from './support/mailbox';
 
-// F-07 + F-05 end to end, through HTTP, a real database and the Mailpit test mailbox:
-// - an administrator creates a consultation user, who gets their username and temporary password
-//   by email and logs in with it;
+// F-07 + F-05 end to end, through HTTP and a real database:
+// - an administrator creates a consultation user with a temporary password, which the
+//   administrator shares with them, and the user logs in with it;
 // - the signed-in user changes their password: the old one and every open session stop working,
 //   and the new one is a salted bcrypt hash (NF-04);
-// - a wrong current password counts as a failed login, so guessing it locks the account (NF-05).
+// - a wrong current password counts as a failed login, so guessing it locks the account (NF-05);
+// - to recover an account, the administrator sets a new temporary password: open sessions end
+//   and the login lock is lifted.
 // Every user is a throwaway one, removed at the end.
 
 const LABEL = 'F-05/F-07 account password';
@@ -42,10 +43,9 @@ async function create(dataSource: DataSource): Promise<void> {
        ($2, 'Account locked', $3, 'consultation user', TRUE)`,
     [ADMIN, LOCKED, hash],
   );
-  await clearMailbox(NEWCOMER);
 }
 
-describe('Welcome email and change password (e2e)', () => {
+describe('Temporary passwords and change password (e2e)', () => {
   let started: IsolatedApp | undefined;
 
   beforeAll(async () => {
@@ -68,7 +68,7 @@ describe('Welcome email and change password (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({ current_password: current, new_password: next });
 
-  it('emails the temporary password to a new user, who logs in with it', async () => {
+  it('creates a user with a temporary password, who logs in with it', async () => {
     const admin = await tokenOf(ADMIN, ADMIN_PASSWORD);
     const created = await http()
       .post('/users')
@@ -79,20 +79,9 @@ describe('Welcome email and change password (e2e)', () => {
         password: TEMPORARY_PASSWORD,
       })
       .expect(201);
-    expect(created.body).toMatchObject({
-      username: NEWCOMER,
-      welcome_email_sent: true,
-    });
-
-    const email = await waitForEmail(NEWCOMER);
-    expect(email.to).toEqual([NEWCOMER]);
-    expect(email.subject).toBe(
-      'COLBITS: tu cuenta fue creada / Your account was created',
-    );
-    expect(email.text).toContain(`Usuario: ${NEWCOMER}`);
-    expect(email.text).toContain(`Contraseña temporal: ${TEMPORARY_PASSWORD}`);
-    expect(email.text).toContain(`Temporary password: ${TEMPORARY_PASSWORD}`);
-    expect(email.text).toContain('http://localhost:47173/login');
+    expect(created.body).toMatchObject({ username: NEWCOMER });
+    expect(created.body).not.toHaveProperty('password');
+    expect(created.body).not.toHaveProperty('password_hash');
 
     await login(NEWCOMER, TEMPORARY_PASSWORD).expect(200);
   });
@@ -155,5 +144,33 @@ describe('Welcome email and change password (e2e)', () => {
     await changePassword(session, ADMIN_PASSWORD, NEW_PASSWORD).expect(429);
     // The lock is the login lock: the right password cannot log in either.
     await login(LOCKED, ADMIN_PASSWORD).expect(401);
+  });
+
+  it('recovers an account: a new temporary password ends its sessions and lifts the lock', async () => {
+    // Runs after the lock test: LOCKED is locked and still holds a session.
+    const [{ id }] = (await started!.dataSource.query(
+      'SELECT id FROM users WHERE username = $1',
+      [LOCKED],
+    )) as Array<{ id: number }>;
+    const openSessions = async (): Promise<number> => {
+      const [{ open }] = (await started!.dataSource.query(
+        'SELECT COUNT(*)::int AS open FROM user_sessions WHERE user_id = $1',
+        [id],
+      )) as Array<{ open: number }>;
+      return open;
+    };
+    expect(await openSessions()).toBeGreaterThan(0);
+
+    const admin = await tokenOf(ADMIN, ADMIN_PASSWORD);
+    const recovery = `Rec-${randomBytes(9).toString('base64url')}`;
+    await http()
+      .patch(`/users/${id}`)
+      .set('Authorization', `Bearer ${admin}`)
+      .send({ password: recovery })
+      .expect(200);
+
+    expect(await openSessions()).toBe(0);
+    await login(LOCKED, ADMIN_PASSWORD).expect(401);
+    await login(LOCKED, recovery).expect(200);
   });
 });

@@ -51,20 +51,7 @@ CREATE TABLE IF NOT EXISTS login_lockouts (
     locked_until TIMESTAMP WITH TIME ZONE
 );
 
--- 6. Password reset links (F-05, NF-04). Only the SHA-256 of each token is stored.
--- The backend also creates the table on start (src/password-reset/password-reset.sql.ts), so a
--- database loaded before this change needs no manual step. Keep the two definitions identical.
-CREATE TABLE IF NOT EXISTS password_reset_tokens (
-    id SERIAL PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    token_hash TEXT NOT NULL UNIQUE,
-    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
-    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
-    used_at TIMESTAMP WITH TIME ZONE
-);
-CREATE INDEX IF NOT EXISTS password_reset_tokens_user_id_idx ON password_reset_tokens (user_id);
-
--- 7. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
+-- 6. Insert test accounts (Both use the bcrypt hash for 'adminpassword')
 INSERT INTO users (username, password_hash, role) 
 VALUES 
     ('admin@colbits.com', E'$2b$10$qU/WlDIpMkzSurINwDX7mO9bD.Qoz3e1xwUSlVb3OrlyLAf0wvfJm', 'Colbits administrator'),
@@ -74,7 +61,7 @@ VALUES
 UPDATE users SET full_name = 'Colbits Administrator' WHERE username = 'admin@colbits.com';
 UPDATE users SET full_name = 'Demo Client' WHERE username = 'client@colbits.com';
 
--- 8. Assign sample scope to the consultation user
+-- 7. Assign sample scope to the consultation user
 -- entity_id is the numeric id for zone, substation and circuit, and the node name for node.
 -- Never a circuit name: 'CTO 1' exists twice (circuit ids 1 and 3), so only the id is unambiguous.
 INSERT INTO user_scopes (user_id, entity_type, entity_id) 

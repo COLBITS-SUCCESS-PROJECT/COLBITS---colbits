@@ -2,5 +2,3 @@ allowBuilds:
   '@parcel/watcher': false
   '@scarf/scarf': false
   bcrypt: false
-minimumReleaseAgeExclude:
-  - nodemailer@10.6.7

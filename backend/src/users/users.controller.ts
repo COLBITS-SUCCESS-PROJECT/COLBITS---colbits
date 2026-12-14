@@ -28,24 +28,19 @@ import { RolesGuard } from '../auth/roles.guard';
 import { ErrorResponseDto } from '../common/dto/error-response.dto';
 import { AdminGuard } from './admin.guard';
 import {
-  CreatedUserResponseDto,
   CreateUserDto,
   ReplaceUserScopesDto,
   UpdateUserDto,
   UserResponseDto,
 } from './dto/users.dto';
 import { UsersService } from './users.service';
-import { WelcomeEmailService } from './welcome-email.service';
 
 @Controller('users')
 @UseGuards(AuthGuard, RolesGuard, AdminGuard)
 @ApiTags('users')
 @ApiBearerAuth()
 export class UsersController {
-  constructor(
-    private readonly usersService: UsersService,
-    private readonly welcomeEmail: WelcomeEmailService,
-  ) {}
+  constructor(private readonly usersService: UsersService) {}
 
   @Get()
   @ApiOperation({
@@ -79,18 +74,15 @@ export class UsersController {
     summary:
       'Create a new consultation user with optional scope assignments (US19 · F-03, F-05, F-07, F-08, F-09).',
     description:
-      'Always creates a consultation user: the platform has a single Colbits administrator, created by the seed script (F-03). A request that tries to create a Colbits administrator is rejected with 400. full_name is required (SCRUM-304): it is trimmed, and a missing, null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400. Hashes the password with bcrypt (NF-04) and stores any initial scope assignments (zone, substation, circuit, node or device). Then emails the user their username and temporary password, in Spanish and English; `welcome_email_sent` says whether the email went out (a failed email does not undo the creation).',
+      'Always creates a consultation user: the platform has a single Colbits administrator, created by the seed script (F-03). A request that tries to create a Colbits administrator is rejected with 400. full_name is required (SCRUM-304): it is trimmed, and a missing, null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400. Hashes the password with bcrypt (NF-04) and stores any initial scope assignments (zone, substation, circuit, node or device).',
   })
-  @ApiCreatedResponse({ type: CreatedUserResponseDto })
+  @ApiCreatedResponse({ type: UserResponseDto })
   @ApiBadRequestResponse({ type: ErrorResponseDto })
   @ApiUnauthorizedResponse({ type: ErrorResponseDto })
   @ApiForbiddenResponse({ type: ErrorResponseDto })
   @ApiConflictResponse({ type: ErrorResponseDto })
-  async create(@Body() dto: CreateUserDto): Promise<CreatedUserResponseDto> {
-    const user = await this.usersService.create(dto);
-    // Only after the account is saved; create() has already validated the password.
-    const welcome_email_sent = await this.welcomeEmail.send(user, dto.password);
-    return { ...user, welcome_email_sent };
+  create(@Body() dto: CreateUserDto): Promise<UserResponseDto> {
+    return this.usersService.create(dto);
   }
 
   @Patch(':id')
@@ -98,7 +90,7 @@ export class UsersController {
     summary:
       'Modify an existing user account or its scope assignments (US19 · F-03, F-05, F-08, F-09).',
     description:
-      "A user's role cannot be changed: a body with a `role` field is rejected with 400, even when it repeats the current role (F-03). full_name is optional; when sent it replaces the stored name and cannot clear it: a null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400 (SCRUM-304). Rejects deactivating the last active Colbits administrator (CU-06 flow 2a).",
+      "A user's role cannot be changed: a body with a `role` field is rejected with 400, even when it repeats the current role (F-03). full_name is optional; when sent it replaces the stored name and cannot clear it: a null, empty or whitespace-only value, or one longer than 100 characters, is rejected with 400 (SCRUM-304). Rejects deactivating the last active Colbits administrator (CU-06 flow 2a). A `password` sets a new temporary password that the administrator shares with the user (F-05): every open session of the user ends and a lock from failed logins is lifted.",
   })
   @ApiOkResponse({ type: UserResponseDto })
   @ApiBadRequestResponse({ type: ErrorResponseDto })

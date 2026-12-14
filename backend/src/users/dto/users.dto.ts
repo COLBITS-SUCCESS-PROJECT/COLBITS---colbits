@@ -140,13 +140,3 @@ export class UserResponseDto {
   @ApiProperty({ type: () => [ScopeAssignmentDto] })
   scopes: ScopeAssignmentDto[];
 }
-
-/** POST /users: the new user, and whether the welcome email with the temporary password went out. */
-export class CreatedUserResponseDto extends UserResponseDto {
-  @ApiProperty({
-    example: true,
-    description:
-      'True when the email with the username and temporary password reached the mail server (F-07). False when email is not configured or the server refused it: the account is still created.',
-  })
-  welcome_email_sent: boolean;
-}
