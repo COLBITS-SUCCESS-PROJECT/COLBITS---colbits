@@ -7,6 +7,7 @@
     "section": "Menu",
     "logout": "Log out",
     "changePassword": "Change password",
+    "userMenu": "User menu",
     "open": "Open navigation menu",
     "close": "Close navigation menu",
     "collapse": "Collapse menu",

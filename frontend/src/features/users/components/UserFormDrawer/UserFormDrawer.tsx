@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/design-system/atoms'
 import { FormField } from '@/design-system/molecules'
 import { cn } from '@/utils/cn'
-import { useDialogFocus } from '../../hooks/useDialogFocus'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 import type { ManagedUser, SaveUserResult, ScopeNode } from '../../model/users.types'
 import {
   USER_NAME_MAX_LENGTH,

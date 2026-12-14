@@ -13,6 +13,8 @@ import {
 
 export interface ChangePasswordFormProps {
   onSubmit: (values: ChangePasswordFormValues) => void
+  /** Closes the form without changing anything (the dialog's Cancel button). */
+  onCancel: () => void
   isSubmitting: boolean
   /** Translated message of the last failed attempt, shown above the button. */
   errorMessage?: string
@@ -27,6 +29,7 @@ const LIMITS = { min: NEW_PASSWORD_MIN_LENGTH, max: NEW_PASSWORD_MAX_BYTES }
 
 export function ChangePasswordForm({
   onSubmit,
+  onCancel,
   isSubmitting,
   errorMessage,
 }: ChangePasswordFormProps) {
@@ -76,12 +79,15 @@ export function ChangePasswordForm({
           {errorMessage}
         </p>
       )}
-      <Button
-        type="submit"
-        label={t('changePassword.submit')}
-        isLoading={isSubmitting}
-        isFullWidth
-      />
+      <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+        <Button
+          label={t('changePassword.cancel')}
+          variant="outline"
+          onClick={onCancel}
+          disabled={isSubmitting}
+        />
+        <Button type="submit" label={t('changePassword.submit')} isLoading={isSubmitting} />
+      </div>
     </form>
   )
 }

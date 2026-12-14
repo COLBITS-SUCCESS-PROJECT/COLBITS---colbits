@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapAssistantAnchor } from '@/hooks/mapAssistantAnchor'
 import { ChatbotWindow } from '@/features/chatbot/components/ChatbotWindow'
+import { ChangePasswordDialog } from '@/features/auth'
 import { Outlet, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
@@ -53,6 +54,7 @@ export function AppShell() {
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
   const [mapAnchor, setMapAnchor] = useState<HTMLDivElement | null>(null)
   const [assistantOpen, setAssistantOpen] = useState(false)
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false)
   const assistantLauncher = useRef<HTMLButtonElement>(null)
   const showAssistant = import.meta.env.DEV && Boolean(user)
   const closeAssistant = () => {
@@ -60,11 +62,13 @@ export function AppShell() {
     assistantLauncher.current?.focus()
   }
   const closeMobileNav = useCallback(() => setIsMobileNavOpen(false), [])
-  // F-05: every signed-in user can replace their password (e.g. the temporary one).
+  // F-05: every signed-in user can replace their password (e.g. the temporary one) in a dialog
+  // that floats over the current page, so the map stays where it was.
   const openChangePassword = useCallback(() => {
     setIsMobileNavOpen(false)
-    navigate(ROUTES.changePassword)
-  }, [navigate])
+    setIsChangePasswordOpen(true)
+  }, [])
+  const closeChangePassword = useCallback(() => setIsChangePasswordOpen(false), [])
 
   useEffect(() => {
     if (!isMobileViewport) setIsMobileNavOpen(false)
@@ -147,7 +151,14 @@ export function AppShell() {
               label={language.label}
             />
           }
-          user={user ? { name: user.name } : null}
+          user={user ? { name: user.name, roleLabel: t(`role.${user.role}`) } : null}
+          userMenu={{
+            label: t('nav.userMenu'),
+            changePasswordLabel: t('nav.changePassword'),
+            onChangePassword: openChangePassword,
+            logoutLabel: t('nav.logout'),
+            onLogout: handleLogout,
+          }}
           menuLabel={t('nav.open')}
           onMenuClick={() => setIsMobileNavOpen(true)}
           menuExpanded={isMobileNavOpen}
@@ -175,6 +186,7 @@ export function AppShell() {
           )}
         </div>
       </div>
+      {isChangePasswordOpen && user && <ChangePasswordDialog onClose={closeChangePassword} />}
     </div>
   )
 }

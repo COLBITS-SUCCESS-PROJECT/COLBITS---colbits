@@ -6,7 +6,7 @@
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Icon } from '@/design-system/atoms'
-import { useDialogFocus } from '../../hooks/useDialogFocus'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 
 export interface TemporaryPasswordDialogProps {
   userName: string

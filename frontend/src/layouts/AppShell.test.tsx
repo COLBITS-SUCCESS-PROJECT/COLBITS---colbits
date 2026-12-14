@@ -1,6 +1,6 @@
 /** Integration tests for the AppShell layout (sidebar + top bar + router + i18n + stores). */
 import { describe, it, expect, beforeEach, vi, afterEach, beforeAll, afterAll } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -30,7 +30,6 @@ function renderShellAt(path: string) {
           <Route element={<AppShell />}>
             <Route path={ROUTES.dashboard} element={<p>dashboard-content</p>} />
             <Route path={ROUTES.reports} element={<p>reports-content</p>} />
-            <Route path={ROUTES.changePassword} element={<p>change-password-page</p>} />
           </Route>
           <Route path={ROUTES.login} element={<p>login-page</p>} />
         </Routes>
@@ -148,14 +147,34 @@ describe('AppShell', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
   })
 
-  it('opens the change password page from the sidebar footer (F-05)', async () => {
+  it('opens the change password dialog over the page from the sidebar footer (F-05)', async () => {
     useAuthStore.getState().setSession(OPERATOR, 'token')
     renderShellAt(ROUTES.dashboard)
 
     await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
 
-    expect(screen.getByText('change-password-page')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard-content')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(useAuthStore.getState().isAuthenticated).toBe(true)
+  })
+
+  it('opens the change password dialog from the top bar user menu (F-05)', async () => {
+    useAuthStore.getState().setSession(OPERATOR, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Menú de usuario' }))
+    const topBar = screen.getByRole('banner')
+    expect(within(topBar).getByText('Monica Castellanos')).toBeInTheDocument()
+    expect(within(topBar).getByText('Operador de red')).toBeInTheDocument()
+    await userEvent.click(within(topBar).getByRole('button', { name: 'Cambiar contraseña' }))
+
+    expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Menú de usuario' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    )
   })
 
   it('hides the freshness pill until live data has arrived', () => {
