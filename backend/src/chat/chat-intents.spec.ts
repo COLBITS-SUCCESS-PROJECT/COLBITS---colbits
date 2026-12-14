@@ -45,6 +45,15 @@ describe('detectIntent (SPEC-CHAT §4)', () => {
     expect(intentOf('hola, como esta el clima')).toBe('NO_ENTENDIDO');
   });
 
+  it.each([
+    ['¿Qué transformadores tuvieron sobrecarga hoy?', 'SOBRECARGA_PERIODO'],
+    ['¿Hubo desbalance ayer?', 'DESBALANCE_PERIODO'],
+    ['alarmas de fase de esta semana', 'ALARMAS_FASE_PERIODO'],
+    ['¿qué fallas hubo en la fase R?', 'FALLAS_PERIODO'],
+  ])('[CA-CHAT-26] "%s" → %s', (phrase, intent) => {
+    expect(intentOf(phrase)).toBe(intent);
+  });
+
   it('asks for help', () => {
     expect(intentOf('¿Qué puedes hacer?')).toBe('AYUDA');
   });

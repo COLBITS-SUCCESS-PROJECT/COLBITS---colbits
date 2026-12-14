@@ -7,6 +7,7 @@ import {
   DEFAULT_WINDOW_HOURS,
   InactiveDevicesService,
 } from '../device/inactive-devices.service';
+import { ActiveFaultsService } from '../faults/active-faults.service';
 import type { FuseFault } from '../faults/fault-grouping';
 import type { ReportTable } from '../faults/report/report-columns';
 import { xlsxWorkbook } from '../faults/report/report-xlsx';
@@ -27,18 +28,25 @@ import {
   resolveArea,
 } from './chat-area';
 import {
+  type DeviceKind,
+  type DeviceSelection,
+  kindsOf,
+  resolveDevice,
+} from './chat-device';
+import {
   AREA_HAS_RECORDS_SQL,
   CATALOG_SQL,
-  FALCONS_BY_NODE_SQL,
+  DEVICES_BY_NODE_SQL,
   FUSE_SET_NODES_SQL,
-  type FalconRow,
+  type DeviceRow,
   type FuseSetNodeRow,
-} from './chat-falcons.sql';
+} from './chat-devices.sql';
 import {
   type ChatAnswerBody,
   type ChatData,
+  type PhaseAlarm,
   controlAnswer,
-  falconsExcelFilename,
+  devicesExcelFilename,
   handleDataIntent,
   isControlIntent,
   isPeriodIntent,
@@ -59,12 +67,12 @@ import type { ChatAnswerDto } from './dto/chat-answer.dto';
 export const CATALOG_CACHE_MS = 60_000;
 
 /** One element of the Excel export query (§6.5); none = the whole scope. */
-export interface FalconsExportFilter {
+export interface DevicesExportFilter {
   type: PlaceType;
   id: number | string;
 }
 
-export interface FalconsExport {
+export interface DevicesExport {
   content: Uint8Array;
   filename: string;
 }
@@ -72,7 +80,7 @@ export interface FalconsExport {
 /**
  * SPEC-CHAT §2 · Rule-based assistant: normalize → intent → place → period → handler → template.
  * No language model and no free queries (RF-IA): every figure comes from the existing services or
- * from the read-only statements of chat-falcons.sql.ts, inside the user scope.
+ * from the read-only statements of chat-devices.sql.ts, inside the user scope.
  */
 @Injectable()
 export class ChatService {
@@ -85,6 +93,7 @@ export class ChatService {
     private readonly usersRepository: Repository<User>,
     private readonly inactiveDevicesService: InactiveDevicesService,
     private readonly historyService: HistoryService,
+    private readonly activeFaultsService: ActiveFaultsService,
   ) {}
 
   async answer(
@@ -143,19 +152,27 @@ export class ChatService {
     return reply(
       await handleDataIntent(
         intent,
-        { place, nodes: nodesOfArea(place, catalog), period, now, catalog },
+        {
+          place,
+          nodes: nodesOfArea(place, catalog),
+          period,
+          now,
+          catalog,
+          device: resolveDevice(text),
+        },
         this.dataFor(scope),
       ),
     );
   }
 
-  /** §6.5: Falcons per node of the area as XLSX. A place outside the scope gives zero rows (F-80, F-86). */
-  async falconsByNodeXlsx(
+  /** §6.5 and §13.1: devices per node of the area as XLSX. A place outside the scope gives zero rows (F-80, F-86). */
+  async devicesByNodeXlsx(
     userId: number,
     scope: ScopeContext,
-    filter: FalconsExportFilter | null,
+    filter: DevicesExportFilter | null,
+    device: DeviceSelection = 'ALL',
     now: Date = new Date(),
-  ): Promise<FalconsExport> {
+  ): Promise<DevicesExport> {
     const catalog = await this.catalogFor(userId, scope, now);
     const place =
       filter === null
@@ -166,17 +183,36 @@ export class ChatService {
           ) ?? undefined);
     // undefined: the element does not exist or is outside the scope; never say which.
     const nodes = place === undefined ? [] : nodesOfArea(place, catalog);
-    const rows = await this.falconsOfNodes(nodes);
+    const kinds = kindsOf(device);
+    const rows = await this.devicesOfNodes(nodes, kinds);
     const areaLabel =
-      place === undefined ? unknownPlaceLabel(filter as FalconsExportFilter) : placeLabel(place);
+      place === undefined ? unknownPlaceLabel(filter as DevicesExportFilter) : placeLabel(place);
 
-    const perNode = new Map<string, { row: FalconRow; falcons: Set<string> }>();
+    type NodeEntry = { row: DeviceRow; devices: Record<DeviceKind, Set<string>> };
+    const perNode = new Map<string, NodeEntry>();
     for (const row of rows) {
-      const entry = perNode.get(row.node_name) ?? { row, falcons: new Set<string>() };
-      entry.falcons.add(row.hw_id);
+      const entry =
+        perNode.get(row.node_name) ??
+        ({ row, devices: { FALCON: new Set(), SMAC: new Set() } } as NodeEntry);
+      entry.devices[row.kind].add(row.hw_id);
       perNode.set(row.node_name, entry);
     }
-    const totalFalcons = new Set(rows.map((row) => row.hw_id)).size;
+    const installed = (kind: DeviceKind) =>
+      new Set(rows.filter((row) => row.kind === kind).map((row) => row.hw_id)).size;
+    const nodesWith = (kind: DeviceKind) =>
+      [...perNode.values()].filter((entry) => entry.devices[kind].size > 0).length;
+
+    const SHEET_NAMES: Record<DeviceSelection, string> = {
+      FALCON: 'Falcons por nodo',
+      SMAC: 'SMAC por nodo',
+      ALL: 'Dispositivos por nodo',
+    };
+    const COUNT_HEADERS: Record<DeviceKind, string> = {
+      FALCON: 'Cantidad de Falcons',
+      SMAC: 'Cantidad de SMAC',
+    };
+    const NOUNS: Record<DeviceKind, string> = { FALCON: 'Falcon', SMAC: 'SMAC' };
+    const ELEMENTS: Record<DeviceKind, string> = { FALCON: 'Fusible', SMAC: 'Transformador' };
 
     const sheets: ReportTable[] = [
       {
@@ -186,32 +222,39 @@ export class ChatService {
           ['Solicitado por', await this.requestedBy(userId)],
           ['Generado', `${bogotaDateTime(now)} (hora de Colombia)`],
           ['Área consultada', areaLabel],
-          ['Nodos con Falcon', perNode.size],
-          ['Falcons instalados', totalFalcons],
+          ...kinds.flatMap((kind): [string, number][] => [
+            [`Nodos con ${NOUNS[kind]}`, nodesWith(kind)],
+            [kind === 'FALCON' ? 'Falcons instalados' : 'SMAC instalados', installed(kind)],
+          ]),
         ],
       },
       {
-        name: 'Falcons por nodo',
-        headers: ['Nodo', 'Circuito', 'Subestación', 'Cantidad de Falcons'],
+        name: SHEET_NAMES[device],
+        headers: ['Nodo', 'Circuito', 'Subestación', ...kinds.map((kind) => COUNT_HEADERS[kind])],
         rows: [...perNode.values()]
           .sort((a, b) => a.row.node_name.localeCompare(b.row.node_name))
-          .map(({ row, falcons }) => [
+          .map(({ row, devices }) => [
             row.node_name,
             row.circuit_name,
             row.substation_name,
-            falcons.size,
+            ...kinds.map((kind) => devices[kind].size),
           ]),
       },
       {
         name: 'Detalle',
-        headers: ['Nodo', 'Fusible', 'Falcon'],
-        rows: rows.map((row) => [row.node_name, row.fuse_custom_id, row.hw_id]),
+        headers: ['Nodo', 'Tipo', 'Elemento', 'Dispositivo'],
+        rows: rows.map((row) => [
+          row.node_name,
+          NOUNS[row.kind],
+          `${ELEMENTS[row.kind]} ${row.source_id}`,
+          row.hw_id,
+        ]),
       },
     ];
 
     return {
       content: xlsxWorkbook(sheets),
-      filename: falconsExcelFilename(areaLabel, now),
+      filename: devicesExcelFilename(device, areaLabel, now),
     };
   }
 
@@ -236,18 +279,22 @@ export class ChatService {
     return catalog;
   }
 
-  private async falconsOfNodes(nodes: readonly string[]): Promise<FalconRow[]> {
-    if (nodes.length === 0) return [];
-    return this.nodesRepository.query(FALCONS_BY_NODE_SQL, [[...nodes]]);
+  private async devicesOfNodes(
+    nodes: readonly string[],
+    kinds: readonly DeviceKind[],
+  ): Promise<DeviceRow[]> {
+    if (nodes.length === 0 || kinds.length === 0) return [];
+    return this.nodesRepository.query(DEVICES_BY_NODE_SQL, [[...nodes], [...kinds]]);
   }
 
   /** What the handlers read, bound to the user scope of this request. */
   private dataFor(scope: ScopeContext): ChatData {
     return {
-      falconsOfNodes: (nodes) => this.falconsOfNodes(nodes),
+      devicesOfNodes: (nodes, kinds) => this.devicesOfNodes(nodes, kinds),
 
-      inactiveFalcons: async (nodes, now): Promise<InactiveDeviceDto[]> => {
+      inactiveDevices: async (nodes, now, kinds): Promise<InactiveDeviceDto[]> => {
         const inArea = new Set(nodes);
+        const wanted = new Set<string>(kinds);
         const { devices } = await this.inactiveDevicesService.inactiveDevices(
           scope,
           DEFAULT_WINDOW_HOURS,
@@ -255,17 +302,32 @@ export class ChatService {
         );
         // Same order as the monitoring list (RN-I05): the service already sorted them.
         return devices.filter(
-          (device) => device.kind === 'FALCON' && device.inactive_now && inArea.has(device.node),
+          (device) => wanted.has(device.kind) && device.inactive_now && inArea.has(device.node),
         );
       },
+
+      transformersOf: async (place, period, now) => {
+        const selection = selectionOf(place);
+        try {
+          return await this.historyService.transformerIndicators(
+            scope,
+            { from: period.from, to: widenedTo(period), interval: 'day', selection },
+            now,
+          );
+        } catch {
+          // The area has no SMAC in the scope (404 of the transformer area): nothing to read.
+          return null;
+        }
+      },
+
+      phaseAlarmsOf: async (nodes, period, now) => this.phaseAlarmsOf(scope, nodes, period, now),
 
       faultsOf: async (place, period, now) => {
         const area = await this.historyArea(scope, place);
         if (area.nodes.length === 0) {
           return { faults: [], hasRecords: false, setNodes: new Map() };
         }
-        // An empty period (exactly 00:00) is widened to one millisecond: from < to is required.
-        const to = new Date(Math.max(period.to.getTime(), period.from.getTime() + 1));
+        const to = widenedTo(period);
         const [faults, [records]] = await Promise.all([
           this.historyService.fuseFaultsStartedIn(area, { from: period.from, to, asOf: now }),
           this.nodesRepository.query(AREA_HAS_RECORDS_SQL, [
@@ -286,17 +348,68 @@ export class ChatService {
 
   /** §5.3: the history area of the place (device-level scope included), as the history view. */
   private async historyArea(scope: ScopeContext, place: Place | null): Promise<HistoryArea> {
-    const selection: HistorySelection = { zoneIds: [], substationIds: [], circuitIds: [], nodes: [] };
-    if (place?.type === 'ZONE') selection.zoneIds.push(Number(place.id));
-    if (place?.type === 'SUBSTATION') selection.substationIds.push(Number(place.id));
-    if (place?.type === 'CIRCUIT') selection.circuitIds.push(Number(place.id));
-    if (place?.type === 'NODE') selection.nodes.push(String(place.id));
     try {
-      return await this.historyService.resolveArea(scope, selection);
+      return await this.historyService.resolveArea(scope, selectionOf(place));
     } catch {
       // The place came from the in-scope catalog; a 404 here only means it left the scope since.
       return { nodes: [], fuses: [] };
     }
+  }
+
+  /**
+   * §13.2 and DC-15: SMAC phase alarms of the nodes that overlap the period: active ones that started
+   * before its end, and resolved ones that ended after its start and started before its end.
+   */
+  private async phaseAlarmsOf(
+    scope: ScopeContext,
+    nodes: readonly string[],
+    period: ChatPeriod,
+    now: Date,
+  ): Promise<PhaseAlarm[]> {
+    if (nodes.length === 0) return [];
+    const inArea = new Set(nodes);
+    const [{ faults }, resolved] = await Promise.all([
+      this.activeFaultsService.activeFaults(scope, now),
+      this.activeFaultsService.resolvedSourceAlarms(scope, period.from),
+    ]);
+    const isPhase = (type: string): type is PhaseAlarm['alertType'] =>
+      type === 'PHASE_LOSS' || type === 'PHASE_OUT_OF_RANGE';
+    const periodEnd = widenedTo(period).getTime();
+
+    const active: PhaseAlarm[] = faults.flatMap((fault) =>
+      isPhase(fault.alert_type) && fault.state === 'OPEN' && fault.source_id !== null
+        ? [
+            {
+              alertType: fault.alert_type,
+              sourceId: fault.source_id,
+              node: fault.node,
+              channel: fault.channel,
+              startedAt: new Date(fault.started_at),
+              endedAt: null,
+            },
+          ]
+        : [],
+    );
+    const ended: PhaseAlarm[] = resolved.flatMap((episode) =>
+      isPhase(episode.alertType) && episode.endedAt !== null
+        ? [
+            {
+              alertType: episode.alertType,
+              sourceId: episode.sourceId,
+              node: episode.node,
+              channel: episode.channel,
+              startedAt: episode.startedAt,
+              endedAt: episode.endedAt,
+            },
+          ]
+        : [],
+    );
+    return [...active, ...ended].filter(
+      (alarm) =>
+        inArea.has(alarm.node) &&
+        alarm.startedAt.getTime() < periodEnd &&
+        (alarm.endedAt === null || alarm.endedAt.getTime() > period.from.getTime()),
+    );
   }
 
   private async fuseSetNodes(
@@ -319,6 +432,21 @@ export class ChatService {
     const fullName = user?.full_name?.trim();
     return fullName || user?.username || String(userId);
   }
+}
+
+/** §5.3: the history selection of a place (none = the whole scope). */
+function selectionOf(place: Place | null): HistorySelection {
+  const selection: HistorySelection = { zoneIds: [], substationIds: [], circuitIds: [], nodes: [] };
+  if (place?.type === 'ZONE') selection.zoneIds.push(Number(place.id));
+  if (place?.type === 'SUBSTATION') selection.substationIds.push(Number(place.id));
+  if (place?.type === 'CIRCUIT') selection.circuitIds.push(Number(place.id));
+  if (place?.type === 'NODE') selection.nodes.push(String(place.id));
+  return selection;
+}
+
+/** An empty period (exactly 00:00) is widened to one millisecond: the services need from < to. */
+function widenedTo(period: ChatPeriod): Date {
+  return new Date(Math.max(period.to.getTime(), period.from.getTime() + 1));
 }
 
 function todayOf(now: Date): ChatPeriod {
@@ -347,6 +475,6 @@ const TYPE_LABELS: Record<PlaceType, string> = {
 };
 
 /** The element as requested, without saying whether it exists. */
-function unknownPlaceLabel(filter: FalconsExportFilter): string {
+function unknownPlaceLabel(filter: DevicesExportFilter): string {
   return `${TYPE_LABELS[filter.type]} ${filter.id}`;
 }

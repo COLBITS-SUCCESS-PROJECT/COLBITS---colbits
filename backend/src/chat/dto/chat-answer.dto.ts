@@ -55,10 +55,10 @@ export class ChatTableDto {
 }
 
 export class ChatDownloadDto {
-  @ApiProperty({ example: '/chat/export/falcons-by-node?circuit_id=1' })
+  @ApiProperty({ example: '/chat/export/devices-by-node?device=falcon&circuit_id=1' })
   path: string;
 
-  @ApiProperty({ example: 'falcons-por-nodo-circuito-cto-1-s-e-norte-1-20261214-0912.xlsx' })
+  @ApiProperty({ example: 'falcons-por-nodo-circuito-cto1-se-norte-1-20261214-0912.xlsx' })
   filename: string;
 }
 
@@ -66,7 +66,7 @@ export class ChatAnswerDto {
   @ApiProperty({ example: '2026-12-14T09:12:00-05:00' })
   generated_at: string;
 
-  @ApiProperty({ enum: CHAT_INTENTS, example: 'LISTAR_FALCONS' })
+  @ApiProperty({ enum: CHAT_INTENTS, example: 'LISTAR_DISPOSITIVOS' })
   intent: ChatIntent;
 
   @ApiProperty({ enum: CHAT_STATUSES, example: 'OK' })

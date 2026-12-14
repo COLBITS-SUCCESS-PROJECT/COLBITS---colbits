@@ -3,16 +3,20 @@
  * A rule matches when the text has at least one root of every `requires` group and none of
  * `excludes`. Roots must start a word ("falcon" matches "falcons", not "xfalcon"). Pure function.
  */
+import { DEVICE_ROOTS } from './chat-device';
 import { hasRoot } from './chat-text';
 
 export const CHAT_INTENTS = [
   'SOLICITUD_ESCRITURA',
   'AYUDA',
-  'EXCEL_FALCONS_POR_NODO',
-  'FALCONS_INACTIVOS',
-  'CONTAR_NODOS_CON_FALCON',
-  'LISTAR_FALCONS',
-  'CONTAR_FALCONS',
+  'SOBRECARGA_PERIODO',
+  'DESBALANCE_PERIODO',
+  'ALARMAS_FASE_PERIODO',
+  'EXCEL_DISPOSITIVOS_POR_NODO',
+  'DISPOSITIVOS_INACTIVOS',
+  'CONTAR_NODOS_CON_DISPOSITIVO',
+  'LISTAR_DISPOSITIVOS',
+  'CONTAR_DISPOSITIVOS',
   'APERTURAS_PERIODO',
   'FALLAS_PERIODO',
   'NO_ENTENDIDO',
@@ -27,8 +31,8 @@ export interface IntentRule {
 }
 
 const COUNT_WORDS = ['cuant', 'cantidad', 'numero', 'total'];
-/** A Falcon, or how users call it (B7: "equipos instalados"). */
-const FALCON_WORDS = ['falcon', 'dispositiv', 'equipo'];
+/** Any device word: Falcon, SMAC or generic (§13.1). */
+const DEVICE_WORDS = DEVICE_ROOTS;
 
 /** Table 4.2, in order. NO_ENTENDIDO is the fallback when no rule matches. */
 export const INTENT_RULES: readonly IntentRule[] = [
@@ -80,15 +84,29 @@ export const INTENT_RULES: readonly IntentRule[] = [
       ],
     ],
   },
+  // 3-5 · transformer questions (§13.2), before the device rules: they usually say "transformadores".
   {
-    intent: 'EXCEL_FALCONS_POR_NODO',
+    intent: 'SOBRECARGA_PERIODO',
+    requires: [['sobrecarg', 'sobre carga', 'carga alta', 'exceso de carga']],
+  },
+  {
+    intent: 'DESBALANCE_PERIODO',
+    requires: [['desbalanc', 'desequilibr', 'vuf', 'cuf']],
+  },
+  {
+    intent: 'ALARMAS_FASE_PERIODO',
+    requires: [['fase']],
+    excludes: ['falla', 'fallo', 'apertur', 'fusible'],
+  },
+  {
+    intent: 'EXCEL_DISPOSITIVOS_POR_NODO',
     requires: [
       ['excel', 'xlsx', 'hoja de calculo', 'descarg', 'export'],
-      FALCON_WORDS,
+      DEVICE_WORDS,
     ],
   },
   {
-    intent: 'FALCONS_INACTIVOS',
+    intent: 'DISPOSITIVOS_INACTIVOS',
     requires: [
       [
         'inactiv',
@@ -102,14 +120,14 @@ export const INTENT_RULES: readonly IntentRule[] = [
     ],
   },
   {
-    intent: 'CONTAR_NODOS_CON_FALCON',
+    intent: 'CONTAR_NODOS_CON_DISPOSITIVO',
     // Plural: the singular "nodo" names a place ("falcons del nodo 0000100001").
-    requires: [['nodos'], FALCON_WORDS, COUNT_WORDS],
+    requires: [['nodos'], DEVICE_WORDS, COUNT_WORDS],
   },
   {
-    intent: 'LISTAR_FALCONS',
+    intent: 'LISTAR_DISPOSITIVOS',
     requires: [
-      FALCON_WORDS,
+      DEVICE_WORDS,
       [
         'list',
         'cuales',
@@ -124,7 +142,7 @@ export const INTENT_RULES: readonly IntentRule[] = [
     ],
     excludes: COUNT_WORDS,
   },
-  { intent: 'CONTAR_FALCONS', requires: [FALCON_WORDS] },
+  { intent: 'CONTAR_DISPOSITIVOS', requires: [DEVICE_WORDS] },
   {
     intent: 'APERTURAS_PERIODO',
     requires: [['apertur', 'abri', 'abiert', 'fusible']],

@@ -1,18 +1,20 @@
 /**
- * SPEC-CHAT §6.3 and DC-13 · The only SQL of the chat module. Every statement is a SELECT
+ * SPEC-CHAT §6.3, §13.1 and DC-13 · The only SQL of the chat module. Every statement is a SELECT
  * (read-only, F-87) and receives node names that are already inside the user scope and the area.
  */
 
 /**
- * §6.3: assigned Falcons per node ($1 text[] node names). An installed Falcon is a distinct
- * `fuses.current_hw_id` (DI-04). Count, node count, list and Excel all come from this one read, so
- * the four answers agree.
+ * §6.3 and §13.1: installed devices per node ($1 text[] node names; $2 text[] kinds to read,
+ * 'FALCON' and/or 'SMAC'). An installed Falcon is a distinct `fuses.current_hw_id` (DI-04); an
+ * installed SMAC a distinct `trafos.current_hw_id`. Count, node count, list and Excel all come from
+ * this one read, so the answers agree. `source_id` is the fuse or the transformer (custom_id).
  */
-export const FALCONS_BY_NODE_SQL = `
-  SELECT n.name           AS node_name,
+export const DEVICES_BY_NODE_SQL = `
+  SELECT 'FALCON'         AS kind,
+         n.name           AS node_name,
          c.name           AS circuit_name,
          s.name           AS substation_name,
-         f.custom_id      AS fuse_custom_id,
+         f.custom_id      AS source_id,
          f.current_hw_id  AS hw_id
   FROM   public.fuses f
   JOIN   public.fuses_sets fs ON fs.id = f.fuses_set_id
@@ -21,14 +23,30 @@ export const FALCONS_BY_NODE_SQL = `
   JOIN   public.substations s ON s.id = c.substation_id
   WHERE  f.current_hw_id IS NOT NULL
     AND  n.name = ANY($1::text[])
-  ORDER  BY n.name, f.custom_id
+    AND  'FALCON' = ANY($2::text[])
+  UNION ALL
+  SELECT 'SMAC',
+         n.name,
+         c.name,
+         s.name,
+         t.custom_id,
+         t.current_hw_id
+  FROM   public.trafos t
+  JOIN   public.nodes n       ON n.name = t.node_id
+  JOIN   public.circuits c    ON c.id = n.circuit_id
+  JOIN   public.substations s ON s.id = c.substation_id
+  WHERE  t.current_hw_id IS NOT NULL
+    AND  n.name = ANY($1::text[])
+    AND  'SMAC' = ANY($2::text[])
+  ORDER  BY node_name, kind, source_id
 `;
 
-export interface FalconRow {
+export interface DeviceRow {
+  kind: 'FALCON' | 'SMAC';
   node_name: string;
   circuit_name: string;
   substation_name: string;
-  fuse_custom_id: string;
+  source_id: string;
   hw_id: string;
 }
 
