@@ -170,7 +170,7 @@ En cada pregunta (o con un caché de 60 s por usuario [DC-05]) se carga el catá
 4. **Resultado:**
    - Ningún lugar mencionado → el área es **todo el alcance del usuario** y la respuesta lo dice ("en toda tu red asignada").
    - Exactamente uno → esa es el área.
-   - Varios lugares distintos → no se consulta nada; se responde con una pregunta de aclaración y un chip por cada opción (máximo 5) [DC-03].
+   - Varios lugares distintos → no se consulta nada; se responde con una pregunta de aclaración y un chip por cada opción (máximo 4, el límite de `suggestions`) [DC-03].
    - Hay palabra de tipo con un valor que **no** coincide con nada del catálogo → "No encontré la subestación «X» en tu red asignada." y chips de ayuda. **El mismo mensaje** se da si el lugar existe pero está fuera del alcance: nunca se revela que existe (F-86) [REQ].
 
 ### 5.3 Del lugar a los nodos
