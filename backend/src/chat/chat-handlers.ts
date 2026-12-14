@@ -235,6 +235,11 @@ export async function handleDataIntent(
   const kinds = kindsOf(device);
   const base = { ...EMPTY, status: 'OK' as const, scope_label: placeLabel(place) };
   const ask = (other: ChatIntent) => questionFor(other, place, undefined, device);
+  // §13.4: every device answer also points to the SMAC side.
+  const smacFollowUp =
+    device === 'FALCON'
+      ? questionFor(intent, place, undefined, 'SMAC')
+      : questionFor('SOBRECARGA_PERIODO', place);
 
   switch (intent) {
     case 'CONTAR_DISPOSITIVOS': {
@@ -246,6 +251,7 @@ export async function handleDataIntent(
         suggestions: [
           ...(total > 0 ? [ask('LISTAR_DISPOSITIVOS')] : []),
           ask('DISPOSITIVOS_INACTIVOS'),
+          smacFollowUp,
         ],
       };
     }
@@ -255,7 +261,11 @@ export async function handleDataIntent(
       return {
         ...base,
         text: MESSAGES.nodesWithDevice(device, counts.nodes, nodes.length, place),
-        suggestions: [ask('EXCEL_DISPOSITIVOS_POR_NODO'), ask('CONTAR_DISPOSITIVOS')],
+        suggestions: [
+          ask('EXCEL_DISPOSITIVOS_POR_NODO'),
+          ask('CONTAR_DISPOSITIVOS'),
+          smacFollowUp,
+        ],
       };
     }
 
@@ -270,7 +280,11 @@ export async function handleDataIntent(
         ...(rows.length > 0 ? { table: list } : {}),
         node_names: unique(rows.map((row) => row.node_name)),
         download: list.truncated ? downloadFor(place, now, device) : null,
-        suggestions: [ask('DISPOSITIVOS_INACTIVOS'), ask('EXCEL_DISPOSITIVOS_POR_NODO')],
+        suggestions: [
+          ask('DISPOSITIVOS_INACTIVOS'),
+          ask('EXCEL_DISPOSITIVOS_POR_NODO'),
+          smacFollowUp,
+        ],
       };
     }
 
@@ -285,6 +299,7 @@ export async function handleDataIntent(
           place,
         ),
         download: downloadFor(place, now, device),
+        suggestions: [smacFollowUp],
       };
     }
 
@@ -323,7 +338,7 @@ export async function handleDataIntent(
           (list.truncated ? MESSAGES.truncatedInactive(list.rows.length, list.total) : ''),
         ...(devices.length > 0 ? { table: list } : {}),
         node_names: unique(devices.map((inactive) => inactive.node)),
-        suggestions: [ask('CONTAR_DISPOSITIVOS')],
+        suggestions: [ask('CONTAR_DISPOSITIVOS'), smacFollowUp],
       };
     }
 
@@ -368,11 +383,18 @@ async function transformerAnswer(
     ['SOBRECARGA_PERIODO', 'DESBALANCE_PERIODO', 'ALARMAS_FASE_PERIODO'] as const
   )
     .filter((other) => other !== intent)
-    .map((other) => questionFor(other, place, period));
+    .map((other) => questionFor(other, place, period))
+    .concat(questionFor('DISPOSITIVOS_INACTIVOS', place, undefined, 'SMAC'));
 
   // F-88: no SMAC reading in the period (and no alarm) is "no data", never "0 transformers".
   if ((indicators === null || indicators.summary.reading_count === 0) && alarms.length === 0) {
-    return { ...base, status: 'NO_DATA', text: MESSAGES.noSmacData(place, period), range };
+    return {
+      ...base,
+      status: 'NO_DATA',
+      text: MESSAGES.noSmacData(place, period),
+      range,
+      suggestions,
+    };
   }
 
   if (intent === 'ALARMAS_FASE_PERIODO') {
@@ -500,6 +522,12 @@ async function periodAnswer(
   const other: ChatIntent =
     intent === 'FALLAS_PERIODO' ? 'APERTURAS_PERIODO' : 'FALLAS_PERIODO';
 
+  // §13.4: the other fuse question and the SMAC phase alarms of the same period and place.
+  const suggestions = [
+    questionFor(other, place, period),
+    questionFor('ALARMAS_FASE_PERIODO', place, period),
+  ];
+
   // DC-08 (F-88): no record at all is "no data", never "0 faults".
   if (!hasRecords && faults.length === 0) {
     return {
@@ -507,11 +535,11 @@ async function periodAnswer(
       status: 'NO_DATA',
       text: MESSAGES.noData(place, period),
       range,
+      suggestions,
     };
   }
 
   const nodeOf = (fault: FuseFault) => setNodes.get(fault.fusesSetId) ?? '—';
-  const suggestions = [questionFor(other, place, period)];
 
   if (intent === 'APERTURAS_PERIODO') {
     const openings = faults.reduce((total, fault) => total + fault.openings.length, 0);

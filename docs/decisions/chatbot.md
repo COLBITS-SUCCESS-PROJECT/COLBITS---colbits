@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | SPEC-CHAT |
 | Historia | As a consultation user, I want a chat that answers in Spanish from a fixed set of questions about my part of the network, so that I get answers without going through every view. |
-| Versión | 1.3 · 14 dic 2026 |
+| Versión | 1.4 · 14 dic 2026 |
 | Estado | Implementado (v1.3: SMAC y alarmas de transformador, sección 13, verificado contra la base de datos el 14 dic 2026). Revisión de viabilidad en 11.1.1; ajustes de la prueba manual (B7) en la tabla 4.2 y el historial |
 | Alcance | Backend (`ChatModule`: interpretación de la pregunta, consultas, exportación XLSX) y frontend (`features/chatbot`: conversación real en lugar de la vista previa) |
 | Presupuesto | **6 horas** de vibe coding supervisado con Claude Code. Hay una revisión de viabilidad a los 30 min (sección 11): si no se pasa, la historia no se hace |
@@ -349,7 +349,7 @@ Content-Type: application/json
 | FE-C04 | La llamada usa el cliente de `services/http` (con el token) mediante una `useMutation` de React Query. | — |
 | FE-C05 | Cada respuesta se dibuja como en la Figura 8 del Anexo: texto, tabla si la hay, y debajo una nota pequeña con `scope_label` y `range.label`. | RF-IA-08 |
 | FE-C06 | Si hay `download`, se muestra el botón "Descargar Excel". La descarga se hace con `fetch` + token, se crea un `Blob` y se descarga con su `filename`. Nunca con un enlace sin autenticación. | — |
-| FE-C07 | Al abrir la ventana vacía se muestran el saludo y 4 chips iniciales: "¿Cuántos Falcons hay en mi red?", "¿Qué Falcons están inactivos?", "¿Qué fallas hubo hoy?", "¿Cuántas aperturas hubo hoy?". | Anexo 5.3 |
+| FE-C07 | Al abrir la ventana vacía se muestran el saludo y 6 chips iniciales, mitad de Falcon y mitad de SMAC (v1.4, 13.4): "¿Cuántos Falcons hay en mi red?", "¿Cuántos SMAC hay en mi red?", "¿Qué dispositivos están inactivos?", "¿Qué fallas hubo hoy?", "¿Qué transformadores tuvieron sobrecarga hoy?", "¿Qué alarmas de fase hubo hoy?". | Anexo 5.3 |
 | FE-C08 | Las `suggestions` de cada respuesta se muestran como chips debajo de ella; pulsar un chip envía su texto. | Anexo 5.3 |
 | FE-C09 | Si la llamada falla (red o 5xx), se muestra en una burbuja "No pude consultar en este momento. Intenta de nuevo." y el texto del usuario se conserva en el campo. | — |
 | FE-C10 | El front **no** interpreta preguntas ni calcula cifras: solo envía el texto y dibuja la respuesta. | — |
@@ -406,7 +406,7 @@ Content-Type: application/json
 
 | CA | Given / When / Then |
 | --- | --- |
-| CA-CHAT-FE-01 | Al abrir la ventana se ven el saludo y los 4 chips iniciales; ya no aparece el texto de vista previa. |
+| CA-CHAT-FE-01 | Al abrir la ventana se ven el saludo y los 6 chips iniciales (FE-C07); ya no aparece el texto de vista previa. |
 | CA-CHAT-FE-02 | Al escribir y pulsar Enter se envía `POST /chat`, se ve la burbuja del usuario, luego "Consultando…" y luego la respuesta. |
 | CA-CHAT-FE-03 | Una respuesta con `table` se dibuja como tabla, con la nota de `scope_label` y `range.label` debajo. |
 | CA-CHAT-FE-04 | Una respuesta con `download` muestra "Descargar Excel"; al pulsarlo se pide el archivo con el token. |
@@ -559,6 +559,22 @@ Las tres llevan lugar y periodo (6.1), y se responden solo con servicios existen
 | CA-CHAT-31 | (BE) Alarmas de fase: una activa que empezó antes del periodo y una resuelta dentro de él cuentan; una resuelta antes del periodo no; las alarmas de Falcon (`NO_VOLTAGE`) nunca. |
 | CA-CHAT-32 | (BE) Sobrecarga, desbalance o alarmas de fase sin ninguna lectura de SMAC en el periodo → `NO_DATA`, sin cifras. |
 | CA-CHAT-33 | (BE) El Excel con `device=smac` tiene la hoja "SMAC por nodo" con el mismo total que CA-CHAT-27. |
+| CA-CHAT-34 | (BE) "¿Qué fallas hubo hoy?" sugiere las aperturas y las alarmas de fase de hoy; "¿Cuántos Falcons hay?" sugiere "¿Cuántos SMAC hay en mi red?"; "no entendido" sugiere al menos una pregunta de SMAC; ninguna respuesta pasa de 4 chips. |
+
+### 13.4 Sugerencias de SMAC (v1.4)
+
+Las preguntas de SMAC deben poder descubrirse desde los chips, igual que las de Falcon:
+
+| Dónde | Chips |
+| --- | --- |
+| Ventana vacía (FE-C07) | Los 6 de FE-C07. |
+| `NO_ENTENDIDO` y lugar no encontrado (máximo 4) | "¿Cuántos Falcons hay en mi red?", "¿Cuántos SMAC hay en mi red?", "¿Qué fallas hubo hoy?", "¿Qué transformadores tuvieron sobrecarga hoy?". |
+| Respuesta de dispositivo de Falcon | Además de los suyos, la misma pregunta para SMAC (en el mismo lugar). |
+| Respuesta de dispositivo de SMAC o de todos | Además de los suyos, "¿Qué transformadores tuvieron sobrecarga hoy en …?". |
+| `FALLAS_PERIODO` y `APERTURAS_PERIODO` (también con `NO_DATA`) | La otra de las dos y "¿Qué alarmas de fase hubo … en …?", con el mismo periodo y lugar. |
+| Sobrecarga, desbalance y alarmas de fase (también con `NO_DATA`) | Las otras dos y "¿Qué SMAC están inactivos en …?". |
+
+Nunca más de 4 chips por respuesta (`suggestions`, 7.2).
 
 ---
 
@@ -569,4 +585,5 @@ Las tres llevan lugar y periodo (6.1), y se responden solo con servicios existen
 | 1.0 | 2026-12-13 | Primera versión. Asistente por reglas para las 8 preguntas del equipo, con plan de 6 horas y revisión de viabilidad. |
 | 1.1 | 2026-12-14 | Resultados de la revisión de viabilidad (11.1.1). Normalización y palabras de tipo ajustadas a los nombres reales, refinamiento por jerarquía, fallas y aperturas desde `HistoryService`, consulta de existencia de datos. DC-10 a DC-13, CA-CHAT-08b. |
 | 1.2 | 2026-12-14 | Ajustes de B7 (prueba con 25 frases): regla 2b para rankings, `nodos` en plural en la regla 5, `dispositiv`/`equipo` como sinónimos de Falcon, `del mes`/`de la semana`, subestación sin `S/E`. |
+| 1.4 | 2026-12-14 | 13.4: chips de SMAC (iniciales, no entendido y seguimiento de cada respuesta). FE-C07 pasa a 6 chips. CA-CHAT-34. |
 | 1.3 | 2026-12-14 | Sección 13: preguntas de dispositivo para SMAC (tipo de dispositivo, `DEVICES_BY_NODE_SQL`, Excel `devices-by-node`) y tres intenciones de transformador: sobrecarga, desbalance y alarmas de fase. Intenciones de Falcon renombradas a dispositivo. DC-14, DC-15, CA-CHAT-25 a 33. |

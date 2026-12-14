@@ -675,6 +675,48 @@ describe('ChatService · SMAC and transformer alarms (SPEC-CHAT §13)', () => {
   });
 });
 
+describe('[CA-CHAT-34] SMAC suggestions (SPEC-CHAT §13.4)', () => {
+  it('fault, device and not-understood answers point to the SMAC questions', async () => {
+    const { service } = setup({ faults: [fault(1, ['R'], '2026-12-14T12:00:00Z')] });
+    expect((await ask(service, '¿Qué fallas hubo hoy?')).suggestions).toEqual([
+      '¿Cuántas aperturas hubo hoy en mi red?',
+      '¿Qué alarmas de fase hubo hoy en mi red?',
+    ]);
+    expect((await ask(service, '¿Cuántos falcons hay?')).suggestions).toContain(
+      '¿Cuántos SMAC hay en mi red?',
+    );
+    expect((await ask(service, '¿Qué smac están inactivos?')).suggestions).toContain(
+      '¿Qué transformadores tuvieron sobrecarga hoy en mi red?',
+    );
+    expect((await ask(service, 'hola, como esta el clima')).suggestions).toContain(
+      '¿Cuántos SMAC hay en mi red?',
+    );
+    const noData = await ask(setup({ hasRecords: false }).service, '¿Cuántas aperturas hubo hoy?');
+    expect(noData.suggestions).toContain('¿Qué alarmas de fase hubo hoy en mi red?');
+  });
+
+  it('never more than 4 chips', async () => {
+    const { service } = setup({
+      transformers: indicators([trafo('0000100001-T1', '0000100001', { overload: 1, load: 95 })]),
+    });
+    for (const message of [
+      '¿Cuántos falcons hay?',
+      '¿Cuántos dispositivos hay?',
+      'listado de smac',
+      '¿cuántos nodos con falcon hay?',
+      'excel de falcons por nodo',
+      '¿Qué falcons están inactivos?',
+      '¿Hubo sobrecarga hoy?',
+      '¿Hubo desbalance hoy?',
+      '¿Qué alarmas de fase hubo hoy?',
+      'ayuda',
+    ]) {
+      const answer = await ask(service, message);
+      expect({ message, many: answer.suggestions.length > 4 }).toEqual({ message, many: false });
+    }
+  });
+});
+
 describe('[CA-CHAT-24] the chat module is read-only (F-87)', () => {
   const sources = readdirSync(__dirname, { recursive: true })
     .map(String)

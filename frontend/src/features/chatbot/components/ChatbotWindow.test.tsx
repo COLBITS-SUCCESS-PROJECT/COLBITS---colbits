@@ -58,7 +58,7 @@ describe('ChatbotWindow (SPEC-CHAT §8)', () => {
   })
   afterAll(() => server.close())
 
-  it('[CA-CHAT-FE-01] opens with the greeting and the 4 starting chips, without the preview', () => {
+  it('[CA-CHAT-FE-01] opens with the greeting and the 6 starting chips, without the preview', () => {
     renderWindow()
     expect(within(log()).getByText(/soy el asistente de Colbits/)).toBeVisible()
     const chips = within(screen.getByRole('list', { name: 'Preguntas sugeridas' })).getAllByRole(

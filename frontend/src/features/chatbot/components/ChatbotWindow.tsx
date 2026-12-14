@@ -13,14 +13,16 @@ import { ChatAnswer } from './ChatAnswer'
 import { ChatBubble } from './ChatBubble'
 
 /**
- * FE-C07: the starting questions. They are questions for the backend, which understands Spanish only,
+ * FE-C07 (SPEC-CHAT §13.4): the starting questions, half Falcon and half SMAC. They are questions for the backend, which understands Spanish only,
  * so they are not translated (the interface around them is).
  */
 export const STARTER_QUESTIONS = [
   '¿Cuántos Falcons hay en mi red?',
-  '¿Qué Falcons están inactivos?',
+  '¿Cuántos SMAC hay en mi red?',
+  '¿Qué dispositivos están inactivos?',
   '¿Qué fallas hubo hoy?',
-  '¿Cuántas aperturas hubo hoy?',
+  '¿Qué transformadores tuvieron sobrecarga hoy?',
+  '¿Qué alarmas de fase hubo hoy?',
 ] as const
 
 type ChatMessage =

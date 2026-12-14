@@ -129,12 +129,12 @@ export function questionFor(
   }
 }
 
-/** FE-C07: the starting suggestions, also used for questions not understood. */
+/** §13.4: suggestions for a question not understood (half Falcon, half SMAC; at most 4). */
 export const STARTER_SUGGESTIONS: readonly string[] = [
   '¿Cuántos Falcons hay en mi red?',
-  '¿Qué Falcons están inactivos?',
+  '¿Cuántos SMAC hay en mi red?',
   '¿Qué fallas hubo hoy?',
-  '¿Cuántas aperturas hubo hoy?',
+  '¿Qué transformadores tuvieron sobrecarga hoy?',
 ];
 
 /** Help shows the SMAC side too (§13). */
