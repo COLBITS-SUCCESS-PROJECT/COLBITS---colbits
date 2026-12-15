@@ -130,6 +130,17 @@ export const RESOLVED_WINDOW_HOURS: Readonly<Record<ResolvedWindow, number>> = {
   '1d': 24,
 };
 
+/** One low-energy episode of a device (episodesOf). */
+export interface LowEnergyEpisode {
+  kind: DeviceKind;
+  /** custom_id of the fuse (Falcon) or transformer (SMAC). */
+  sourceId: string;
+  /** First low reading of the run. */
+  startedAt: Date;
+  /** First reading back at or above the threshold; null while still low. */
+  endedAt: Date | null;
+}
+
 interface ResolvedLowEnergyRow {
   kind: DeviceKind;
   hw_id: string;
@@ -213,6 +224,58 @@ export class LowEnergyAlertsService {
     );
     const alerts = rows.map(toResolvedAlert);
     return { ...envelope, count: alerts.length, alerts };
+  }
+
+  /**
+   * F-43, F-74: the low-energy episodes of one node, open and resolved, for the node view. Same
+   * queries and thresholds as the panel lists. Resolved: the ones that ended from `from` until now
+   * (the query measures its window back from the database clock, so it gets the hours since
+   * `from`). The node scope is the caller's job. Unordered.
+   */
+  async episodesOf(
+    nodeName: string,
+    from: Date,
+    now: Date = new Date(),
+  ): Promise<LowEnergyEpisode[]> {
+    const { falcon, smac } = this.thresholds();
+    const windowHours = Math.max(
+      0,
+      (now.getTime() - from.getTime()) / 3_600_000,
+    );
+
+    const [activeRows, resolvedRows]: [LowEnergyRow[], ResolvedLowEnergyRow[]] =
+      await Promise.all([
+        this.nodesRepository.query(LOW_ENERGY_ALERTS_SQL, [
+          [nodeName],
+          falcon,
+          smac,
+        ]),
+        this.nodesRepository.query(LOW_ENERGY_RESOLVED_SQL, [
+          [nodeName],
+          falcon,
+          smac,
+          windowHours,
+          RESOLVED_LOOKBACK_HOURS,
+        ]),
+      ]);
+
+    return [
+      ...activeRows.map((row) => {
+        const alert = toAlert(row);
+        return {
+          kind: row.kind,
+          sourceId: row.source_id,
+          startedAt: new Date(alert.since),
+          endedAt: null,
+        };
+      }),
+      ...resolvedRows.map((row) => ({
+        kind: row.kind,
+        sourceId: row.source_id,
+        startedAt: new Date(row.since),
+        endedAt: new Date(row.ended_at),
+      })),
+    ];
   }
 
   private thresholds() {

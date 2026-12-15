@@ -23,6 +23,7 @@ const RESOLVED_WINDOW: Record<TimeWindow, string> = { LAST_HOUR: '1h', LAST_DAY:
 export async function fetchLowEnergyAlarms(signal?: AbortSignal): Promise<FaultAlert[]> {
   const response = await httpClient<LowEnergyAlertsResponseDto>(LOW_ENERGY_ALERTS_ENDPOINT, {
     signal,
+    background: true,
   })
   return toLowEnergyAlarms(response)
 }
@@ -34,7 +35,7 @@ export async function fetchResolvedLowEnergyAlarms(
 ): Promise<FaultAlert[]> {
   const response = await httpClient<ResolvedLowEnergyAlertsResponseDto>(
     `${RESOLVED_LOW_ENERGY_ALERTS_ENDPOINT}?window=${RESOLVED_WINDOW[timeWindow]}`,
-    { signal }
+    { signal, background: true }
   )
   return toResolvedLowEnergyAlarms(response)
 }

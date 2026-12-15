@@ -18,7 +18,7 @@ import { ALERT_TYPES } from './fault-alert-types';
 const at = (minutes: number): Date =>
   new Date(Date.UTC(2026, 10, 14, 10, minutes));
 
-/** CL-05, TD-09 and TD-10: 90 %, 2 % and no current-imbalance threshold. */
+/** CL-05 and TD-09: 90 % and 2 %; no current-imbalance threshold, so each case sets its own. */
 const DEFAULTS: DeviceAlertThresholds = {
   overloadPercent: 90,
   voltageUnbalancePercent: 2,
@@ -200,7 +200,7 @@ describe('evaluateOverloadEpisode (F-47, NF-22, TD-08)', () => {
     });
   });
 
-  describe('TD-10: current imbalance disabled (no threshold)', () => {
+  describe('current imbalance without a threshold', () => {
     it('never raises an alert, however high cuf_percent is', () => {
       const episode = evaluateOverloadEpisode(
         [reading(0, 50, 1, 99), reading(5, 50, 1, 500)],

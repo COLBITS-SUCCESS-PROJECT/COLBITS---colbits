@@ -20,8 +20,10 @@ describe('FaultListItem', () => {
     // Arrange & Act
     render(<FaultListItem fault={fault('f-1')} />)
 
-    // Assert
-    const card = screen.getByRole('article', { name: 'Apertura de fusible · ND04821A07' })
+    // Assert: the branch is part of the name, so two open fuse sets of one node read differently (SCRUM-108 Q2)
+    const card = screen.getByRole('article', {
+      name: 'Apertura de fusible · ND04821A07 · Ramal B',
+    })
     expect(card).toHaveAttribute('data-severity', 'CRITICAL')
     expect(within(card).getByText('FALCON')).toBeInTheDocument()
     expect(within(card).getByText('Abierta')).toHaveAttribute('data-tone', 'danger')
@@ -39,6 +41,9 @@ describe('FaultListItem', () => {
     render(<FaultListItem fault={single} />)
 
     expect(screen.getByText('Conjunto único')).toBeInTheDocument()
+    expect(
+      screen.getByRole('article', { name: 'Apertura de fusible · ND04821A07' })
+    ).toBeInTheDocument()
   })
 
   it('shows only the load and unbalance values the transformer reported', () => {
@@ -226,7 +231,7 @@ describe('FaultListItem', () => {
     }
     render(<FaultListItem fault={resolved} />)
 
-    const card = screen.getByRole('article', { name: 'Apertura de fusible · ND01120A02' })
+    const card = screen.getByRole('article', { name: 'Apertura de fusible · ND01120A02 · Ramal A' })
     expect(within(card).getByText('Resuelta')).toBeInTheDocument()
     expect(within(card).getByText('45 min · cerrada 10:45')).toBeInTheDocument()
     expect(card.querySelector('span[aria-hidden="true"]')).toHaveClass('bg-status-offline')
@@ -235,7 +240,9 @@ describe('FaultListItem', () => {
   it('shows an open alarm with the duration so far and the accent of its severity (F-63)', () => {
     render(<FaultListItem fault={{ ...fault('f-1'), durationMinutes: 90 }} />)
 
-    const card = screen.getByRole('article', { name: 'Apertura de fusible · ND04821A07' })
+    const card = screen.getByRole('article', {
+      name: 'Apertura de fusible · ND04821A07 · Ramal B',
+    })
     expect(within(card).getByText('1 h 30 min')).toBeInTheDocument()
     expect(card.querySelector('span[aria-hidden="true"]')).toHaveClass('bg-status-critical')
   })

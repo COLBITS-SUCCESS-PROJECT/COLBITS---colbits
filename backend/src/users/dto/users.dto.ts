@@ -15,6 +15,9 @@ export const SCOPE_ENTITY_TYPES = [
 ] as const;
 export type ScopeEntityType = (typeof SCOPE_ENTITY_TYPES)[number];
 
+/** SCRUM-340: same limit as the frontend form (USER_NAME_MAX_LENGTH), counted after trimming. */
+export const FULL_NAME_MAX_LENGTH = 100;
+
 export class ScopeAssignmentDto {
   @ApiProperty({
     enum: [...SCOPE_ENTITY_TYPES],
@@ -40,19 +43,22 @@ export class CreateUserDto {
   username: string;
 
   @ApiProperty({
+    example: 'Paula Ríos',
+    minLength: 1,
+    maxLength: FULL_NAME_MAX_LENGTH,
+    description:
+      'Full name of the person who uses the account (SCRUM-304, F-05, F-07). Required: surrounding spaces are removed, and null, empty or whitespace-only values are rejected with 400.',
+  })
+  full_name: string;
+
+  @ApiProperty({
     example: 'StrongPassword123!',
     description: 'Plaintext password to be hashed with bcrypt (NF-04).',
   })
   password: string;
 
-  @ApiPropertyOptional({
-    enum: [...USER_ROLES],
-    default: 'consultation user',
-    example: 'consultation user',
-    description:
-      'Platform role: only Colbits administrator or consultation user (F-03). Defaults to consultation user.',
-  })
-  role?: UserRole;
+  // No role (F-03): POST /users always creates a consultation user. The service still reads a
+  // submitted `role` from the raw body and rejects any value other than 'consultation user'.
 
   @ApiPropertyOptional({
     type: () => [ScopeAssignmentDto],
@@ -70,17 +76,21 @@ export class UpdateUserDto {
   username?: string;
 
   @ApiPropertyOptional({
+    example: 'Paula Ríos Gómez',
+    minLength: 1,
+    maxLength: FULL_NAME_MAX_LENGTH,
+    description:
+      'Updated full name (SCRUM-304, F-05). Omit it to keep the current name. It cannot be cleared: null, empty or whitespace-only values are rejected with 400.',
+  })
+  full_name?: string;
+
+  @ApiPropertyOptional({
     example: 'NewStrongPassword123!',
     description: 'Updated password to be hashed with bcrypt (F-05, NF-04).',
   })
   password?: string;
 
-  @ApiPropertyOptional({
-    enum: [...USER_ROLES],
-    example: 'consultation user',
-    description: 'Updated role (F-03, F-05).',
-  })
-  role?: UserRole;
+  // No role (F-03): a user's role cannot be changed, and a body with `role` is rejected with 400.
 
   @ApiPropertyOptional({
     example: true,
@@ -111,6 +121,15 @@ export class UserResponseDto {
 
   @ApiProperty({ example: 'client@colbits.com' })
   username: string;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: 'Paula Ríos',
+    description:
+      'Full name of the person (SCRUM-304). null only for an account created before the name was stored, until an administrator sets it with PATCH /users/:id.',
+  })
+  full_name: string | null;
 
   @ApiProperty({ enum: [...USER_ROLES], example: 'consultation user' })
   role: UserRole;

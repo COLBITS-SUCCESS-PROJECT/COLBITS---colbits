@@ -10,6 +10,7 @@
   --text-micro: 10px; /* Etiquetas de dispositivo, fases, captions en mayúscula */
   --text-overline: 11px; /* Figma Foundations: Overline / 11 */
   --text-label: 13px; /* Chips, nombre de usuario, ID de nodo */
+  --text-card-title: 15px; /* Figma Chart Card: título */
 
   /* Espaciado de letras para etiquetas en mayúscula */
   --tracking-caps: 0.05em;
@@ -38,6 +39,18 @@
   --color-alarm-low: var(--color-alarm-low);
   --color-alarm-medium: var(--color-alarm-medium);
   --color-alarm-high: var(--color-alarm-high);
+
+  --color-chart-fuse: var(--color-chart-fuse);
+  --color-chart-voltage: var(--color-chart-voltage);
+  --color-phase-monophasic: var(--color-phase-monophasic);
+  --color-phase-biphasic: var(--color-phase-biphasic);
+  --color-phase-triphasic: var(--color-phase-triphasic);
+  --color-chart-substation: var(--color-chart-substation);
+  --color-chart-circuit: var(--color-chart-circuit);
+  --color-chart-track: var(--color-chart-track);
+  --color-load-optimal: var(--color-load-optimal);
+  --color-load-high: var(--color-load-high);
+  --color-load-overload: var(--color-load-overload);
 
   --color-action-primary: var(--color-action-primary);
   --color-action-secondary: var(--color-action-secondary);
@@ -119,4 +132,37 @@ body {
   color: var(--color-text-primary);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+}
+
+/* Shared scrollbars for the viewport, panels, tables and form controls. */
+@media (forced-colors: none) {
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--color-nav-item-active) var(--color-feedback-info-bg);
+      scrollbar-width: thin;
+    }
+  }
+
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: var(--color-feedback-info-bg);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-nav-item-active);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover,
+  ::-webkit-scrollbar-thumb:active {
+    background-color: var(--color-nav-bg);
+    border-width: 2px;
+  }
 }

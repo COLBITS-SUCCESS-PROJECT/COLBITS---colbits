@@ -5,6 +5,7 @@ import { server } from '@/mocks/server'
 import { useAuthStore } from '@/stores/auth.store'
 import {
   ApiError,
+  BACKGROUND_REQUEST_HEADER,
   httpClient,
   LOGIN_PATH,
   SESSION_EXPIRED_PARAM,
@@ -62,6 +63,17 @@ describe('httpClient', () => {
     )
 
     await expect(httpClient(PATH)).resolves.toEqual({ authorization: 'Bearer token' })
+  })
+
+  it('marks a background request so the server does not count it as activity (NF-06)', async () => {
+    server.use(
+      http.get(`*${PATH}`, ({ request }) =>
+        HttpResponse.json({ background: request.headers.get(BACKGROUND_REQUEST_HEADER) })
+      )
+    )
+
+    await expect(httpClient(PATH, { background: true })).resolves.toEqual({ background: 'true' })
+    await expect(httpClient(PATH)).resolves.toEqual({ background: null })
   })
 
   it('sends no Authorization header without a session', async () => {

@@ -91,7 +91,7 @@ No new screens: the existing card now shows real data.
 | ID | Question | Owner | Blocking | Answer |
 |---|---|---|---|---|
 | Q1 | Counters and resolved faults have no endpoint yet: hide them or keep the sample data? | Paola (PO) | No | **Hide them** (2026-10-31): no made-up data on screen. *Counters part superseded by US15 (Sprint 5): they are now shown with the counters `GET /faults` sends; the resolved list stays hidden until US16.* |
-| Q2 | A node can have one fault per fuse set (F-50), so two cards can have the same accessible name ("Apertura de fusible · node"). Add the branch to the name? | Paola (PO) | No | OPEN |
+| Q2 | A node can have one fault per fuse set (F-50), so two cards can have the same accessible name ("Apertura de fusible · node"). Add the branch to the name? | Paola (PO) | No | **Yes** (2026-12-14): a card with a branch is named "Apertura de fusible · node · Ramal B" (`fault.cardLabelWithBranch`); without a branch the name is unchanged. No backend or database change: `branch` already comes in `GET /faults` |
 
 ## 8. Acceptance test results
 

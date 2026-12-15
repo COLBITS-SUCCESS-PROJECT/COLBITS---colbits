@@ -1,5 +1,6 @@
 /** Integration test — the real route tree sends visitors without a session to the login page (AC5). */
 import { describe, it, expect, beforeEach } from 'vitest'
+import userEvent from '@testing-library/user-event'
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -9,7 +10,9 @@ import { appRoutes } from './appRoutes'
 import { ROUTES } from './routes'
 
 /** Lazy routes load their module on first visit, which can take more than the default 1 s on a busy CI run. */
-const LAZY_ROUTE_TIMEOUT = { timeout: 5000 }
+const LAZY_ROUTE_TIMEOUT = { timeout: 10_000 }
+/** Test timeout above LAZY_ROUTE_TIMEOUT: /analysis loads Recharts lazily, slow when the whole suite runs. */
+const LAZY_TEST_TIMEOUT_MS = 15_000
 
 function renderAppAt(path: string) {
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] })
@@ -35,7 +38,8 @@ describe('appRoutes', () => {
         await screen.findByRole('heading', { level: 1, name: 'Iniciar sesión' }, LAZY_ROUTE_TIMEOUT)
       ).toBeInTheDocument()
       expect(router.state.location.pathname).toBe(ROUTES.login)
-    }
+    },
+    LAZY_TEST_TIMEOUT_MS
   )
 
   it('opens user management for an administrator (SCRUM-250)', async () => {
@@ -47,6 +51,8 @@ describe('appRoutes', () => {
     expect(
       await screen.findByRole('status', { name: 'Cargando usuarios…' }, LAZY_ROUTE_TIMEOUT)
     ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Abrir asistente' }))
+    expect(screen.getByRole('dialog', { name: 'Asistente Colbits' })).toBeVisible()
   })
 
   it('shows the not-found page for an unknown address', async () => {

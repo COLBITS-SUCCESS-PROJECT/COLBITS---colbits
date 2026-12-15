@@ -6,6 +6,12 @@ export interface LoginRequestDto {
   password: string
 }
 
+/** Body of `POST /auth/change-password` (backend/src/auth/dto/change-password.dto.ts). */
+export interface ChangePasswordRequestDto {
+  current_password: string
+  new_password: string
+}
+
 /** Response of `POST /auth/login`. The token is a JWT that expires after 15 minutes. */
 export interface LoginResponseDto {
   access_token: string

@@ -854,16 +854,17 @@ describe('GET /faults — active fuse-opening faults (e2e)', () => {
       expect(admin.count - user.count).toBe(3);
     });
 
-    it('answers an empty list for a user deactivated after login', async () => {
+    // SCRUM-303: the token of a user deactivated after login is rejected at once.
+    it('rejects a user deactivated after login with 401', async () => {
       await dataSource.query(
         'UPDATE users SET is_active = FALSE WHERE username = $1',
         [USERS.inactive],
       );
 
-      const body = await getFaults(tokens.inactive);
-
-      expect(body.count).toBe(0);
-      expect(body.faults).toEqual([]);
+      await request(app.getHttpServer())
+        .get('/faults')
+        .set('Authorization', `Bearer ${tokens.inactive}`)
+        .expect(401);
     });
   });
 });

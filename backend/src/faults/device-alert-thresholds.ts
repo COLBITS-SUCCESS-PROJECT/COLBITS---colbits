@@ -5,14 +5,12 @@
  *
  *   load_percent  above 90 %  → overload             (CL-05)
  *   vuf_percent   above  2 %  → voltage imbalance    (TD-09, EN 50160 limit)
- *   cuf_percent   above ?     → current imbalance    (TD-10: NO approved value)
+ *   cuf_percent   above 10 %  → current imbalance    (TD-10, team decision)
  *
  * Every threshold is a setting, never hard-coded in the rules that use it (NF-22).
  *
- * TD-10 is unresolved: Colbits gave no reference value (CL-06) and the team has not agreed one, so
- * no default is invented. While SMAC_CURRENT_UNBALANCE_PERCENT is unset the current-imbalance
- * condition is disabled: a transformer is never reported for its `cuf_percent`. Setting the
- * variable is all it takes to enable it.
+ * TD-10: Colbits gave no reference value (CL-06) and there is no common standard for current
+ * imbalance, so the 10 % is the team's own starting value (13 December 2026), not a normative limit.
  */
 export const DEVICE_ALERT_SETTINGS = {
   OVERLOAD: 'SMAC_OVERLOAD_PERCENT',
@@ -26,16 +24,19 @@ export const DEFAULT_OVERLOAD_PERCENT = 90;
 /** Voltage imbalance: above 2 % (TD-09, team decision; the EN 50160 voltage-unbalance limit). */
 export const DEFAULT_VOLTAGE_UNBALANCE_PERCENT = 2;
 
+/** Current imbalance: above 10 % (TD-10, team decision; no common standard exists). */
+export const DEFAULT_CURRENT_UNBALANCE_PERCENT = 10;
+
 export interface DeviceAlertThresholds {
   overloadPercent: number;
   voltageUnbalancePercent: number;
-  /** null while TD-10 has no value: the current-imbalance condition is disabled. */
+  /** null turns the condition off in the rules; the settings below always give a value. */
   currentUnbalancePercent: number | null;
 }
 
 export interface ResolvedDeviceAlertThresholds {
   thresholds: DeviceAlertThresholds;
-  /** Human-readable notices for the log: invalid settings and the disabled TD-10 condition. */
+  /** Human-readable notices for the log: invalid settings. */
   warnings: string[];
 }
 
@@ -63,10 +64,9 @@ function parseSetting(raw: unknown): ParsedSetting {
  * The three thresholds from the settings. `read` gives the raw value of a setting by name (the
  * service passes ConfigService.get).
  *
- * - SMAC_OVERLOAD_PERCENT and SMAC_VOLTAGE_UNBALANCE_PERCENT: the default (90 / 2) when unset; the
- *   default plus a warning when set to something that is not a number above zero.
- * - SMAC_CURRENT_UNBALANCE_PERCENT: no default. Unset or invalid disables the condition, and the
- *   warnings say so.
+ * Each one (SMAC_OVERLOAD_PERCENT, SMAC_VOLTAGE_UNBALANCE_PERCENT and
+ * SMAC_CURRENT_UNBALANCE_PERCENT) takes its default (90 / 2 / 10) when unset, and the default plus a
+ * warning when set to something that is not a number above zero.
  */
 export function resolveDeviceAlertThresholds(
   read: (setting: string) => unknown,
@@ -93,19 +93,10 @@ export function resolveDeviceAlertThresholds(
     DEFAULT_VOLTAGE_UNBALANCE_PERCENT,
   );
 
-  const current = parseSetting(read(DEVICE_ALERT_SETTINGS.CURRENT_UNBALANCE));
-  let currentUnbalancePercent: number | null = null;
-  if (current.kind === 'value') {
-    currentUnbalancePercent = current.value;
-  } else if (current.kind === 'invalid') {
-    warnings.push(
-      `${DEVICE_ALERT_SETTINGS.CURRENT_UNBALANCE} is not a number above zero: the current-imbalance condition is disabled`,
-    );
-  } else {
-    warnings.push(
-      `${DEVICE_ALERT_SETTINGS.CURRENT_UNBALANCE} is not set: the current-imbalance condition is disabled until the team approves a threshold (TD-10)`,
-    );
-  }
+  const currentUnbalancePercent = withDefault(
+    DEVICE_ALERT_SETTINGS.CURRENT_UNBALANCE,
+    DEFAULT_CURRENT_UNBALANCE_PERCENT,
+  );
 
   return {
     thresholds: {

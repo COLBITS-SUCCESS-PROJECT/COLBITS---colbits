@@ -6,10 +6,13 @@
     "label": "Navegación principal",
     "section": "Menú",
     "logout": "Cerrar sesión",
+    "changePassword": "Cambiar contraseña",
+    "userMenu": "Menú de usuario",
     "open": "Abrir menú de navegación",
     "close": "Cerrar menú de navegación",
     "collapse": "Contraer menú",
-    "expand": "Expandir menú"
+    "expand": "Expandir menú",
+    "resize": "Ajustar ancho del menú: arrastra o usa las flechas"
   },
   "role": {
     "ADMIN": "Administrador",

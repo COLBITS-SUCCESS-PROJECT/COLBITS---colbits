@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { Button, IconButton } from '@/design-system/atoms'
 import { FormField } from '@/design-system/molecules'
 import { cn } from '@/utils/cn'
-import { useDialogFocus } from '../../hooks/useDialogFocus'
+import { useDialogFocus } from '@/hooks/useDialogFocus'
 import type { ManagedUser, SaveUserResult, ScopeNode } from '../../model/users.types'
 import {
   USER_NAME_MAX_LENGTH,
@@ -25,10 +25,18 @@ export interface UserFormDrawerProps {
   onSubmit: (values: UserFormValues) => Promise<SaveUserResult>
   /** Edit mode, active users only: shows "Deactivate user" in the footer. */
   onDeactivate?: () => void
+  /**
+   * Edit mode, active users only: gives the user a new temporary password (F-05). False when it
+   * could not be saved; on success the page shows the password.
+   */
+  onResetPassword?: () => Promise<boolean>
   onClose: () => void
 }
 
 const EMPTY_FORM: UserFormValues = { name: '', email: '', scope: [] }
+
+/** Where "Generate new temporary password" stands: not clicked yet, on its way, or failed. */
+type ResetState = 'idle' | 'saving' | 'failed'
 
 export function UserFormDrawer({
   tree,
@@ -36,6 +44,7 @@ export function UserFormDrawer({
   isEmailTaken,
   onSubmit,
   onDeactivate,
+  onResetPassword,
   onClose,
 }: UserFormDrawerProps) {
   const { t } = useTranslation('users')
@@ -43,7 +52,7 @@ export function UserFormDrawer({
   const panelRef = useRef<HTMLDivElement>(null)
   const nameRef = useRef<HTMLInputElement | null>(null)
   const titleId = useId()
-  const [showResetNotice, setShowResetNotice] = useState(false)
+  const [resetState, setResetState] = useState<ResetState>('idle')
   const [submitFailed, setSubmitFailed] = useState(false)
   const {
     register,
@@ -63,6 +72,13 @@ export function UserFormDrawer({
 
   const markEmailTaken = () =>
     setError('email', { message: 'form.validation.emailTaken' }, { shouldFocus: true })
+
+  async function resetPassword() {
+    if (!onResetPassword) return
+    setResetState('saving')
+    // On success the page closes this drawer, so only a failure is shown here.
+    if (!(await onResetPassword())) setResetState('failed')
+  }
 
   async function submit(values: UserFormValues) {
     setSubmitFailed(false)
@@ -123,15 +139,24 @@ export function UserFormDrawer({
             />
             {isEdit ? (
               <div className="flex flex-col items-center gap-1">
-                {/* TODO: call POST /users/:id/password-reset once the backend has it (spec Q3, Sprint 6). */}
-                <Button
-                  label={t('form.resetPassword')}
-                  variant="ghost"
-                  onClick={() => setShowResetNotice(true)}
-                />
-                {showResetNotice && (
-                  <p role="status" className="text-center text-xs text-text-subtle">
-                    {t('form.resetPasswordNotice')}
+                {user?.status === 'INACTIVE' ? (
+                  // An inactive account cannot log in, so a new password would be of no use yet.
+                  <p className="text-center text-xs text-text-subtle">
+                    {t('form.resetPasswordInactive')}
+                  </p>
+                ) : (
+                  onResetPassword && (
+                    <Button
+                      label={t('form.resetPassword')}
+                      variant="ghost"
+                      isLoading={resetState === 'saving'}
+                      onClick={() => void resetPassword()}
+                    />
+                  )
+                )}
+                {resetState === 'failed' && (
+                  <p role="alert" className="text-center text-xs text-feedback-danger-text">
+                    {t('form.resetPasswordFailed')}
                   </p>
                 )}
               </div>

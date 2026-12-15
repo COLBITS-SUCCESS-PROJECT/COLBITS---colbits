@@ -3,7 +3,9 @@ import { Repository } from 'typeorm';
 import { Node } from '../nodes/node.entity';
 import {
   LOW_ENERGY_ALERTS_SQL,
+  LOW_ENERGY_RESOLVED_SQL,
   LowEnergyAlertsService,
+  RESOLVED_LOOKBACK_HOURS,
 } from './low-energy-alerts.service';
 
 function serviceWith(
@@ -123,5 +125,59 @@ describe('LowEnergyAlertsService (F-44, F-45, NF-08)', () => {
     );
     expect(repository.query).not.toHaveBeenCalled();
     expect(result.alerts).toEqual([]);
+  });
+});
+
+describe('LowEnergyAlertsService.episodesOf (SCRUM-326 · F-43, F-74)', () => {
+  const FROM = new Date('2026-11-01T00:00:00Z');
+  const NOW = new Date('2026-11-13T00:00:00Z');
+
+  it('gives the open and resolved episodes of one node, resolved ones since `from`', async () => {
+    const { service, repository } = serviceWith([], []);
+    repository.query.mockImplementation((sql: string) =>
+      Promise.resolve(
+        sql === LOW_ENERGY_ALERTS_SQL
+          ? [ROW]
+          : [
+              {
+                ...ROW,
+                kind: 'FALCON',
+                source_id: '0000100005-A-R',
+                since: '2026-11-03T10:00:00Z',
+                lowest: '8',
+                ended_at: '2026-11-03T16:00:00Z',
+              },
+            ],
+      ),
+    );
+
+    const episodes = await service.episodesOf('0000100005', FROM, NOW);
+
+    expect(repository.query).toHaveBeenCalledWith(LOW_ENERGY_ALERTS_SQL, [
+      ['0000100005'],
+      30,
+      30,
+    ]);
+    expect(repository.query).toHaveBeenCalledWith(LOW_ENERGY_RESOLVED_SQL, [
+      ['0000100005'],
+      30,
+      30,
+      12 * 24,
+      RESOLVED_LOOKBACK_HOURS,
+    ]);
+    expect(episodes).toEqual([
+      {
+        kind: 'SMAC',
+        sourceId: '0000100005-T1-2',
+        startedAt: new Date('2026-11-12T06:15:00Z'),
+        endedAt: null,
+      },
+      {
+        kind: 'FALCON',
+        sourceId: '0000100005-A-R',
+        startedAt: new Date('2026-11-03T10:00:00Z'),
+        endedAt: new Date('2026-11-03T16:00:00Z'),
+      },
+    ]);
   });
 });

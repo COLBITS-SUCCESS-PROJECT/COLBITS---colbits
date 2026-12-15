@@ -1,0 +1,167 @@
+{
+  "chart": { "expand": "Expand", "expandNamed": "Expand {{title}}", "close": "Close" },
+  "reportView": {
+    "open": "Go to reports",
+    "formats": "Export format",
+    "download": "Download {{format}}",
+    "selection": "Request details",
+    "requester": "Requested by",
+    "scope": "Network scope",
+    "all": "All authorized nodes",
+    "on": "Enabled",
+    "off": "Disabled",
+    "ready": "Report generated",
+    "again": "Download again",
+    "done": "Done",
+    "description": {
+      "xlsx": "Analyze fault records in a spreadsheet.",
+      "csv": "Import the selected records into another tool.",
+      "pdf": "Share a formatted report with charts and indicators."
+    },
+    "scopeItem": "{{level}} · {{name}}"
+  },
+  "downloads": {
+    "title": "Download selected history",
+    "preparePreview": "Prepare PDF preview",
+    "openPreview": "Open preview in a new tab",
+    "openPreviewDevice": "Open PDF preview",
+    "previewDeviceHint": "This device cannot show a PDF inside the page: it opens in its PDF viewer.",
+    "previewError": "The preview could not be prepared. Try again.",
+    "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
+    "pending": "Preparing {{format}}…",
+    "unavailable": "Some report formats are currently unavailable.",
+    "error": "The file could not be downloaded. Try again."
+  },
+  "filters": {
+    "label": "Analysis period and scope",
+    "period": "Period",
+    "preset": {
+      "LAST_WEEK": "Last week",
+      "LAST_MONTH": "Last month",
+      "LAST_6_MONTHS": "Last 6 months",
+      "LAST_YEAR": "Last year",
+      "CUSTOM": "Custom range"
+    },
+    "from": "From",
+    "to": "To",
+    "rangeError": {
+      "MISSING": "Choose a start and an end date.",
+      "FROM_AFTER_TO": "The start date must be on or before the end date.",
+      "TOO_LONG": "Choose a range of 366 days or fewer.",
+      "IN_FUTURE": "The end date cannot be later than today."
+    },
+    "zone": "Zone",
+    "substation": "Substation",
+    "circuit": "Circuit",
+    "node": "Node",
+    "allZones": "All zones",
+    "allSubstations": "All substations",
+    "allCircuits": "All circuits",
+    "allNodes": "All nodes",
+    "scopeError": "Your network scope could not be loaded. Showing all the data you have access to.",
+    "minDuration": "Minimum duration filter",
+    "summary_one": "{{period}} · {{count}} filter",
+    "summary_other": "{{period}} · {{count}} filters",
+    "show": "Show period and scope filters",
+    "hide": "Hide period and scope filters"
+  },
+  "trend": {
+    "title": "Fault trend over time",
+    "subtitle": {
+      "DAY": "Fuse openings and voltage absences per day",
+      "WEEK": "Fuse openings and voltage absences per week",
+      "MONTH": "Fuse openings and voltage absences per month"
+    },
+    "minDurationOnly": "only openings longer than {{duration}}",
+    "fuseOpenings": "Fuse openings",
+    "voltageAbsences": "Voltage absences",
+    "tableCaption": "Faults per interval",
+    "interval": "Interval start"
+  },
+  "phase": {
+    "unclassified": "Unclassified faults excluded from this chart: {{count}}.",
+    "total": "Total",
+    "title": "Distribution by phase classification",
+    "subtitle": "Faults counted by distinct phases affected",
+    "MONOPHASIC": "Monophasic",
+    "BIPHASIC": "Biphasic",
+    "TRIPHASIC": "Triphasic",
+    "chartLabel": "Monophasic {{MONOPHASIC}}, biphasic {{BIPHASIC}}, triphasic {{TRIPHASIC}}"
+  },
+  "indicators": {
+    "bySubstation": {
+      "title": "Faults by substation",
+      "subtitle": "Comparative count in the selected period"
+    },
+    "byCircuit": {
+      "title": "Faults by circuit",
+      "subtitle": "Comparative count in the selected period"
+    },
+    "nodes": { "title": "Top failed nodes", "subtitle": "Nodes with the most fault events" },
+    "longest": {
+      "title": "Longest faults",
+      "subtitle": "Highest-duration fault events",
+      "open": "Open"
+    },
+    "column": {
+      "node": "Node",
+      "circuit": "Circuit",
+      "faults": "Faults",
+      "lastFault": "Last fault",
+      "duration": "Duration",
+      "classification": "Classification"
+    },
+    "duration": {
+      "average": "Average duration",
+      "maximum": "Maximum duration",
+      "faults": "Faults"
+    },
+    "minDuration": {
+      "on": "Minimum duration filter on: longer than {{duration}}",
+      "off": "Minimum duration filter off",
+      "only": "only faults longer than {{duration}}",
+      "empty": "No faults longer than {{duration}} in this period and scope."
+    },
+    "unclassified": "Unclassified"
+  },
+  "transformers": {
+    "load": {
+      "title": "Transformer load distribution",
+      "subtitle": "Transformers by peak load in the period",
+      "range": {
+        "OPTIMAL": "< {{high}}%",
+        "HIGH": "{{high}}–{{overload}}%",
+        "OVERLOAD": "> {{overload}}%"
+      },
+      "band": {
+        "OPTIMAL": "Optimal load",
+        "HIGH": "High load",
+        "OVERLOAD": "Overload / risk"
+      },
+      "total": "Total",
+      "chartLabel": "Optimal load {{OPTIMAL}}, high load {{HIGH}}, overload or risk {{OVERLOAD}}",
+      "withoutLoad": "Transformers with no load readings in the period: {{count}}."
+    },
+    "critical": {
+      "title": "Critical transformers",
+      "subtitle": "Highest overload and unbalance for preventive maintenance",
+      "column": {
+        "transformer": "Transformer",
+        "peakLoad": "Peak load",
+        "voltageUnbalance": "Voltage unb.",
+        "currentUnbalance": "Current unb."
+      },
+      "aboveThreshold": "above the threshold",
+      "thresholds": "Thresholds: load {{overload}}, voltage imbalance {{voltage}}, current imbalance {{current}}.",
+      "noThreshold": "no threshold configured"
+    },
+    "empty": "No transformer readings in this period and scope."
+  },
+  "state": {
+    "unavailable": "Phase distribution is not available yet.",
+    "loading": "Loading history…",
+    "empty": "No faults recorded in this period and scope.",
+    "error": "The history could not be loaded.",
+    "retry": "Retry"
+  }
+}

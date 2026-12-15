@@ -1,6 +1,6 @@
 /** Integration tests for the AppShell layout (sidebar + top bar + router + i18n + stores). */
 import { describe, it, expect, beforeEach, vi, afterEach, beforeAll, afterAll } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -46,6 +46,7 @@ describe('AppShell', () => {
     useDataFreshnessStore.getState().reset()
     resetRevokedTokens()
     useUiPreferencesStore.getState().setSidebarCollapsed(false)
+    useUiPreferencesStore.setState({ sidebarWidth: undefined })
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -71,6 +72,23 @@ describe('AppShell', () => {
       screen.getByText('Supervisión georreferenciada de la red en tiempo real')
     ).toBeInTheDocument()
     expect(screen.getByText('dashboard-content')).toBeInTheDocument()
+  })
+
+  it('shows the assistant launcher after sign-in', async () => {
+    useAuthStore.getState().setSession({ ...OPERATOR, role: 'VIEWER' }, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    const launcher = screen.getByRole('button', { name: 'Abrir asistente' })
+    await userEvent.click(launcher)
+
+    expect(launcher).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('dialog', { name: 'Asistente Colbits' })).toBeInTheDocument()
+  })
+
+  it('keeps the assistant launcher hidden without a session', () => {
+    renderShellAt(ROUTES.dashboard)
+
+    expect(screen.queryByRole('button', { name: 'Abrir asistente' })).not.toBeInTheDocument()
   })
 
   it('opens the mobile navigation drawer from the top bar', async () => {
@@ -99,6 +117,17 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Monitoreo en vivo' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Expandir menú' }))
     expect(useUiPreferencesStore.getState().sidebarCollapsed).toBe(false)
+  })
+
+  it('remembers the sidebar width set from its resize handle', async () => {
+    renderShellAt(ROUTES.dashboard)
+
+    screen
+      .getByRole('separator', { name: 'Ajustar ancho del menú: arrastra o usa las flechas' })
+      .focus()
+    await userEvent.keyboard('{ArrowRight}')
+
+    expect(useUiPreferencesStore.getState().sidebarWidth).toBe(256)
   })
 
   it('updates the page and the top bar title when a sidebar link is clicked', async () => {
@@ -145,6 +174,36 @@ describe('AppShell', () => {
     expect(await screen.findByText('login-page')).toBeInTheDocument()
     expect(isTokenRevoked('token')).toBe(true)
     expect(useAuthStore.getState().isAuthenticated).toBe(false)
+  })
+
+  it('opens the change password dialog over the page from the sidebar footer (F-05)', async () => {
+    useAuthStore.getState().setSession(OPERATOR, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cambiar contraseña' }))
+
+    expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
+    expect(screen.getByText('dashboard-content')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(useAuthStore.getState().isAuthenticated).toBe(true)
+  })
+
+  it('opens the change password dialog from the top bar user menu (F-05)', async () => {
+    useAuthStore.getState().setSession(OPERATOR, 'token')
+    renderShellAt(ROUTES.dashboard)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Menú de usuario' }))
+    const topBar = screen.getByRole('banner')
+    expect(within(topBar).getByText('Monica Castellanos')).toBeInTheDocument()
+    expect(within(topBar).getByText('Operador de red')).toBeInTheDocument()
+    await userEvent.click(within(topBar).getByRole('button', { name: 'Cambiar contraseña' }))
+
+    expect(screen.getByRole('dialog', { name: 'Cambiar contraseña' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Menú de usuario' })).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    )
   })
 
   it('hides the freshness pill until live data has arrived', () => {

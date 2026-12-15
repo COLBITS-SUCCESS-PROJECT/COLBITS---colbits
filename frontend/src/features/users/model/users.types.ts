@@ -35,6 +35,12 @@ export interface ManagedUser {
 /** Outcome of saving the form: close it, mark the email as taken, or say it could not save. */
 export type SaveUserResult = 'saved' | 'emailTaken' | 'failed'
 
+/**
+ * Outcome of "Generate new temporary password" (F-05): the password the backend now holds, for the
+ * administrator to share, or null when it could not be saved.
+ */
+export type TemporaryPasswordResult = string | null
+
 export type UserStatusFilter = 'ALL' | UserStatus
 
 export interface UserFilters {

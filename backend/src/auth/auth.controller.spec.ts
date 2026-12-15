@@ -21,7 +21,12 @@ describe('AuthController', () => {
   it('logs out the token of the Authorization header', async () => {
     await controller.logout({ headers: { authorization: 'Bearer abc.def.ghi' } });
 
-    expect(authService.logout).toHaveBeenCalledWith('abc.def.ghi');
+    expect(authService.logout).toHaveBeenCalledWith('abc.def.ghi', undefined);
+  });
+
+  it('passes the session id of the token to logout', async () => {
+    await controller.logout({ headers: { authorization: 'Bearer abc.def.ghi' }, user: { sid: 'session-1' } });
+    expect(authService.logout).toHaveBeenCalledWith('abc.def.ghi', 'session-1');
   });
 
   it('rejects a logout without a token', async () => {

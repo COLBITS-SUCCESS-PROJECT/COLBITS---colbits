@@ -17,7 +17,10 @@ const RESOLVED_WINDOW: Record<TimeWindow, ResolvedWindowDto> = {
 
 /** Open faults within the authenticated user's scope (US10). The backend applies the scope (F-10). */
 export async function fetchActiveFaults(signal?: AbortSignal): Promise<LiveMonitoringData> {
-  const response = await httpClient<ActiveFaultsResponseDto>(FAULTS_ENDPOINT, { signal })
+  const response = await httpClient<ActiveFaultsResponseDto>(FAULTS_ENDPOINT, {
+    signal,
+    background: true,
+  })
   return toLiveMonitoringData(response)
 }
 
@@ -28,7 +31,7 @@ export async function fetchResolvedFaults(
 ): Promise<FaultAlert[]> {
   const response = await httpClient<ActiveFaultsResponseDto>(
     `${RESOLVED_FAULTS_ENDPOINT}?window=${RESOLVED_WINDOW[timeWindow]}`,
-    { signal }
+    { signal, background: true }
   )
   return toFaultAlerts(response)
 }

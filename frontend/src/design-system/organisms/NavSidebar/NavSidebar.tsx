@@ -1,8 +1,27 @@
-/** NavSidebar organism — fixed navy sidebar with logo, main navigation and user footer (Figma: Sidebar). */
-import { useEffect, useRef } from 'react'
+/**
+ * NavSidebar organism — fixed navy sidebar with logo, main navigation and user footer (Figma: Sidebar).
+ * On desktop its right edge can be dragged to resize it or snap it to the icons-only rail (not in Figma).
+ */
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { IconButton, Logo, type IconName } from '@/design-system/atoms'
 import { NavItem, UserSummary } from '@/design-system/molecules'
 import { cn } from '@/utils/cn'
+import {
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_KEYBOARD_STEP,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  clampSidebarWidth,
+  resolveSidebarDrag,
+} from './sidebarWidth'
 
 export interface NavSidebarItem {
   to: string
@@ -29,6 +48,9 @@ export interface NavSidebarProps {
   user: NavSidebarUser | null
   logoutLabel: string
   onLogout: () => void
+  /** Shown with `onChangePassword` in the user footer (F-05). */
+  changePasswordLabel?: string
+  onChangePassword?: () => void
   closeLabel?: string
   isMobile?: boolean
   isMobileOpen?: boolean
@@ -39,6 +61,14 @@ export interface NavSidebarProps {
   collapseLabel?: string
   expandLabel?: string
   onToggleCollapse?: () => void
+  /** Desktop width of the expanded sidebar in px (200–400). */
+  width?: number
+  /**
+   * Shown with `resizeLabel` and `onToggleCollapse`: a handle on the right edge that resizes the
+   * sidebar by drag or arrow keys; dragging it far left collapses it, double click toggles it.
+   */
+  onResize?: (width: number) => void
+  resizeLabel?: string
 }
 
 export function NavSidebar({
@@ -49,6 +79,8 @@ export function NavSidebar({
   user,
   logoutLabel,
   onLogout,
+  changePasswordLabel,
+  onChangePassword,
   closeLabel,
   isMobile = false,
   isMobileOpen = true,
@@ -57,10 +89,73 @@ export function NavSidebar({
   collapseLabel,
   expandLabel,
   onToggleCollapse,
+  width = SIDEBAR_DEFAULT_WIDTH,
+  onResize,
+  resizeLabel,
 }: NavSidebarProps) {
   const asideRef = useRef<HTMLElement>(null)
   const collapsed = isCollapsed && !isMobile
   const toggleLabel = collapsed ? expandLabel : collapseLabel
+  const expandedWidth = clampSidebarWidth(width)
+  const canResize = !isMobile && Boolean(onResize && onToggleCollapse && resizeLabel)
+  const [isResizing, setIsResizing] = useState(false)
+  // Collapsed state as this drag left it: the prop only catches up on the next render.
+  const drag = useRef<{ isCollapsed: boolean } | null>(null)
+
+  // While dragging, the resize cursor stays on everywhere and the page text is not selected.
+  useEffect(() => {
+    if (!isResizing) return
+    const { cursor, userSelect } = document.body.style
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+    return () => {
+      document.body.style.cursor = cursor
+      document.body.style.userSelect = userSelect
+    }
+  }, [isResizing])
+
+  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { isCollapsed: collapsed }
+    setIsResizing(true)
+  }
+
+  function moveResize(event: ReactPointerEvent<HTMLDivElement>) {
+    const aside = asideRef.current
+    if (!drag.current || !aside) return
+    const next = resolveSidebarDrag(event.clientX - aside.getBoundingClientRect().left)
+    if (next.isCollapsed !== drag.current.isCollapsed) {
+      drag.current.isCollapsed = next.isCollapsed
+      onToggleCollapse?.()
+    }
+    if (!next.isCollapsed) onResize?.(next.width)
+  }
+
+  function endResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!drag.current) return
+    drag.current = null
+    setIsResizing(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+  }
+
+  function resizeWithKeyboard(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      onToggleCollapse?.()
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault()
+      if (collapsed) onToggleCollapse?.()
+      else onResize?.(clampSidebarWidth(expandedWidth + SIDEBAR_KEYBOARD_STEP))
+    } else if (event.key === 'ArrowLeft' && !collapsed) {
+      event.preventDefault()
+      if (expandedWidth <= SIDEBAR_MIN_WIDTH) onToggleCollapse?.()
+      else onResize?.(clampSidebarWidth(expandedWidth - SIDEBAR_KEYBOARD_STEP))
+    }
+  }
 
   useEffect(() => {
     if (!isMobile || !isMobileOpen || !onClose) return
@@ -114,12 +209,38 @@ export function NavSidebar({
         role={isMobile && isMobileOpen ? 'dialog' : undefined}
         inert={isMobile && !isMobileOpen}
         ref={asideRef}
+        style={{ '--sidebar-width': `${expandedWidth}px` } as CSSProperties}
         className={cn(
           'fixed inset-y-0 left-0 z-40 flex h-dvh w-72 shrink-0 flex-col gap-2 bg-nav-bg px-3 py-4 transition-[transform,width] duration-200 md:sticky md:top-0 md:z-auto md:translate-x-0',
-          collapsed ? 'md:w-20' : 'md:w-60',
-          isMobileOpen ? 'translate-x-0' : '-translate-x-full'
+          collapsed ? 'md:w-20' : 'md:w-(--sidebar-width)',
+          isMobileOpen ? 'translate-x-0' : '-translate-x-full',
+          // The width follows the pointer at once instead of easing behind it.
+          isResizing && 'transition-none'
         )}
       >
+        {canResize && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={resizeLabel}
+            aria-valuemin={SIDEBAR_COLLAPSED_WIDTH}
+            aria-valuemax={SIDEBAR_MAX_WIDTH}
+            aria-valuenow={collapsed ? SIDEBAR_COLLAPSED_WIDTH : expandedWidth}
+            title={resizeLabel}
+            tabIndex={0}
+            onPointerDown={startResize}
+            onPointerMove={moveResize}
+            onPointerUp={endResize}
+            onPointerCancel={endResize}
+            onDoubleClick={onToggleCollapse}
+            onKeyDown={resizeWithKeyboard}
+            className={cn(
+              'absolute inset-y-0 -right-1.5 z-10 flex w-3 cursor-col-resize touch-none justify-center outline-none',
+              'after:h-full after:w-0.5 after:bg-transparent after:transition-colors hover:after:bg-nav-item-active focus-visible:after:bg-nav-text-active',
+              isResizing && 'after:bg-nav-text-active'
+            )}
+          />
+        )}
         <div
           className={cn(
             'flex items-center py-3',
@@ -134,7 +255,8 @@ export function NavSidebar({
               title={toggleLabel}
               aria-expanded={!collapsed}
               onClick={onToggleCollapse}
-              className="border-transparent bg-transparent text-nav-text hover:bg-nav-item-active/50 hover:text-nav-text-active focus-visible:outline-nav-text-active"
+              tone="inverse"
+              className="focus-visible:outline-nav-text-active"
             />
           )}
           {closeLabel && onClose && (
@@ -142,7 +264,8 @@ export function NavSidebar({
               icon="close"
               label={closeLabel}
               onClick={onClose}
-              className="border-transparent bg-transparent text-nav-text hover:bg-nav-item-active md:hidden"
+              tone="inverse"
+              className="focus-visible:outline-nav-text-active md:hidden"
             />
           )}
         </div>
@@ -182,6 +305,8 @@ export function NavSidebar({
             avatarUrl={user.avatarUrl}
             logoutLabel={logoutLabel}
             onLogout={onLogout}
+            changePasswordLabel={changePasswordLabel}
+            onChangePassword={onChangePassword}
           />
         )}
       </aside>

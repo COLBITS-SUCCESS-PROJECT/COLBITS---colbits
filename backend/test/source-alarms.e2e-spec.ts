@@ -868,15 +868,17 @@ describe('GET /faults — loss-of-voltage and SMAC phase alarms (SCRUM-225, e2e)
       );
     });
 
-    it('a user deactivated after login gets an empty list', async () => {
+    // SCRUM-303: the token of a user deactivated after login is rejected at once.
+    it('a user deactivated after login is rejected with 401', async () => {
       await dataSource().query(
         'UPDATE users SET is_active = FALSE WHERE username = $1',
         [USERS.inactive],
       );
 
-      const body = await getFaults(tokens.inactive);
-
-      expect(body).toMatchObject({ count: 0, faults: [] });
+      await request(server())
+        .get('/faults')
+        .set('Authorization', `Bearer ${tokens.inactive}`)
+        .expect(401);
     });
   });
 

@@ -248,7 +248,7 @@ export class ActiveFaultDto {
     nullable: true,
     example: ['OVERLOAD', 'VOLTAGE_UNBALANCE'],
     description:
-      'OVERLOAD_UNBALANCE only: the conditions that are active now, in this order: OVERLOAD (load_percent above SMAC_OVERLOAD_PERCENT, 90 by default), VOLTAGE_UNBALANCE (vuf_percent above SMAC_VOLTAGE_UNBALANCE_PERCENT, 2 by default) and CURRENT_UNBALANCE (cuf_percent above SMAC_CURRENT_UNBALANCE_PERCENT, which has no approved value yet, TD-10: until it is configured this condition never appears). One entry per transformer, active while any of them is. Null on every other alert type.',
+      'OVERLOAD_UNBALANCE only: the conditions that are active now, in this order: OVERLOAD (load_percent above SMAC_OVERLOAD_PERCENT, 90 by default), VOLTAGE_UNBALANCE (vuf_percent above SMAC_VOLTAGE_UNBALANCE_PERCENT, 2 by default) and CURRENT_UNBALANCE (cuf_percent above SMAC_CURRENT_UNBALANCE_PERCENT, 10 by default, TD-10). One entry per transformer, active while any of them is. Null on every other alert type.',
   })
   conditions: OverloadCondition[] | null;
 

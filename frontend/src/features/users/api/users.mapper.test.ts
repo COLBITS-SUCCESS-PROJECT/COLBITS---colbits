@@ -13,6 +13,7 @@ import {
 const CONSULTATION: UserDto = {
   id: 2,
   username: 'client@colbits.com',
+  full_name: 'Demo Client',
   role: 'consultation user',
   is_active: true,
   scopes: [
@@ -24,6 +25,7 @@ const CONSULTATION: UserDto = {
 const ADMIN: UserDto = {
   id: 1,
   username: 'admin@colbits.com',
+  full_name: 'Colbits Administrator',
   role: 'Colbits administrator',
   is_active: true,
   scopes: [],
@@ -39,10 +41,10 @@ const FORM: UserFormValues = {
 }
 
 describe('toManagedUser', () => {
-  it('maps the email, the status and each assignment to a scope item named by its id', () => {
+  it('maps the full name, the email, the status and each assignment to a scope item named by its id', () => {
     expect(toManagedUser({ ...CONSULTATION, is_active: false })).toEqual({
       id: '2',
-      name: 'client@colbits.com',
+      name: 'Demo Client',
       email: 'client@colbits.com',
       status: 'INACTIVE',
       scope: [
@@ -52,8 +54,12 @@ describe('toManagedUser', () => {
     })
   })
 
-  it('shows the full name once the backend sends it', () => {
+  it('trims the full name', () => {
     expect(toManagedUser({ ...CONSULTATION, full_name: ' Laura Gómez ' }).name).toBe('Laura Gómez')
+  })
+
+  it('shows the email as the name of an account created before the name was stored', () => {
+    expect(toManagedUser({ ...CONSULTATION, full_name: null }).name).toBe('client@colbits.com')
   })
 })
 

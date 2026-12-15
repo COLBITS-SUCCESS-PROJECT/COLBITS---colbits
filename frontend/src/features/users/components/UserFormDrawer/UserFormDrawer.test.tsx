@@ -1,6 +1,6 @@
 /** Unit tests for the UserFormDrawer organism in create and edit mode (SCRUM-250 AC5, AC8). */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@/i18n'
 import { SAMPLE_SCOPE_TREE, SAMPLE_USERS } from '../../model/users.sampleData'
@@ -116,15 +116,20 @@ describe('UserFormDrawer', () => {
   describe('edit mode', () => {
     const DIANA = SAMPLE_USERS.find((user) => user.id === 'u-3') as ManagedUser
 
-    function renderEdit(onDeactivate?: () => void) {
+    function renderEdit(
+      onDeactivate?: () => void,
+      onResetPassword?: () => Promise<boolean>,
+      user: ManagedUser = DIANA
+    ) {
       const onSubmit = vi.fn().mockResolvedValue('saved')
       render(
         <UserFormDrawer
           tree={SAMPLE_SCOPE_TREE}
-          user={DIANA}
+          user={user}
           isEmailTaken={() => false}
           onSubmit={onSubmit}
           onDeactivate={onDeactivate}
+          onResetPassword={onResetPassword}
           onClose={vi.fn()}
         />
       )
@@ -162,16 +167,57 @@ describe('UserFormDrawer', () => {
       })
     })
 
-    it('explains that the reset link is not available yet', async () => {
-      renderEdit()
+    it('asks for a new temporary password (F-05)', async () => {
+      const onResetPassword = vi.fn().mockResolvedValue(true)
+      renderEdit(undefined, onResetPassword)
 
       await userEvent.click(
-        screen.getByRole('button', { name: 'Enviar enlace de restablecimiento' })
+        screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
       )
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'El envío del enlace estará disponible cuando el backend lo habilite.'
+      expect(onResetPassword).toHaveBeenCalledOnce()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('says so when the new password could not be saved, and lets the admin try again', async () => {
+      const onResetPassword = vi
+        .fn<() => Promise<boolean>>()
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true)
+      renderEdit(undefined, onResetPassword)
+      const button = screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
+
+      await userEvent.click(button)
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No se pudo generar la nueva contraseña. Inténtalo de nuevo.'
       )
+
+      await userEvent.click(button)
+      expect(onResetPassword).toHaveBeenCalledTimes(2)
+    })
+
+    it('disables the button while the new password is being saved', async () => {
+      let finish: (saved: boolean) => void = () => {}
+      const onResetPassword = vi.fn(() => new Promise<boolean>((resolve) => (finish = resolve)))
+      renderEdit(undefined, onResetPassword)
+      const button = screen.getByRole('button', { name: 'Generar nueva contraseña temporal' })
+
+      await userEvent.click(button)
+      expect(button).toBeDisabled()
+
+      await act(async () => finish(false))
+      expect(button).toBeEnabled()
+    })
+
+    it('offers no new password for an inactive user', () => {
+      renderEdit(undefined, vi.fn(), { ...DIANA, status: 'INACTIVE' })
+
+      expect(
+        screen.queryByRole('button', { name: 'Generar nueva contraseña temporal' })
+      ).not.toBeInTheDocument()
+      expect(
+        screen.getByText('Reactiva la cuenta para generar una nueva contraseña temporal.')
+      ).toBeInTheDocument()
     })
 
     it('offers Deactivate user only with a handler', async () => {

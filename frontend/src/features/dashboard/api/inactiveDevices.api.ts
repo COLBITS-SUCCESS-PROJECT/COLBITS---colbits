@@ -17,7 +17,7 @@ export async function fetchInactiveDevices(
 ): Promise<InactiveDevicesSnapshot> {
   const response = await httpClient<InactiveDevicesResponseDto>(
     `${INACTIVE_DEVICES_ENDPOINT}?hours=${encodeURIComponent(String(hours))}`,
-    { signal }
+    { signal, background: true }
   )
   return toInactiveDevicesSnapshot(response)
 }

@@ -179,6 +179,53 @@ describe('UserManagementPage', () => {
     expect(screen.queryByRole('button', { name: 'Desactivar usuario' })).not.toBeInTheDocument()
   })
 
+  it('generates a new temporary password from the edit drawer and shows it once (F-05)', async () => {
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
+    const drawer = screen.getByRole('dialog', { name: 'Editar usuario' })
+    await userEvent.click(
+      within(drawer).getByRole('button', { name: 'Generar nueva contraseña temporal' })
+    )
+
+    const passwordDialog = await screen.findByRole('dialog', { name: 'Nueva contraseña temporal' })
+    expect(screen.queryByRole('dialog', { name: 'Editar usuario' })).not.toBeInTheDocument()
+    expect(passwordDialog).toHaveAccessibleDescription(/Laura Gómez \(laura\.gomez@colbits\.com\)/)
+    expect(within(passwordDialog).getByLabelText('Contraseña temporal').textContent).toHaveLength(
+      16
+    )
+    await userEvent.click(within(passwordDialog).getByRole('button', { name: 'Listo' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('keeps the drawer open and says so when the new password could not be saved', async () => {
+    server.use(
+      http.patch(`*${USERS_ENDPOINT}/:id`, () => HttpResponse.json({}, { status: SERVER_ERROR }))
+    )
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Laura Gómez' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Generar nueva contraseña temporal' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo generar la nueva contraseña. Inténtalo de nuevo.'
+    )
+    expect(screen.getByRole('dialog', { name: 'Editar usuario' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', { name: 'Nueva contraseña temporal' })
+    ).not.toBeInTheDocument()
+  })
+
+  it('offers no new password to an inactive user', async () => {
+    await renderPage()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Editar a Diana Rojas' }))
+
+    expect(
+      screen.queryByRole('button', { name: 'Generar nueva contraseña temporal' })
+    ).not.toBeInTheDocument()
+  })
+
   it('reactivates an inactive user with the scope they had (AC4)', async () => {
     await renderPage()
 

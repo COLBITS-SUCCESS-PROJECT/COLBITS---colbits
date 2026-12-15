@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CURRENT_UNBALANCE_PERCENT,
   DEFAULT_OVERLOAD_PERCENT,
   DEFAULT_VOLTAGE_UNBALANCE_PERCENT,
   DEVICE_ALERT_SETTINGS,
@@ -10,16 +11,17 @@ const from = (settings: Record<string, unknown>) => (name: string) =>
   settings[name];
 
 describe('device alert thresholds (NF-22, CL-05, TD-09, TD-10)', () => {
-  it('defaults to 90 % overload and 2 % voltage imbalance, with no current-imbalance threshold', () => {
+  it('defaults to 90 % overload and 2 % voltage imbalance and 10 % current imbalance', () => {
     expect(DEFAULT_OVERLOAD_PERCENT).toBe(90);
     expect(DEFAULT_VOLTAGE_UNBALANCE_PERCENT).toBe(2);
+    expect(DEFAULT_CURRENT_UNBALANCE_PERCENT).toBe(10);
 
     const { thresholds } = resolveDeviceAlertThresholds(from({}));
 
     expect(thresholds).toEqual({
       overloadPercent: 90,
       voltageUnbalancePercent: 2,
-      currentUnbalancePercent: null,
+      currentUnbalancePercent: 10,
     });
   });
 
@@ -28,14 +30,14 @@ describe('device alert thresholds (NF-22, CL-05, TD-09, TD-10)', () => {
       from({
         SMAC_OVERLOAD_PERCENT: '80',
         SMAC_VOLTAGE_UNBALANCE_PERCENT: 2.5,
-        SMAC_CURRENT_UNBALANCE_PERCENT: ' 10 ',
+        SMAC_CURRENT_UNBALANCE_PERCENT: ' 12 ',
       }),
     );
 
     expect(thresholds).toEqual({
       overloadPercent: 80,
       voltageUnbalancePercent: 2.5,
-      currentUnbalancePercent: 10,
+      currentUnbalancePercent: 12,
     });
     expect(warnings).toEqual([]);
   });
@@ -47,31 +49,30 @@ describe('device alert thresholds (NF-22, CL-05, TD-09, TD-10)', () => {
     expect(thresholds.overloadPercent).toBe(110);
   });
 
-  describe('TD-10: the current-imbalance threshold has no default', () => {
+  describe('TD-10: the current-imbalance threshold defaults to 10 %', () => {
     it.each([undefined, null, '', '   '])(
-      'is disabled, with a notice naming TD-10, when it is unset (%p)',
+      'takes the default, without a notice, when it is unset (%p)',
       (value) => {
         const { thresholds, warnings } = resolveDeviceAlertThresholds(
           from({ SMAC_CURRENT_UNBALANCE_PERCENT: value }),
         );
 
-        expect(thresholds.currentUnbalancePercent).toBeNull();
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0]).toContain('SMAC_CURRENT_UNBALANCE_PERCENT');
-        expect(warnings[0]).toContain('TD-10');
+        expect(thresholds.currentUnbalancePercent).toBe(10);
+        expect(warnings).toEqual([]);
       },
     );
 
     it.each(['abc', '0', '-3', 'Infinity', 'NaN', true, {}])(
-      'is disabled, never defaulted, when it is invalid (%p)',
+      'falls back to the default and says so when it is invalid (%p)',
       (value) => {
         const { thresholds, warnings } = resolveDeviceAlertThresholds(
           from({ SMAC_CURRENT_UNBALANCE_PERCENT: value }),
         );
 
-        expect(thresholds.currentUnbalancePercent).toBeNull();
-        expect(warnings).toHaveLength(1);
-        expect(warnings[0]).toContain('disabled');
+        expect(thresholds.currentUnbalancePercent).toBe(10);
+        expect(warnings).toEqual([
+          'SMAC_CURRENT_UNBALANCE_PERCENT is not a number above zero: using the default 10',
+        ]);
       },
     );
   });

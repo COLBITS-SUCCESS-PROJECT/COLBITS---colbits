@@ -8,6 +8,7 @@ const INITIAL_USERS: UserDto[] = [
   {
     id: 1,
     username: 'admin@colbits.com',
+    full_name: 'Colbits Administrator',
     role: 'Colbits administrator',
     is_active: true,
     scopes: [],
@@ -15,6 +16,8 @@ const INITIAL_USERS: UserDto[] = [
   {
     id: 2,
     username: 'client@colbits.com',
+    // An account created before the backend stored the name (SCRUM-340): listed by its email.
+    full_name: null,
     role: 'consultation user',
     is_active: true,
     scopes: [{ entity_type: 'zone', entity_id: '1' }],

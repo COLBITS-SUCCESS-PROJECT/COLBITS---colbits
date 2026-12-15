@@ -9,11 +9,17 @@ import {
   FaultDurationSummaryDto,
   FaultIndicatorsResponseDto,
   LongestFaultDto,
+  MinimumDurationFilterDto,
   NodeFaultRankingDto,
   SubstationFaultCountDto,
 } from './dto/fault-indicators.dto';
 import { ALERT_TYPE_DEFINITIONS } from './fault-alert-types';
 import { canonicalPhases, classifyFault } from './fault-classification';
+import {
+  faultDurationSeconds,
+  filterByMinimumDuration,
+  resolveMinimumDurationFilter,
+} from './fault-duration-filter';
 import { FuseEvent, FuseFault, groupFuseFaults } from './fault-grouping';
 import { FaultsService } from './faults.service';
 
@@ -38,13 +44,8 @@ export interface FaultIndicatorsQuery {
   minDurationMinutes?: number;
 }
 
-/**
- * Fetches fuse-opening lifecycle events up to the end of the selected period ($3)
- * for all scoped nodes ($1). Capping at $3 prevents post-period events from altering
- * historical episodes while preserving faults that opened before 'from' and remained
- * open or resolved inside [from, to].
- */
-export const HISTORICAL_FAULT_EVENTS_SQL = `
+function historicalFaultEventsSql(fuseRestriction: string): string {
+  return `
   SELECT fs.id AS fuses_set_id,
          fs.node_id,
          fs.set_id AS branch,
@@ -66,9 +67,44 @@ export const HISTORICAL_FAULT_EVENTS_SQL = `
   WHERE fs.node_id = ANY($1::text[])
     AND a.event_code ~ $2::text
     AND a.event_type IN ('SET', 'set', 'CLEAR', 'clear')
-    AND a.recorded_at <= $3::timestamptz
+    AND a.recorded_at <= CASE WHEN a.event_type IN ('SET', 'set')
+                              THEN $3::timestamptz
+                              ELSE $4::timestamptz END${fuseRestriction}
   ORDER BY fs.id, a.recorded_at, a.event_type, f.custom_id
 `;
+}
+
+/**
+ * Fetches fuse-opening lifecycle events of all scoped nodes ($1): openings (SET) up to the end of
+ * the selected period ($3), closings (CLEAR) up to the query time ($4).
+ * - Capping the openings at $3 keeps post-period openings out, so they never join or start a
+ *   fault of the period (grouping and classification stay those of the period), while faults that
+ *   opened before 'from' are still read.
+ * - Reading the closings up to $4 gives a fault of the period that closed after its end its real
+ *   end and state (DEC-EXP §2): only a fault still open at the query time is measured up to it.
+ *   A later closing whose opening was not read has no open SET and is ignored by groupFuseFaults.
+ */
+export const HISTORICAL_FAULT_EVENTS_SQL = historicalFaultEventsSql('');
+
+/**
+ * SCRUM-327: HISTORICAL_FAULT_EVENTS_SQL restricted to the authorized fuses ($5 text[],
+ * fuses.custom_id) of a device-level area. The restriction is applied when the events are read,
+ * so grouping, classification and every indicator only ever see authorized fuses (F-08, F-10).
+ * An empty $5 reads nothing (fail closed).
+ */
+export const AREA_FAULT_EVENTS_SQL = historicalFaultEventsSql(
+  '\n    AND f.custom_id = ANY($5::text[])',
+);
+
+/**
+ * What an area-based read may see: nodes and, when restricted to devices, the only fuses
+ * (fuses.custom_id). `fuses: null` = every fuse of `nodes`; an empty list reads nothing.
+ * Structurally identical to HistoryArea (HistoryService.resolveArea builds it).
+ */
+export interface FaultIndicatorsArea {
+  nodes: readonly string[];
+  fuses: readonly string[] | null;
+}
 
 export interface HistoricalEventRow {
   fuses_set_id: number | string;
@@ -116,22 +152,52 @@ export class FaultIndicatorsService {
     query: FaultIndicatorsQuery,
     now: Date = new Date(),
   ): Promise<FaultIndicatorsResponseDto> {
-    const thresholdMinutes =
-      query.minDurationMinutes ?? this.faultsService.getMinDurationMinutes();
-    const thresholdSeconds = Math.round(thresholdMinutes * 60);
-
     const nodes = await this.filteredNodesInScope(scope, query);
-    if (nodes.length === 0) {
-      return buildResponse(now, query, thresholdMinutes, thresholdSeconds, []);
-    }
+    return this.indicatorsForArea({ nodes, fuses: null }, query, now);
+  }
 
-    const rows: HistoricalEventRow[] = await this.nodesRepository.query(
-      HISTORICAL_FAULT_EVENTS_SQL,
-      [nodes, FUSE_OPENING_PATTERN, query.to.toISOString()],
+  /**
+   * SCRUM-327: the same indicators for an already authorized area (HistoryService.resolveArea).
+   * The zone/substation/circuit/node filters of `query` are not read: the area already applies
+   * them. With `fuses: null` the read is exactly the one of getIndicators (HISTORICAL_FAULT_EVENTS_SQL,
+   * same parameters); with a fuse list only those fuses' events are read (AREA_FAULT_EVENTS_SQL).
+   */
+  async indicatorsForArea(
+    area: FaultIndicatorsArea,
+    query: FaultIndicatorsQuery,
+    now: Date = new Date(),
+  ): Promise<FaultIndicatorsResponseDto> {
+    const minimumDurationFilter = resolveMinimumDurationFilter(
+      query,
+      this.faultsService.getMinDurationMinutes(),
     );
 
+    if (
+      area.nodes.length === 0 ||
+      (area.fuses !== null && area.fuses.length === 0)
+    ) {
+      return buildResponse(now, query, minimumDurationFilter, []);
+    }
+
+    const baseParameters = [
+      [...area.nodes],
+      FUSE_OPENING_PATTERN,
+      query.to.toISOString(),
+      now.toISOString(),
+    ];
+    const rows: HistoricalEventRow[] =
+      area.fuses === null
+        ? await this.nodesRepository.query(
+            HISTORICAL_FAULT_EVENTS_SQL,
+            baseParameters,
+          )
+        : await this.nodesRepository.query(AREA_FAULT_EVENTS_SQL, [
+            ...baseParameters,
+            [...area.fuses],
+          ]);
+
     if (rows.length === 0) {
-      return buildResponse(now, query, thresholdMinutes, thresholdSeconds, []);
+      return buildResponse(now, query, minimumDurationFilter, []);
     }
 
     const { sets, events } = collectHistoricalEvents(rows);
@@ -142,7 +208,10 @@ export class FaultIndicatorsService {
 
     const fromMs = query.from.getTime();
     const toMs = query.to.getTime();
-    const openReferenceEnd = toMs < now.getTime() ? query.to : now;
+    // DEC-EXP §2 (Scope §3.4): a fault still open is measured up to the query time, not the period
+    // end, in the rows, durations, rankings and minimum-duration filter. Two reports of the same
+    // period generated at different times may differ.
+    const openReferenceEnd = now;
 
     const overlappingFaults: EnrichedFault[] = grouped
       .filter(
@@ -158,19 +227,13 @@ export class FaultIndicatorsService {
         };
       });
 
-    const included = query.minDurationFilter
-      ? overlappingFaults.filter(
-          (item) => item.dto.duration_seconds > thresholdSeconds,
-        )
-      : overlappingFaults;
-
-    return buildResponse(
-      now,
-      query,
-      thresholdMinutes,
-      thresholdSeconds,
-      included,
+    const included = filterByMinimumDuration(
+      overlappingFaults,
+      minimumDurationFilter,
+      (item) => item.dto.duration_seconds,
     );
+
+    return buildResponse(now, query, minimumDurationFilter, included);
   }
 
   private async filteredNodesInScope(
@@ -252,8 +315,7 @@ function collectHistoricalEvents(rows: readonly HistoricalEventRow[]): {
 function buildResponse(
   now: Date,
   query: FaultIndicatorsQuery,
-  thresholdMinutes: number,
-  thresholdSeconds: number,
+  minimumDurationFilter: MinimumDurationFilterDto,
   items: readonly EnrichedFault[],
 ): FaultIndicatorsResponseDto {
   const dtos = items.map((item) => item.dto);
@@ -264,11 +326,7 @@ function buildResponse(
       from: query.from.toISOString(),
       to: query.to.toISOString(),
     },
-    minimum_duration_filter: {
-      active: query.minDurationFilter,
-      threshold_minutes: thresholdMinutes,
-      threshold_seconds: thresholdSeconds,
-    },
+    minimum_duration_filter: minimumDurationFilter,
     total_faults: dtos.length,
     duration: computeDurationSummary(dtos),
     by_substation: countBy<EnrichedFault, number, SubstationFaultCountDto>(
@@ -342,11 +400,7 @@ function toLongestFaultDto(
 ): LongestFaultDto {
   const rawPhases = fault.openings.map((opening) => opening.phase);
   const classification = classifyFault(rawPhases);
-  const endInstant = fault.endedAt ?? openReferenceEnd;
-  const durationSeconds = Math.max(
-    0,
-    Math.floor((endInstant.getTime() - fault.startedAt.getTime()) / 1000),
-  );
+  const durationSeconds = faultDurationSeconds(fault, openReferenceEnd);
 
   return {
     id: `${fault.fusesSetId}:${fault.startedAt.toISOString()}`,

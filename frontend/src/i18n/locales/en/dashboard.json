@@ -28,7 +28,14 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "attribution": "© <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noreferrer\">OpenStreetMap</a>",
-    "cluster": "{{count}} clustered nodes",
+    "cluster": "{{count}} clustered nodes, {{state}}",
+    "clusterState": {
+      "CRITICAL": "the most severe in red",
+      "WARNING": "the most severe in yellow",
+      "INACTIVE": "the most severe in gray",
+      "UNKNOWN": "the most severe with no data",
+      "NORMAL": "all in green"
+    },
     "expandCluster": "Zoom in to separate the nodes",
     "node": "Node {{id}}",
     "fuse": "fuse: {{state}}",
@@ -182,6 +189,7 @@
     },
     "location": "{{substation}} › {{circuit}}",
     "cardLabel": "{{type}} · {{nodeId}}",
+    "cardLabelWithBranch": "{{type}} · {{nodeId}} · Branch {{branch}}",
     "phaseLetter": {
       "R": "R",
       "S": "S",
@@ -197,7 +205,6 @@
     "openNode": "Show detail of node {{id}}",
     "location": "Circuit {{circuit}} · Substation {{substation}}",
     "close": "Close node detail",
-    "liveStatus": "Live status",
     "moveHint": "Drag to move the panel; double click to put it back",
     "fuseSets": "Fuse groups · Falcon",
     "fuseSetsSummary": "{{sets}} groups · {{fuses}} fuses",
@@ -245,7 +252,13 @@
     "error": "The node detail could not be loaded.",
     "retry": "Retry",
     "notFound": "This node is not available.",
-    "volts": "{{value}} V"
+    "volts": "{{value}} V",
+    "tabsLabel": "Node views",
+    "tab": {
+      "live": "Live status",
+      "series": "Time series",
+      "alarms": "Alarm history"
+    }
   },
   "scenarios": {
     "title": "Demo scenarios",
@@ -320,6 +333,83 @@
       "NOT_FOUND": "{{target}} was not found or is outside your scope.",
       "INVALID": "The device does not accept this action. Check the fuse or the phase.",
       "FAILED": "The scenario could not be run. Try again."
+    }
+  },
+  "nodeView": {
+    "loading": "Loading the node history",
+    "error": "The node history could not be loaded.",
+    "notFound": "This node is not available.",
+    "empty": "No records in this period.",
+    "chartLabel": "Chart: {{title}}",
+    "legend": "Legend",
+    "window": {
+      "label": "Period",
+      "24h": "24 h",
+      "7d": "7 days",
+      "30d": "30 days"
+    },
+    "metric": {
+      "state": "Fuse state",
+      "voltage": "Voltage presence",
+      "temperature": "Internal temperature",
+      "supercaps": "Supercapacitor",
+      "solar": "Solar panel",
+      "inclination": "Tilt"
+    },
+    "smac": {
+      "voltage": "Phase voltages (V)",
+      "current": "Phase currents (A)",
+      "power": "Active / reactive / apparent power",
+      "powerFactor": "Power factor",
+      "load": "Load & unbalance (%)"
+    },
+    "smacLine": {
+      "phaseA": "Phase A",
+      "phaseB": "Phase B",
+      "phaseC": "Phase C",
+      "neutral": "Neutral",
+      "active": "Active (W)",
+      "reactive": "Reactive (VAr)",
+      "apparent": "Apparent (VA)",
+      "load": "Load",
+      "currentUnbalance": "Current unbalance",
+      "voltageUnbalance": "Voltage unbalance"
+    },
+    "replacements": {
+      "title": "Replaced devices",
+      "item": "{{element}}: {{previous}} replaced by {{next}} on {{date}}"
+    },
+    "devices": "Devices",
+    "source": {
+      "falcon": "Fuses · Falcon"
+    },
+    "set": "Set {{set}}",
+    "falconCaption": "Each fuse is followed by its custom_id · history kept after hardware swaps",
+    "customId": "custom_id: {{id}} · history kept after hardware swaps",
+    "emptyLane": "No records",
+    "emptyTransformer": "This transformer has no SMAC records in this period."
+  },
+  "nodeAlarms": {
+    "loading": "Loading the alarm history",
+    "error": "The alarm history could not be loaded.",
+    "list": "Alarm history for this node",
+    "empty": "No faults or alarms in this period.",
+    "duration": "Duration {{duration}} · ended {{end}}",
+    "durationOpen": "Duration {{duration}} · still open",
+    "channel": "Channel {{channel}}",
+    "inactivity": {
+      "title": "Total accumulated communication inactivity",
+      "total": "{{duration}} · {{period}}",
+      "perDevice": "Inactivity per device"
+    },
+    "period": {
+      "24h": "last 24 hours",
+      "7d": "last 7 days",
+      "30d": "last 30 days"
+    },
+    "kind": {
+      "FALCON": "Falcon",
+      "SMAC": "SMAC"
     }
   }
 }

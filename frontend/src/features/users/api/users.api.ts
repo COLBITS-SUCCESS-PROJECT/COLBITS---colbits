@@ -65,3 +65,14 @@ export async function setUserStatus(userId: string, status: UserStatus): Promise
         })
   return toManagedUser(response)
 }
+
+/**
+ * F-05: gives the user a new temporary password, which the administrator shares with them. The
+ * old password and every open session of the user stop working.
+ */
+export async function setTemporaryPassword(userId: string, password: string): Promise<void> {
+  await httpClient<UserDto>(userPath(userId), {
+    method: 'PATCH',
+    body: { password } satisfies UpdateUserRequestDto,
+  })
+}

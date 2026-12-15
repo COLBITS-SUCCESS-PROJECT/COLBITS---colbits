@@ -26,6 +26,13 @@ export class AccessTokenPayloadDto {
   })
   role: string;
 
+  @ApiProperty({
+    example: '3f2b8c1e-5d4a-4b6f-9e2a-1c7d8e9f0a1b',
+    description:
+      'Server-side session ID (NF-06). The session closes after 15 minutes without requests.',
+  })
+  sid: string;
+
   @ApiPropertyOptional({
     example: 1_798_000_000,
     description: 'Issued-at time (Unix timestamp).',

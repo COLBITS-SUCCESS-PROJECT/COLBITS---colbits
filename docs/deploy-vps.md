@@ -63,7 +63,7 @@ docker compose ps                      # app1, colbits-backend and colbits-db mu
 docker compose logs --tail=40 backend  # must end with "Nest application successfully started"
 ```
 
-Then open `https://dev.colbits.com.co` and log in with a test user (root `README.md`).
+Then open `https://dev.colbits.com.co` and log in with a test user (root `README.md`). Confirm the assistant launcher is visible and send a supported question, such as “¿Qué fallas hubo hoy?”. The VPS opts in with the `VITE_ENABLE_CHATBOT` frontend build argument, so changing it requires rebuilding `app1`.
 
 ## Troubleshooting
 

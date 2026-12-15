@@ -4,11 +4,15 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MapMarker, type MapMarkerVariant } from '../MapMarker/MapMarker'
 import { MARKER_SIZE_PX } from '../MapMarker/mapMarker.constants'
 
-export function createMarkerIcon(variant: MapMarkerVariant, label: string): DivIcon {
+export function createMarkerIcon(
+  variant: MapMarkerVariant,
+  label: string,
+  highlighted = false
+): DivIcon {
   const { width, height } = MARKER_SIZE_PX[variant.kind]
 
   return divIcon({
-    html: renderToStaticMarkup(<MapMarker {...variant} label={label} />),
+    html: renderToStaticMarkup(<MapMarker {...variant} label={label} highlighted={highlighted} />),
     // Empty class: drops Leaflet's default white box around div icons.
     className: '',
     iconSize: [width, height],

@@ -43,7 +43,13 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
-        value: 15m
+        value: 8h
+      - key: SESSION_IDLE_MINUTES
+        value: '15'
+      - key: LOGIN_MAX_FAILED_ATTEMPTS
+        value: '5'
+      - key: LOGIN_LOCKOUT_MINUTES
+        value: '15'
       - key: FALCON_INACTIVITY_HOURS
         value: '9'
       - key: SMAC_INACTIVITY_HOURS
@@ -58,7 +64,8 @@ services:
         value: '90'
       - key: SMAC_VOLTAGE_UNBALANCE_PERCENT
         value: '2'
-      # SMAC_CURRENT_UNBALANCE_PERCENT is left unset on purpose (TD-10 has no approved value: that condition is disabled).
+      - key: SMAC_CURRENT_UNBALANCE_PERCENT
+        value: '10'
       - key: DATA_REFRESH_HOURS
         value: '1'
       # The frontend URL (Render asks for it on the first deploy), e.g. https://colbits-web.onrender.com
@@ -114,7 +121,13 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: JWT_EXPIRES_IN
-        value: 15m
+        value: 8h
+      - key: SESSION_IDLE_MINUTES
+        value: '15'
+      - key: LOGIN_MAX_FAILED_ATTEMPTS
+        value: '5'
+      - key: LOGIN_LOCKOUT_MINUTES
+        value: '15'
       - key: FALCON_INACTIVITY_HOURS
         value: '9'
       - key: SMAC_INACTIVITY_HOURS
@@ -134,7 +147,8 @@ services:
         value: '90'
       - key: SMAC_VOLTAGE_UNBALANCE_PERCENT
         value: '2'
-      # SMAC_CURRENT_UNBALANCE_PERCENT is left unset on purpose (TD-10 has no approved value: that condition is disabled).
+      - key: SMAC_CURRENT_UNBALANCE_PERCENT
+        value: '10'
       - key: DATA_REFRESH_HOURS
         value: '1'
       # The staging frontend URL, e.g. https://colbits-web-dev.onrender.com

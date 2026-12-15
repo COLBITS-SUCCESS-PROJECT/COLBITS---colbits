@@ -28,7 +28,14 @@
     "zoomIn": "Acercar",
     "zoomOut": "Alejar",
     "attribution": "© <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noreferrer\">OpenStreetMap</a>",
-    "cluster": "{{count}} nodos agrupados",
+    "cluster": "{{count}} nodos agrupados, {{state}}",
+    "clusterState": {
+      "CRITICAL": "el más grave en rojo",
+      "WARNING": "el más grave en amarillo",
+      "INACTIVE": "el más grave en gris",
+      "UNKNOWN": "el más grave sin dato",
+      "NORMAL": "todos en verde"
+    },
     "expandCluster": "Acercar para separar los nodos",
     "node": "Nodo {{id}}",
     "fuse": "fusible: {{state}}",
@@ -182,6 +189,7 @@
     },
     "location": "{{substation}} › {{circuit}}",
     "cardLabel": "{{type}} · {{nodeId}}",
+    "cardLabelWithBranch": "{{type}} · {{nodeId}} · Ramal {{branch}}",
     "phaseLetter": {
       "R": "R",
       "S": "S",
@@ -197,7 +205,6 @@
     "openNode": "Ver detalle del nodo {{id}}",
     "location": "Circuito {{circuit}} · Subestación {{substation}}",
     "close": "Cerrar detalle del nodo",
-    "liveStatus": "Estado actual",
     "moveHint": "Arrastra para mover el panel; doble clic para volver a su lugar",
     "fuseSets": "Conjuntos de fusibles · Falcon",
     "fuseSetsSummary": "{{sets}} conj. · {{fuses}} fusibles",
@@ -245,7 +252,13 @@
     "error": "No se pudo cargar el detalle del nodo.",
     "retry": "Reintentar",
     "notFound": "Este nodo no está disponible.",
-    "volts": "{{value}} V"
+    "volts": "{{value}} V",
+    "tabsLabel": "Vistas del nodo",
+    "tab": {
+      "live": "Estado actual",
+      "series": "Series de tiempo",
+      "alarms": "Historial de alarmas"
+    }
   },
   "scenarios": {
     "title": "Escenarios de demo",
@@ -320,6 +333,83 @@
       "NOT_FOUND": "No se encontró {{target}} o está fuera de tu alcance.",
       "INVALID": "El equipo no acepta esta acción. Revisa el fusible o la fase.",
       "FAILED": "No se pudo lanzar el escenario. Intenta de nuevo."
+    }
+  },
+  "nodeView": {
+    "loading": "Cargando el historial del nodo",
+    "error": "No se pudo cargar el historial del nodo.",
+    "notFound": "Este nodo no está disponible.",
+    "empty": "No hay registros en este periodo.",
+    "chartLabel": "Gráfica: {{title}}",
+    "legend": "Leyenda",
+    "window": {
+      "label": "Periodo",
+      "24h": "24 h",
+      "7d": "7 días",
+      "30d": "30 días"
+    },
+    "metric": {
+      "state": "Estado del fusible",
+      "voltage": "Presencia de tensión",
+      "temperature": "Temperatura interna",
+      "supercaps": "Supercondensador",
+      "solar": "Panel solar",
+      "inclination": "Inclinación"
+    },
+    "smac": {
+      "voltage": "Tensiones por fase (V)",
+      "current": "Corrientes por fase (A)",
+      "power": "Potencia activa / reactiva / aparente",
+      "powerFactor": "Factor de potencia",
+      "load": "Carga y desbalance (%)"
+    },
+    "smacLine": {
+      "phaseA": "Fase A",
+      "phaseB": "Fase B",
+      "phaseC": "Fase C",
+      "neutral": "Neutro",
+      "active": "Activa (W)",
+      "reactive": "Reactiva (VAr)",
+      "apparent": "Aparente (VA)",
+      "load": "Carga",
+      "currentUnbalance": "Desbalance de corriente",
+      "voltageUnbalance": "Desbalance de tensión"
+    },
+    "replacements": {
+      "title": "Dispositivos reemplazados",
+      "item": "{{element}}: {{previous}} reemplazado por {{next}} el {{date}}"
+    },
+    "devices": "Dispositivos",
+    "source": {
+      "falcon": "Fusibles · Falcon"
+    },
+    "set": "Conjunto {{set}}",
+    "falconCaption": "Cada fusible se sigue por su custom_id · el historial se conserva tras cambios de hardware",
+    "customId": "custom_id: {{id}} · el historial se conserva tras cambios de hardware",
+    "emptyLane": "Sin registros",
+    "emptyTransformer": "Este transformador no tiene registros SMAC en este periodo."
+  },
+  "nodeAlarms": {
+    "loading": "Cargando el historial de alarmas",
+    "error": "No se pudo cargar el historial de alarmas.",
+    "list": "Historial de alarmas de este nodo",
+    "empty": "No hay fallas ni alarmas en este periodo.",
+    "duration": "Duración {{duration}} · terminó {{end}}",
+    "durationOpen": "Duración {{duration}} · sigue abierta",
+    "channel": "Canal {{channel}}",
+    "inactivity": {
+      "title": "Inactividad de comunicación acumulada",
+      "total": "{{duration}} · {{period}}",
+      "perDevice": "Inactividad por dispositivo"
+    },
+    "period": {
+      "24h": "últimas 24 horas",
+      "7d": "últimos 7 días",
+      "30d": "últimos 30 días"
+    },
+    "kind": {
+      "FALCON": "Falcon",
+      "SMAC": "SMAC"
     }
   }
 }

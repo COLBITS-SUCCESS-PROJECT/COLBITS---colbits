@@ -22,8 +22,8 @@ import {
 // SCRUM-245 · NF-22 against a real database: the overload and imbalance thresholds are settings,
 // changed without touching the code. Here the API starts with SMAC_OVERLOAD_PERCENT = 80 (the
 // NF-22 acceptance test: a transformer at 85 % must now raise the alert, where at the default 90 %
-// it does not: see device-alerts.e2e-spec.ts) and SMAC_CURRENT_UNBALANCE_PERCENT = 5, which turns
-// the current-imbalance condition on (TD-10 has no approved value, so it is off by default).
+// it does not: see device-alerts.e2e-spec.ts) and SMAC_CURRENT_UNBALANCE_PERCENT = 5 instead of
+// the default 10 % (TD-10).
 // A seeded random world is also checked against the pure rules with these thresholds.
 
 const LABEL = 'SCRUM-245 NF-22 thresholds';
@@ -284,7 +284,7 @@ describe('GET /faults — configurable overload and imbalance thresholds (SCRUM-
     }
   });
 
-  it('a configured current-imbalance threshold turns that condition on (it is off while unset: TD-10)', () => {
+  it('applies a configured current-imbalance threshold instead of the default 10 % (TD-10)', () => {
     expect(overloads.get(trafoId('N03'))?.conditions).toEqual([
       'CURRENT_UNBALANCE',
     ]);

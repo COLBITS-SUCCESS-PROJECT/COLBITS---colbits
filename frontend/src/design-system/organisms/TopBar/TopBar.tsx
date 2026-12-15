@@ -1,11 +1,24 @@
-/** TopBar organism — page title, data freshness, language, notifications and user avatar on every page (Figma: Top Bar). */
+/**
+ * TopBar organism — page title, data freshness, language, notifications and user avatar on every page
+ * (Figma: Top Bar; the avatar's user menu is not in Figma).
+ */
 import type { ReactNode } from 'react'
 import { Avatar, IconButton } from '@/design-system/atoms'
-import { RefreshTimestamp, type RefreshTimestampProps } from '@/design-system/molecules'
+import { RefreshTimestamp, UserMenu, type RefreshTimestampProps } from '@/design-system/molecules'
 
 export interface TopBarUser {
   name: string
+  roleLabel?: string
   avatarUrl?: string
+}
+
+/** Actions behind the avatar (F-05, F-11). Omit to show the avatar alone. */
+export interface TopBarUserMenu {
+  label: string
+  changePasswordLabel: string
+  onChangePassword: () => void
+  logoutLabel: string
+  onLogout: () => void
 }
 
 export interface TopBarNotifications {
@@ -23,6 +36,7 @@ export interface TopBarProps {
   /** Language switch (a LanguageSwitch molecule), shown before the avatar. */
   languageSwitch?: ReactNode
   user: TopBarUser | null
+  userMenu?: TopBarUserMenu
   menuLabel?: string
   onMenuClick?: () => void
   menuExpanded?: boolean
@@ -34,6 +48,7 @@ export function TopBar({
   refresh,
   notifications,
   user,
+  userMenu,
   menuLabel,
   onMenuClick,
   menuExpanded = false,
@@ -66,7 +81,17 @@ export function TopBar({
           <IconButton icon="bell" label={notifications.label} onClick={notifications.onClick} />
         )}
         {languageSwitch}
-        {user && <Avatar name={user.name} imageUrl={user.avatarUrl} />}
+        {user &&
+          (userMenu ? (
+            <UserMenu
+              name={user.name}
+              roleLabel={user.roleLabel}
+              avatarUrl={user.avatarUrl}
+              {...userMenu}
+            />
+          ) : (
+            <Avatar name={user.name} imageUrl={user.avatarUrl} />
+          ))}
       </div>
     </header>
   )

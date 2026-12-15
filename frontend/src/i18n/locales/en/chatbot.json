@@ -1,0 +1,24 @@
+{
+  "title": "Colbits assistant",
+  "open": "Open assistant",
+  "close": "Minimize assistant",
+  "greeting": "Hi, I'm the Colbits assistant. Ask me how many Falcons there are and where, which ones are inactive, or which faults and openings happened in your assigned network. I understand and answer questions in Spanish.",
+  "conversation": "Conversation with the assistant",
+  "suggestions": "Suggested questions",
+  "input": "Your question",
+  "placeholder": "Ask in Spanish…",
+  "send": "Send question",
+  "me": "You",
+  "thinking": "Checking…",
+  "error": "I couldn't check right now. Please try again.",
+  "download": "Download Excel",
+  "downloadError": "The file couldn't be downloaded. Please try again.",
+  "starters": {
+    "falcons": "How many Falcons are in my network?",
+    "smacs": "How many SMACs are in my network?",
+    "inactive": "Which devices are inactive?",
+    "faults": "Which faults happened today?",
+    "overload": "Which transformers were overloaded today?",
+    "phaseAlarms": "Which phase alarms happened today?"
+  }
+}
