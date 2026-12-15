@@ -12,5 +12,13 @@
   "thinking": "Checking…",
   "error": "I couldn't check right now. Please try again.",
   "download": "Download Excel",
-  "downloadError": "The file couldn't be downloaded. Please try again."
+  "downloadError": "The file couldn't be downloaded. Please try again.",
+  "starters": {
+    "falcons": "How many Falcons are in my network?",
+    "smacs": "How many SMACs are in my network?",
+    "inactive": "Which devices are inactive?",
+    "faults": "Which faults happened today?",
+    "overload": "Which transformers were overloaded today?",
+    "phaseAlarms": "Which phase alarms happened today?"
+  }
 }
