@@ -156,6 +156,16 @@ describe('ChatbotWindow (SPEC-CHAT §8)', () => {
     await waitFor(() => expect(asked).toHaveLength(2))
   })
 
+  it('[CA-CHAT-FE-05] in English the starting chips are translated, but the question sent stays in Spanish', async () => {
+    await act(() => i18n.changeLanguage('en'))
+    const user = userEvent.setup()
+    renderWindow()
+
+    await user.click(screen.getByRole('button', { name: 'How many Falcons are in my network?' }))
+
+    await waitFor(() => expect(asked.map((q) => q.message)).toEqual([STARTER_QUESTIONS[0]]))
+  })
+
   it('[CA-CHAT-FE-06] when the API fails the error shows and the question stays in the field', async () => {
     server.use(http.post('*/chat', () => HttpResponse.json({}, { status: 500 })))
     const user = userEvent.setup()

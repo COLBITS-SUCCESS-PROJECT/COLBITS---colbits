@@ -2,7 +2,16 @@ import { type Font, openSync } from 'fontkit';
 import PDFDocument from 'pdfkit';
 import { toBogotaIso } from './history-report.service';
 import type { PdfReportData, ReportSectionRules } from './pdf-report-data';
-import { type CellValue, localDateTime, metadataRows } from './report-columns';
+import {
+  type CellValue,
+  CLASSIFICATION_LABELS,
+  localDateTime,
+  metadataRows,
+  NOT_AVAILABLE,
+  REPORT_TITLE,
+  STATE_LABELS,
+  startedBeforeLabel,
+} from './report-columns';
 import { cleanText } from './report-text';
 
 /**
@@ -41,8 +50,8 @@ const COLOR = {
   substation: '#1b2a4a',
   circuit: '#3b5ba9',
 };
-const NOT_AVAILABLE = 'n/a';
-const NO_DATA = 'No data for this selection.';
+const NO_DATA = 'No hay datos para esta selección.';
+const INDICATORS_RULE_NOTE = 'Regla de conteo de los indicadores.';
 const CHART_HEIGHT = 160;
 const BAR_ROW = 16;
 const BAR_LABEL_WIDTH = 190;
@@ -144,14 +153,14 @@ export function phaseShares(
   return shares;
 }
 
-/** " Top 5 of 112 nodes." for a ranking with rows; nothing for an empty one. */
+/** " Top 5 de 112 nodos." for a ranking with rows; nothing for an empty one. */
 function topOf(
   ranking: { rows: unknown[]; total: number },
   noun: string,
 ): string {
   return ranking.total === 0
     ? ''
-    : ` Top ${ranking.rows.length} of ${ranking.total} ${noun}.`;
+    : ` Top ${ranking.rows.length} de ${ranking.total} ${noun}.`;
 }
 
 function cellText(value: CellValue): string {
@@ -164,13 +173,13 @@ function bogotaDateTime(iso: string): string {
 }
 
 function rulesText(rules: ReportSectionRules): string {
-  const end = rules.period.to_inclusive ? 'end included' : 'end excluded';
+  const end = rules.period.to_inclusive ? 'fin incluido' : 'fin excluido';
   const filter = rules.minimum_duration_filter_applied
-    ? 'applied'
-    : 'not applied';
+    ? 'aplicado'
+    : 'no aplicado';
   return (
-    `Counting rule: ${rules.text} Period ${localDateTime(rules.period.from)} to ` +
-    `${localDateTime(rules.period.to)} (America/Bogota, ${end}). Minimum-duration filter: ${filter}.`
+    `Regla de conteo: ${rules.text} Periodo ${localDateTime(rules.period.from)} a ` +
+    `${localDateTime(rules.period.to)} (America/Bogota, ${end}). Filtro de duración mínima: ${filter}.`
   );
 }
 
@@ -396,8 +405,11 @@ class PdfReportWriter {
     // Legend with totals, as on the screen.
     const legendY = this.doc.y;
     const legend: Array<[string, string]> = [
-      [`Fuse faults (${data.totals.fuse_faults})`, COLOR.fuse],
-      [`Loss-of-voltage alarms (${data.totals.voltage_alarms})`, COLOR.voltage],
+      [`Aperturas de fusible (${data.totals.fuse_faults})`, COLOR.fuse],
+      [
+        `Ausencias de tensión (${data.totals.voltage_alarms})`,
+        COLOR.voltage,
+      ],
     ];
     let legendX = MARGIN;
     this.style(FONT.regular, SIZE.body);
@@ -489,10 +501,10 @@ export function reportPdf(
     bufferPages: true,
     compress: options.compress ?? true,
     info: {
-      Title: 'Colbits historical fault report',
+      Title: REPORT_TITLE,
       // Document properties are UTF-16 text: any character is kept, no font is needed.
       Author: cleanText(metadata.requested_by).normalize('NFC'),
-      Subject: `${localDateTime(metadata.period.from)} to ${localDateTime(metadata.period.to)} (America/Bogota)`,
+      Subject: `${localDateTime(metadata.period.from)} a ${localDateTime(metadata.period.to)} (America/Bogota)`,
       Creator: 'Colbits',
       CreationDate: new Date(metadata.generated_at),
     },
@@ -506,24 +518,24 @@ export function reportPdf(
 
   const pdf = new PdfReportWriter(doc);
   pdf.title(
-    'Colbits historical fault report',
-    `${localDateTime(metadata.period.from)} to ${localDateTime(metadata.period.to)} (America/Bogota)`,
+    REPORT_TITLE,
+    `${localDateTime(metadata.period.from)} a ${localDateTime(metadata.period.to)} (America/Bogota)`,
   );
 
-  pdf.heading('Report header');
+  pdf.heading('Encabezado del reporte');
   pdf.keyValues(metadataRows(metadata));
 
-  pdf.heading('Fault indicators');
+  pdf.heading('Indicadores de fallas');
   pdf.note(rulesText(indicators.rules));
   pdf.tiles([
-    ['Total faults', String(indicators.total_faults)],
-    ['Average duration', formatDuration(indicators.duration.average_seconds)],
-    ['Maximum duration', formatDuration(indicators.duration.max_seconds)],
+    ['Total de fallas', String(indicators.total_faults)],
+    ['Duración promedio', formatDuration(indicators.duration.average_seconds)],
+    ['Duración máxima', formatDuration(indicators.duration.max_seconds)],
   ]);
 
   const hasTrend = charts.totals.fuse_faults + charts.totals.voltage_alarms > 0;
   pdf.heading(
-    `Fault trend (${charts.interval === 'day' ? 'daily' : 'weekly'} intervals)`,
+    `Tendencia de fallas (intervalos ${charts.interval === 'day' ? 'diarios' : 'semanales'})`,
     hasTrend ? CHART_HEIGHT + 100 : 48,
   );
   pdf.note(rulesText(charts.rules));
@@ -533,7 +545,7 @@ export function reportPdf(
     pdf.trendChart(charts);
     if (charts.series.some((bucket) => bucket.is_partial)) {
       pdf.note(
-        'Shaded intervals are partial: they extend beyond the period. Dates are interval starts.',
+        'Los intervalos sombreados son parciales: se extienden más allá del periodo. Las fechas son el inicio de cada intervalo.',
       );
     }
   }
@@ -545,34 +557,34 @@ export function reportPdf(
     phases.three_phase,
   ] as const;
   const shares = phaseShares(counts);
-  pdf.heading('Phase distribution of fuse faults');
+  pdf.heading('Distribución por fases de las fallas de fusible');
   pdf.note(
-    'Same counting rule as the fault trend. Shares are of the classified faults.',
+    'Misma regla de conteo que la tendencia de fallas. Los porcentajes son sobre las fallas clasificadas.',
   );
   if (counts[0] + counts[1] + counts[2] + phases.unclassified === 0) {
     pdf.paragraph(NO_DATA);
   } else {
     pdf.bars([
       {
-        label: 'Single-phase',
+        label: CLASSIFICATION_LABELS.MONOPHASIC,
         value: counts[0],
         text: `${counts[0]} (${shares[0]} %)`,
         color: COLOR.singlePhase,
       },
       {
-        label: 'Two-phase',
+        label: CLASSIFICATION_LABELS.BIPHASIC,
         value: counts[1],
         text: `${counts[1]} (${shares[1]} %)`,
         color: COLOR.twoPhase,
       },
       {
-        label: 'Three-phase',
+        label: CLASSIFICATION_LABELS.TRIPHASIC,
         value: counts[2],
         text: `${counts[2]} (${shares[2]} %)`,
         color: COLOR.threePhase,
       },
       {
-        label: 'Unclassified',
+        label: 'Sin clasificar',
         value: phases.unclassified,
         text: String(phases.unclassified),
         color: COLOR.rule,
@@ -580,8 +592,8 @@ export function reportPdf(
     ]);
   }
 
-  pdf.heading('Faults by substation');
-  pdf.note('Indicators counting rule.');
+  pdf.heading('Fallas por subestación');
+  pdf.note(INDICATORS_RULE_NOTE);
   pdf.bars(
     indicators.by_substation.map((row) => ({
       label: row.substation_name,
@@ -591,8 +603,8 @@ export function reportPdf(
     })),
   );
 
-  pdf.heading('Faults by circuit');
-  pdf.note('Indicators counting rule.');
+  pdf.heading('Fallas por circuito');
+  pdf.note(INDICATORS_RULE_NOTE);
   pdf.bars(
     indicators.by_circuit.map((row) => ({
       label: `${row.circuit_name} (${row.substation_name})`,
@@ -603,17 +615,17 @@ export function reportPdf(
   );
 
   const ranking = indicators.node_ranking;
-  pdf.heading('Nodes with the most faults');
-  pdf.note(`Indicators counting rule.${topOf(ranking, 'nodes')}`);
+  pdf.heading('Nodos con más fallas');
+  pdf.note(`${INDICATORS_RULE_NOTE}${topOf(ranking, 'nodos')}`);
   if (ranking.rows.length === 0) {
     pdf.paragraph(NO_DATA);
   } else {
     pdf.table(
       [
-        { header: 'Node', width: 0.3 },
-        { header: 'Circuit', width: 0.3 },
-        { header: 'Substation', width: 0.28 },
-        { header: 'Faults', width: 0.12, align: 'right' },
+        { header: 'Nodo', width: 0.3 },
+        { header: 'Circuito', width: 0.3 },
+        { header: 'Subestación', width: 0.28 },
+        { header: 'Fallas', width: 0.12, align: 'right' },
       ],
       ranking.rows.map((row) => [
         row.node,
@@ -625,31 +637,35 @@ export function reportPdf(
   }
 
   const longest = indicators.longest_faults;
-  pdf.heading('Longest faults');
+  pdf.heading('Fallas más largas');
   pdf.note(
-    `Indicators counting rule.${topOf(longest, 'faults')} The CSV and XLSX exports list every fault.`,
+    `${INDICATORS_RULE_NOTE}${topOf(longest, 'fallas')} Las exportaciones CSV y XLSX listan todas las fallas.`,
   );
   if (longest.rows.length === 0) {
     pdf.paragraph(NO_DATA);
   } else {
     pdf.table(
       [
-        { header: 'Start (America/Bogota)', width: 0.17 },
-        { header: 'End (America/Bogota)', width: 0.17 },
-        { header: 'Duration', width: 0.11 },
-        { header: 'Node', width: 0.17 },
-        { header: 'Circuit', width: 0.16 },
-        { header: 'Phases', width: 0.1 },
-        { header: 'State', width: 0.12 },
+        { header: 'Inicio (America/Bogota)', width: 0.15 },
+        { header: 'Inició antes del periodo', width: 0.09 },
+        { header: 'Fin (America/Bogota)', width: 0.15 },
+        { header: 'Duración', width: 0.1 },
+        { header: 'Nodo', width: 0.15 },
+        { header: 'Circuito', width: 0.14 },
+        { header: 'Fases', width: 0.1 },
+        { header: 'Estado', width: 0.12 },
       ],
       longest.rows.map((fault) => [
         bogotaDateTime(fault.started_at),
-        fault.ended_at === null ? 'Still open' : bogotaDateTime(fault.ended_at),
+        startedBeforeLabel(fault, metadata.period.from),
+        fault.ended_at === null
+          ? 'Sigue abierta'
+          : bogotaDateTime(fault.ended_at),
         formatDuration(fault.duration_seconds),
         fault.node,
         fault.circuit_name,
         fault.phases?.join('+') ?? NOT_AVAILABLE,
-        fault.state,
+        STATE_LABELS[fault.state],
       ]),
     );
   }
@@ -662,7 +678,7 @@ export function reportPdf(
     doc.page.margins.bottom = 0;
     doc.font(FONT.regular).fontSize(SIZE.note).fillColor(COLOR.muted);
     doc.text(
-      `Colbits historical fault report · Page ${index + 1} of ${pages.count}`,
+      `${REPORT_TITLE} · Página ${index + 1} de ${pages.count}`,
       MARGIN,
       doc.page.height - MARGIN,
       { width: doc.page.width - 2 * MARGIN, align: 'center', lineBreak: false },

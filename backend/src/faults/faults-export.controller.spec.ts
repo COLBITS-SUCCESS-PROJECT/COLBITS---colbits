@@ -15,7 +15,7 @@ import { ActiveFaultsService } from './active-faults.service';
 import { FaultIndicatorsService } from './fault-indicators.service';
 import { FaultsController } from './faults.controller';
 import {
-  DATA_COVERAGE_DEFINITION,
+  dataCoverageDefinition,
   type HistoryReport,
   HistoryReportService,
   REPORT_ROW_DEFINITION,
@@ -39,14 +39,11 @@ const REPORT: HistoryReport = {
     grouping_window_minutes: 5,
     minimum_duration_filter: { active: false, threshold_minutes: 1 },
     data_coverage: {
-      percent: null,
-      devices: 0,
-      window_seconds: 0,
-      missing_seconds: 0,
-      definition: DATA_COVERAGE_DEFINITION,
-      provisional: true,
+      falcon: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+      smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+      definition: dataCoverageDefinition(9, 3),
     },
-    row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
+    row_definition: { text: REPORT_ROW_DEFINITION },
     scope_note: REPORT_SCOPE_NOTE,
   },
   indicators: {
@@ -142,11 +139,11 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
 
     expect(file.getHeaders()).toMatchObject({
       type: 'text/csv; charset=utf-8',
-      disposition: 'attachment; filename="colbits-history-2025-04-01-2025-04-01.csv"',
+      disposition: 'attachment; filename="colbits-historico-2025-04-01-2025-04-01.csv"',
     });
     const body = await bodyOf(file);
     expect(body.subarray(0, 3)).toEqual(Buffer.from([0xef, 0xbb, 0xbf]));
-    expect(body.toString('utf8')).toContain('"Requested by","Demo Client"');
+    expect(body.toString('utf8')).toContain('"Solicitado por","Demo Client"');
   });
 
   it('returns the XLSX workbook as an attachment', async () => {
@@ -156,7 +153,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
 
     expect(file.getHeaders()).toMatchObject({
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      disposition: 'attachment; filename="colbits-history-2025-04-01-2025-04-01.xlsx"',
+      disposition: 'attachment; filename="colbits-historico-2025-04-01-2025-04-01.xlsx"',
     });
     const entries = unzipSync(new Uint8Array(await bodyOf(file)));
     expect(strFromU8(entries['xl/worksheets/sheet1.xml'])).toContain('Demo Client');
@@ -181,7 +178,7 @@ describe('FaultsController exports (SCRUM-327 · GET /faults/indicators/csv|xlsx
     expect(historyReportService.build).not.toHaveBeenCalled();
     expect(file.getHeaders()).toMatchObject({
       type: 'application/pdf',
-      disposition: 'attachment; filename="colbits-history-2025-04-01-2025-04-01.pdf"',
+      disposition: 'attachment; filename="colbits-historico-2025-04-01-2025-04-01.pdf"',
     });
     expect((await bodyOf(file)).subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });

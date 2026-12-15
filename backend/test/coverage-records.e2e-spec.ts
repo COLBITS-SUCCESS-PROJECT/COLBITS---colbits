@@ -249,11 +249,22 @@ describe('Coverage records query (SCRUM-327 · F-78, threshold slices)', () => {
     );
   });
 
-  it('gives the expected coverage, devices without records counting as fully missing', () => {
+  it('gives the expected coverage per kind, installed devices without records counting as fully missing', () => {
     const byKey = new Map(rows.map((row) => [`${row.kind}:${row.custom_id}`, row]));
+    // What COVERAGE_DEVICES_SQL gives these devices: all installed and registered long ago; only OLD
+    // (−9 h −1 ms) and SMAC_4H (vc −4 h) have a record before from − threshold. Every other device
+    // has its first record at or before from, or none, so each counts over the whole window.
+    const withEarlierRecord = new Set<string>([FUSE.OLD, TRAFO.SMAC_4H]);
+    const base = (kind: CoverageDevice['kind'], customId: string): CoverageDevice => ({
+      kind,
+      customId,
+      installed: true,
+      createdAt: new Date('2020-01-01T00:00:00.000Z'),
+      hasEarlierRecord: withEarlierRecord.has(customId),
+    });
     const devices: CoverageDevice[] = [
-      ...REQUESTED_FUSES.map((customId) => ({ kind: 'falcon' as const, customId })),
-      ...REQUESTED_TRAFOS.map((customId) => ({ kind: 'smac' as const, customId })),
+      ...REQUESTED_FUSES.map((customId) => base('falcon', customId)),
+      ...REQUESTED_TRAFOS.map((customId) => base('smac', customId)),
     ].map((device) => {
       const row = byKey.get(`${device.kind}:${device.customId}`);
       return row === undefined
@@ -271,14 +282,23 @@ describe('Coverage records query (SCRUM-327 · F-78, threshold slices)', () => {
           };
     });
 
-    // Missing hours: MULTI 30 + 22, BOUNDARY 2 ms, PRE 2 + 61, OLD 5 + 58, SILENT 57, NONE 72,
-    // LATE 72, FALCON_4H 0, SMAC_4H 18 × 1, SMAC_3T 3 + 0.5 + 41.5 = 442 h + 2 ms of 10 × 72 h.
+    // Missing hours, Falcon: MULTI 30 + 22, BOUNDARY 2 ms, PRE 2 + 61, OLD 5 + 58, SILENT 57,
+    // NONE 72, LATE 72, FALCON_4H 0 = 379 h + 2 ms of 8 × 72 h → 34.2 %.
+    // SMAC: SMAC_4H 18 × 1, SMAC_3T 3 + 0.5 + 41.5 = 63 h of 2 × 72 h → 56.3 %.
     const thresholds = { falcon: FALCON_SECONDS * 1000, smac: SMAC_SECONDS * 1000 };
     expect(dataCoverage(devices, thresholds, new Date(FROM_MS), new Date(END_MS))).toEqual({
-      percent: 38.6,
-      devices: 10,
-      window_seconds: 72 * 3600,
-      missing_seconds: 442 * 3600,
+      falcon: {
+        percent: 34.2,
+        devices: 8,
+        expected_seconds: 8 * 72 * 3600,
+        missing_seconds: 379 * 3600,
+      },
+      smac: {
+        percent: 56.3,
+        devices: 2,
+        expected_seconds: 2 * 72 * 3600,
+        missing_seconds: 63 * 3600,
+      },
     });
   });
 });

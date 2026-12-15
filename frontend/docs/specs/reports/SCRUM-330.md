@@ -45,7 +45,7 @@ The server generates the A4 PDF at `GET /faults/indicators/pdf`. The frontend se
 
 ## 7. Open questions
 
-The coverage and fault-row definitions are labeled provisional in the shared export metadata.
+None. The coverage and fault-row definitions were confirmed by Colbits on 2026-12-15 ([DEC-EXP](../../../../docs/decisions/definiciones-reporte-exportacion.md)) and are no longer labeled provisional.
 
 ## 8. Acceptance test results
 

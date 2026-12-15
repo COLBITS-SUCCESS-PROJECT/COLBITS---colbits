@@ -55,7 +55,7 @@ describe('FaultPanel', () => {
     const counters = within(panel).getByRole('region', { name: 'Resumen de nodos con alarma' })
     expect(within(counters).getByText('7')).toBeInTheDocument()
     const cards = within(panel).getAllByRole('article')
-    expect(cards[0]).toHaveAccessibleName('Apertura de fusible · ND04821A07')
+    expect(cards[0]).toHaveAccessibleName('Apertura de fusible · ND04821A07 · Ramal B')
     expect(within(panel).getByRole('link', { name: /Alarmas anteriores/ })).toHaveAttribute(
       'href',
       '/analysis'

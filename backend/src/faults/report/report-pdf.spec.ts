@@ -65,17 +65,21 @@ function data(
         threshold_minutes: 2.5,
       },
       data_coverage: {
-        percent: 87.5,
-        devices: 4,
-        window_seconds: 172_800,
-        missing_seconds: 21_600,
-        definition: 'Provisional coverage definition.',
-        provisional: true,
+        falcon: {
+          percent: 87.5,
+          devices: 3,
+          expected_seconds: 172_800,
+          missing_seconds: 21_600,
+        },
+        smac: {
+          percent: 75,
+          devices: 1,
+          expected_seconds: 86_400,
+          missing_seconds: 21_600,
+        },
+        definition: 'Coverage definition.',
       },
-      row_definition: {
-        text: 'Provisional row definition.',
-        provisional: true,
-      },
+      row_definition: { text: 'Row definition.' },
       scope_note:
         'Only data inside the scope of the requesting user is included.',
     },
@@ -160,8 +164,8 @@ function empty(): PdfReportData {
       filter: null,
       data_coverage: {
         ...base.metadata.data_coverage,
-        percent: null,
-        devices: 0,
+        falcon: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+        smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
       },
     },
     indicators: {
@@ -244,9 +248,21 @@ describe('printableText (SCRUM-329 · what the report fonts can print)', () => {
   });
 });
 
+/** A text as pdfkit writes a non-ASCII string: UTF-16BE with BOM, PDF string escapes. */
+function pdfUtf16(text: string): string {
+  return Buffer.from(`\uFEFF${text}`, 'utf16le')
+    .swap16()
+    .toString('latin1')
+    .replace(/[\n\r\t\b\f\\()]/g, (character) =>
+      character === '\\' || character === '(' || character === ')'
+        ? `\\${character}`
+        : JSON.stringify(character).slice(1, -1),
+    );
+}
+
 describe('formatDuration (as on the Historical Analysis screen)', () => {
   it.each([
-    [null, 'n/a'],
+    [null, 'N/D'],
     [0, '0 s'],
     [59.9, '59 s'],
     [60, '1 min'],
@@ -297,7 +313,11 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
       'latin1',
     );
     expect(source).toMatch(/\/Title \d+ 0 R/);
-    expect(source).toContain('(Colbits historical fault report)');
+    // A non-ASCII title is written as UTF-16 (BOM FE FF), as the author.
+    const title = source.match(/\/Title (\d+) 0 R/)?.[1];
+    expect(source).toContain(
+      `\n${title} 0 obj\n(${pdfUtf16('Reporte histórico de fallas Colbits')})\nendobj`,
+    );
     expect(source).toContain('(D:20261209150000Z)');
   });
 
@@ -318,14 +338,14 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
       expect(text).toContain(String(value));
     }
     expect(text).toContain('Ana María Pérez');
-    expect(text).toContain('Substation: S/E Peñón Ávila (1)');
-    expect(text).toContain('Active (2.5 minutes)');
+    expect(text).toContain('Subestación: S/E Peñón Ávila (1)');
+    expect(text).toContain('Activo (2.5 minutos)');
   });
 
   it('leaves out the minimum-duration line when the filter is off', async () => {
     const text = await printed(data({ filterActive: false }));
-    expect(text).not.toContain('Minimum duration filter');
-    expect(text).toContain('Minimum-duration filter: not applied.');
+    expect(text).not.toContain('Filtro de duración mínima Activo');
+    expect(text).toContain('Filtro de duración mínima: no aplicado.');
   });
 
   it('wraps a very long name instead of cutting it', async () => {
@@ -360,20 +380,12 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
 
     const lines = pdfTextLines(pdf);
     expect(lines).toContain(name);
-    expect(lines).toContain('Requested by');
+    expect(lines).toContain('Solicitado por');
     expect(pdfEmbeddedFonts(pdf)).toEqual([
       expect.stringMatching(/^[A-Z]{6}\+DejaVuSans$/),
     ]);
     // Document properties are UTF-16 (BOM FE FF), so the author keeps every character.
-    const utf16 = Buffer.from(`﻿${name}`, 'utf16le')
-      .swap16()
-      .toString('latin1')
-      // PDF string escapes, as pdfkit writes them.
-      .replace(/[\n\r\t\b\f\\()]/g, (character) =>
-        character === '\\' || character === '(' || character === ')'
-          ? `\\${character}`
-          : JSON.stringify(character).slice(1, -1),
-      );
+    const utf16 = pdfUtf16(name);
     const source = pdf.toString('latin1');
     const author = source.match(/\/Author (\d+) 0 R/)?.[1];
     expect(source).toContain(`\n${author} 0 obj\n(${utf16})\nendobj`);
@@ -397,46 +409,48 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
     expect(text).toContain(INDICATORS_RULE);
     expect(text).toContain(CHARTS_RULE);
     expect(text).toContain(
-      'Period 2025-04-01 00:00:00 to 2025-04-02 23:59:59 (America/Bogota, end included). Minimum-duration filter: applied.',
+      'Periodo 2025-04-01 00:00:00 a 2025-04-02 23:59:59 (America/Bogota, fin incluido). Filtro de duración mínima: aplicado.',
     );
     expect(text).toContain(
-      'Period 2025-04-01 00:00:00 to 2025-04-03 00:00:00 (America/Bogota, end excluded). Minimum-duration filter: not applied.',
+      'Periodo 2025-04-01 00:00:00 a 2025-04-03 00:00:00 (America/Bogota, fin excluido). Filtro de duración mínima: no aplicado.',
     );
   });
 
   it('prints the indicators, charts and rankings exactly as the data gives them', async () => {
     const text = await printed(data());
 
-    expect(text).toContain('Total faults 7');
-    expect(text).toContain('Average duration 1 h 02 min');
-    expect(text).toContain('Maximum duration 26 h 00 min');
-    expect(text).toContain('Fault trend (daily intervals)');
-    expect(text).toContain('Fuse faults (5)');
-    expect(text).toContain('Loss-of-voltage alarms (2)');
-    expect(text).toContain('Shaded intervals are partial');
+    expect(text).toContain('Total de fallas 7');
+    expect(text).toContain('Duración promedio 1 h 02 min');
+    expect(text).toContain('Duración máxima 26 h 00 min');
+    expect(text).toContain('Tendencia de fallas (intervalos diarios)');
+    expect(text).toContain('Aperturas de fusible (5)');
+    expect(text).toContain('Ausencias de tensión (2)');
+    expect(text).toContain('Los intervalos sombreados son parciales');
     expect(text).toContain('2025-04-01');
-    expect(text).toContain('Single-phase 17 (71 %)');
-    expect(text).toContain('Two-phase 5 (21 %)');
-    expect(text).toContain('Three-phase 2 (8 %)');
-    expect(text).toContain('Unclassified 1');
+    expect(text).toContain('Monofásica 17 (71 %)');
+    expect(text).toContain('Bifásica 5 (21 %)');
+    expect(text).toContain('Trifásica 2 (8 %)');
+    expect(text).toContain('Sin clasificar 1');
     expect(text).toContain('S/E Ñuñoa 1 2');
     expect(text).toContain('Circuito Güepsa (S/E NORTE 1) 7');
-    expect(text).toContain('Top 1 of 3 nodes.');
+    expect(text).toContain('Top 1 de 3 nodos.');
     expect(text).toContain('0000400001 Circuito Güepsa S/E NORTE 1 4');
-    expect(text).toContain('Top 2 of 7 faults.');
-    expect(text).toContain('Still open 45 s');
+    expect(text).toContain('Top 2 de 7 fallas.');
+    expect(text).toContain('Sigue abierta 45 s');
+    expect(text).toContain('R+S Abierta');
+    expect(text).toContain('R+S Resuelta');
     expect(text).toContain(
-      '2025-04-01 02:00:00 2025-04-01 03:02:05 1 h 02 min',
+      '2025-04-01 02:00:00 No 2025-04-01 03:02:05 1 h 02 min',
     );
   });
 
   it('prints "No data" for every empty section of an empty report, without rankings', async () => {
     const text = await printed(empty());
 
-    expect(text.match(/No data for this selection\./g)).toHaveLength(6);
-    expect(text).toContain('Total faults 0');
-    expect(text).toContain('Average duration n/a');
-    expect(text).toContain('All authorized elements');
+    expect(text.match(/No hay datos para esta selección\./g)).toHaveLength(6);
+    expect(text).toContain('Total de fallas 0');
+    expect(text).toContain('Duración promedio N/D');
+    expect(text).toContain('Todos los elementos autorizados');
     expect(text).not.toContain('Top ');
   });
 
@@ -448,7 +462,7 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
     expect(pages).toBeGreaterThan(2);
     for (let page = 1; page <= pages; page += 1) {
       expect(lines).toContain(
-        `Colbits historical fault report · Page ${page} of ${pages}`,
+        `Reporte histórico de fallas Colbits · Página ${page} de ${pages}`,
       );
     }
     expect(lines).toContain('S/E Ñuñoa 80');

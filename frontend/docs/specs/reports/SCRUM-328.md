@@ -57,7 +57,7 @@ Both authenticated routes use inclusive Bogotá dates, the deepest selected scop
 
 ## 7. Open questions
 
-The backend labels its coverage and fault-row definitions as provisional pending product confirmation. The report prints both definitions alongside the calculated figures.
+None. The coverage and fault-row definitions were confirmed by Colbits on 2026-12-15 ([DEC-EXP](../../../../docs/decisions/definiciones-reporte-exportacion.md)): coverage is given separately for Falcon and SMAC, rows include faults that started before the period with a "started before the period" column, and an open fault is measured up to the generation time. The report prints both definitions next to the figures.
 
 ## 8. Acceptance test results
 

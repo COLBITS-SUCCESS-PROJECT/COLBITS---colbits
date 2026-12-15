@@ -112,16 +112,25 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
         active: false,
         threshold_minutes: app().get(FaultsService).getMinDurationMinutes(),
       },
-      row_definition: { provisional: true },
     });
-    // 4 installed devices (B-R is not), missing 3 + 4 + 13 + 12 = 32 h of 96 h.
+    expect(report.metadata.row_definition).not.toHaveProperty('provisional');
+    // Falcon A-R, A-S, B-T (B-R is removed, without records): 3 + 0 + 13 = 16 h of 24 + 20 + 24 h.
+    // SMAC T1: 12 h of 24 h. Read from the database by COVERAGE_DEVICES_SQL (DEC-EXP §1).
     expect(report.metadata.data_coverage).toMatchObject({
-      percent: 66.7,
-      devices: 4,
-      window_seconds: 86_400,
-      missing_seconds: 32 * 3600,
-      provisional: true,
+      falcon: {
+        percent: 76.5,
+        devices: 3,
+        expected_seconds: 68 * 3600,
+        missing_seconds: 16 * 3600,
+      },
+      smac: {
+        percent: 50,
+        devices: 1,
+        expected_seconds: 24 * 3600,
+        missing_seconds: 12 * 3600,
+      },
     });
+    expect(report.metadata.data_coverage).not.toHaveProperty('provisional');
   });
 
   it('gives a circuit-level user the same data and names an authorized filter', async () => {
@@ -134,7 +143,8 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
       name: 'HRPE2E circuit 1',
     });
     expect(faultsOf(report)).toHaveLength(2);
-    expect(report.metadata.data_coverage.percent).toBeCloseTo(66.7, 1);
+    expect(report.metadata.data_coverage.falcon.percent).toBe(76.5);
+    expect(report.metadata.data_coverage.smac.percent).toBe(50);
   });
 
   it('restricts a single-fuse user to that fuse before grouping: faults, phases and coverage (F-08, F-10)', async () => {
@@ -146,8 +156,11 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
     expect(report.indicators.node_ranking.map((n) => [n.node, n.fault_count])).toEqual([
       [NODE_1, 1],
     ]);
-    // Only A-R counts: 3 h missing of 24 h.
-    expect(report.metadata.data_coverage).toMatchObject({ percent: 87.5, devices: 1 });
+    // Only A-R counts: 3 h missing of 24 h; no transformer is authorized.
+    expect(report.metadata.data_coverage).toMatchObject({
+      falcon: { percent: 87.5, devices: 1 },
+      smac: { percent: null, devices: 0 },
+    });
   });
 
   it('gives a user assigned only a SMAC transformer no fault and only that transformer in coverage', async () => {
@@ -156,19 +169,31 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
     expect(report.indicators.total_faults).toBe(0);
     expect(report.indicators.longest_faults).toEqual([]);
     expect(report.indicators.by_substation).toEqual([]);
-    // T1 only, records in three SMAC tables: 12 h missing of 24 h.
-    expect(report.metadata.data_coverage).toMatchObject({ percent: 50, devices: 1 });
+    // T1 only, records in three SMAC tables: 12 h missing of 24 h; no fuse is authorized.
+    expect(report.metadata.data_coverage).toMatchObject({
+      falcon: { percent: null, devices: 0 },
+      smac: { percent: 50, devices: 1 },
+    });
   });
 
   it('counts the silence from the last record until the end of a period that includes now', async () => {
-    // now = 12 h into the period: end = now. Missing A-R 3 h, A-S 4 h, B-T 12 − 11 = 1 h,
-    // T1 3 h (records after now are not read) → 11 h of 48 h.
+    // now = 12 h into the period: end = now; records after now are not read.
+    // Falcon: A-R 3 h of 12, A-S 0 h of 8 (from its first record at 4 h), B-T 12 − 11 = 1 h of 12
+    // → 4 h of 32 h. SMAC T1: 3 h of 12 h.
     const report = await build('node1', {}, new Date(START_MS + 12 * HOUR));
     expect(report.metadata.data_coverage).toMatchObject({
-      percent: 77.1,
-      devices: 4,
-      window_seconds: 12 * 3600,
-      missing_seconds: 11 * 3600,
+      falcon: {
+        percent: 87.5,
+        devices: 3,
+        expected_seconds: 32 * 3600,
+        missing_seconds: 4 * 3600,
+      },
+      smac: {
+        percent: 75,
+        devices: 1,
+        expected_seconds: 12 * 3600,
+        missing_seconds: 3 * 3600,
+      },
     });
   });
 
@@ -182,15 +207,18 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
       name: 'HRPE2E circuit 2',
     });
     expect(faultsOf(report)).toEqual([[SET_C, ['R'], 2700, 'RESOLVED']]);
-    // 2R: records every 8 h up to the end; the one after the end is not read.
-    expect(report.metadata.data_coverage).toMatchObject({ percent: 100, devices: 1 });
+    // 2R: records every 8 h up to the end; the one after the end is not read. No transformer.
+    expect(report.metadata.data_coverage).toMatchObject({
+      falcon: { percent: 100, devices: 1 },
+      smac: { percent: null, devices: 0 },
+    });
   });
 
   it('names a node filter by its name for an administrator', async () => {
     const report = await build('admin', { nodeId: NODE_1 });
     expect(report.metadata.filter).toEqual({ type: 'node', id: NODE_1, name: NODE_1 });
     expect(faultsOf(report)).toHaveLength(2);
-    expect(report.metadata.data_coverage.percent).toBeCloseTo(66.7, 1);
+    expect(report.metadata.data_coverage.falcon.percent).toBe(76.5);
   });
 
   it.each([
@@ -243,21 +271,20 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
     ]);
     // Devices A-R (3 h missing) and 2R (0 h); A-S, B-T and T1 are not counted: 3 h of 48 h.
     expect(report.metadata.data_coverage).toMatchObject({
-      percent: 93.8,
-      devices: 2,
-      missing_seconds: 3 * 3600,
+      falcon: { percent: 93.8, devices: 2, missing_seconds: 3 * 3600 },
+      smac: { percent: null, devices: 0 },
     });
 
     // Filtering on the device's circuit keeps the device-level restriction.
     const circuit1 = await build('mixed', { circuitId: CIRCUIT_1 });
     expect(faultsOf(circuit1)).toEqual([[SET_A, ['R'], 1200, 'RESOLVED']]);
-    expect(circuit1.metadata.data_coverage).toMatchObject({ percent: 87.5, devices: 1 });
+    expect(circuit1.metadata.data_coverage.falcon).toMatchObject({ percent: 87.5, devices: 1 });
   });
 
   it('gives an empty scope no fault and n/a coverage', async () => {
     const report = await build('noScope');
     expect(report.indicators.total_faults).toBe(0);
-    expect(report.metadata.data_coverage).toMatchObject({ percent: null, devices: 0 });
+    expect(report.metadata.data_coverage).toMatchObject({ falcon: { percent: null, devices: 0 }, smac: { percent: null, devices: 0 } });
   });
 
   it('keeps GET /faults/indicators unchanged: same indicators as the report for a node-level scope', async () => {

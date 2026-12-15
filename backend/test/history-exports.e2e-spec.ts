@@ -35,12 +35,12 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const FRONTEND_PATH = /^\/[a-zA-Z0-9_/-]+$/;
 
 const CIRCUIT_1_COLUMNS = `1,"S/E NORTE 1",${CIRCUIT_1},"HRPE2E circuit 1","${NODE_1}"`;
-const FAULT_A = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","BIPHASIC","R+S","RESOLVED","2025-04-01 10:00:00","2025-04-01 10:30:00",1800`;
-const FAULT_A_R_ONLY = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","MONOPHASIC","R","RESOLVED","2025-04-01 10:00:00","2025-04-01 10:20:00",1200`;
-const FAULT_B = `"${SET_B}:2025-04-01T19:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_B},"B","MONOPHASIC","T","RESOLVED","2025-04-01 14:00:00","2025-04-01 14:10:00",600`;
+const FAULT_A = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Bifásica","R+S","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:30:00",1800`;
+const FAULT_A_R_ONLY = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Monofásica","R","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:20:00",1200`;
+const FAULT_B = `"${SET_B}:2025-04-01T19:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_B},"B","Monofásica","T","Resuelta","2025-04-01 14:00:00","No","2025-04-01 14:10:00",600`;
 const FAULT_HEADER =
-  '"Fault ID","Substation ID","Substation","Circuit ID","Circuit","Node","Fuse set ID","Branch",' +
-  '"Classification","Phases","State","Start (America/Bogota)","End (America/Bogota)","Duration (seconds)"';
+  '"ID de falla","ID de subestación","Subestación","ID de circuito","Circuito","Nodo","ID de juego de fusibles","Ramal",' +
+  '"Clasificación","Fases","Estado","Inicio (America/Bogota)","Inició antes del periodo","Fin (America/Bogota)","Duración (segundos)"';
 
 type UserKey = keyof typeof USERS;
 
@@ -139,7 +139,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       const response = await download(path, 'node1').expect(200);
       expect(response.headers['content-type']).toBe(type);
       expect(response.headers['content-disposition']).toBe(
-        `attachment; filename="colbits-history-2025-04-01-2025-04-01.${extension}"`,
+        `attachment; filename="colbits-historico-2025-04-01-2025-04-01.${extension}"`,
       );
       expect(response.headers['cache-control']).toBe('no-store');
       expect((response.body as Buffer).length).toBeGreaterThan(0);
@@ -151,30 +151,32 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
 
     expect(lines).toEqual(
       expect.arrayContaining([
-        '"Report","Colbits historical fault report"',
-        `"Requested by","${NODE1_FULL_NAME}"`,
-        '"Period from (America/Bogota)","2025-04-01 00:00:00"',
-        '"Period to (America/Bogota)","2025-04-01 23:59:59"',
-        '"Scope filter","All authorized elements"',
-        `"Fault grouping window (minutes)",${started?.app.get(FaultsService).getGroupingWindowMinutes()}`,
-        '"Data coverage (%)",66.7',
-        '"Data coverage devices",4',
-        '"Total faults",2',
-        '"Average duration (seconds)",1200',
-        '"Maximum duration (seconds)",1800',
+        '"Reporte","Reporte histórico de fallas Colbits"',
+        `"Solicitado por","${NODE1_FULL_NAME}"`,
+        '"Periodo desde (America/Bogota)","2025-04-01 00:00:00"',
+        '"Periodo hasta (America/Bogota)","2025-04-01 23:59:59"',
+        '"Filtro de alcance","Todos los elementos autorizados"',
+        `"Ventana de agrupación de fallas (minutos)",${started?.app.get(FaultsService).getGroupingWindowMinutes()}`,
+        '"Cobertura de datos Falcon (%)",76.5',
+        '"Dispositivos Falcon de la cobertura",3',
+        '"Cobertura de datos SMAC (%)",50',
+        '"Dispositivos SMAC de la cobertura",1',
+        '"Total de fallas",2',
+        '"Duración promedio (segundos)",1200',
+        '"Duración máxima (segundos)",1800',
       ]),
     );
-    expect(lines.some((line) => line.startsWith('"Data coverage definition (provisional)","Provisional:'))).toBe(true);
-    expect(lines.some((line) => line.startsWith('"Row definition (provisional)","Provisional:'))).toBe(true);
-    expect(lines.some((line) => line.startsWith('"Minimum duration filter'))).toBe(false);
+    expect(lines.some((line) => line.startsWith('"Definición de cobertura de datos","Porcentaje del tiempo con datos'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('"Definición de fila","Una fila por falla'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('"Filtro de duración mínima'))).toBe(false);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
   });
 
   it('declares the minimum-duration filter active, with its threshold, in both files (F-54)', async () => {
     const threshold = started?.app.get(FaultsService).getMinDurationMinutes();
-    const active = `Active (${threshold} minutes)`;
+    const active = `Activo (${threshold} minutos)`;
     const lines = await csvOf('node1', [['min_duration_filter', 'true']]);
-    expect(lines).toContain(`"Minimum duration filter","${active}"`);
+    expect(lines).toContain(`"Filtro de duración mínima","${active}"`);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
 
     const reportSheet = (await xlsxOf('node1', [['min_duration_filter', 'true']]))[
@@ -182,12 +184,12 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     ];
     expect(reportSheet).toMatch(
       new RegExp(
-        '<t xml:space="preserve">Minimum duration filter</t></is></c>' +
-          `<c r="B\\d+" t="inlineStr"><is><t xml:space="preserve">Active \\(${threshold} minutes\\)</t>`,
+        '<t xml:space="preserve">Filtro de duración mínima</t></is></c>' +
+          `<c r="B\\d+" t="inlineStr"><is><t xml:space="preserve">Activo \\(${threshold} minutos\\)</t>`,
       ),
     );
     expect((await xlsxOf('node1'))['xl/worksheets/sheet1.xml']).not.toContain(
-      'Minimum duration filter',
+      'Filtro de duración mínima',
     );
   });
 
@@ -196,9 +198,11 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
 
     expect(lines).toEqual(
       expect.arrayContaining([
-        '"Total faults",1',
-        '"Data coverage (%)",87.5',
-        '"Data coverage devices",1',
+        '"Total de fallas",1',
+        '"Cobertura de datos Falcon (%)",87.5',
+        '"Dispositivos Falcon de la cobertura",1',
+        '"Cobertura de datos SMAC (%)","N/D"',
+        '"Dispositivos SMAC de la cobertura",0',
       ]),
     );
     expect(faultLines(lines)).toEqual([FAULT_A_R_ONLY]);
@@ -210,7 +214,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
 
   it('names an authorized filter in the header', async () => {
     const lines = await csvOf('circuit1', [['circuit_id', String(CIRCUIT_1)]]);
-    expect(lines).toContain(`"Scope filter","Circuit: HRPE2E circuit 1 (${CIRCUIT_1})"`);
+    expect(lines).toContain(`"Filtro de alcance","Circuito: HRPE2E circuit 1 (${CIRCUIT_1})"`);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
   });
 
@@ -219,7 +223,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     expect(admin.some((line) => line.startsWith(`"${SET_C}:`))).toBe(true);
 
     const lines = await csvOf('circuit1');
-    expect(lines).toContain('"Total faults",2');
+    expect(lines).toContain('"Total de fallas",2');
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
     expect(lines.join('\n')).not.toContain('HRPE2E circuit 2');
 
@@ -229,7 +233,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
   });
 
   it('repeats the same files for a past period, apart from the generation time (F-79)', async () => {
-    const generated = (line: string) => line.startsWith('"Generated at');
+    const generated = (line: string) => line.startsWith('"Generado el');
     const [first, second] = [await csvOf('node1'), await csvOf('node1')];
     expect(second.filter((line) => !generated(line))).toEqual(first.filter((line) => !generated(line)));
 
@@ -237,18 +241,22 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       Object.fromEntries(
         Object.entries(parts).map(([path, xml]) => [
           path,
-          xml.replaceAll(/<row r="\d+">(?:(?!<\/row>).)*Generated at(?:(?!<\/row>).)*<\/row>/g, ''),
+          xml.replaceAll(/<row r="\d+">(?:(?!<\/row>).)*Generado el(?:(?!<\/row>).)*<\/row>/g, ''),
         ]),
       );
     const [book1, book2] = [await xlsxOf('node1'), await xlsxOf('node1')];
-    expect(book1['xl/worksheets/sheet1.xml']).toContain('Generated at');
+    expect(book1['xl/worksheets/sheet1.xml']).toContain('Generado el');
     expect(withoutGeneratedRow(book2)).toEqual(withoutGeneratedRow(book1));
   });
 
-  it('gives an empty scope a complete file without faults and n/a coverage', async () => {
+  it('gives an empty scope a complete file without faults and N/D coverage', async () => {
     const lines = await csvOf('noScope');
     expect(lines).toEqual(
-      expect.arrayContaining(['"Total faults",0', '"Data coverage (%)","n/a"']),
+      expect.arrayContaining([
+        '"Total de fallas",0',
+        '"Cobertura de datos Falcon (%)","N/D"',
+        '"Cobertura de datos SMAC (%)","N/D"',
+      ]),
     );
     expect(faultLines(lines)).toEqual([]);
   });
@@ -258,7 +266,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
 
     expect(
       [...sheets['xl/workbook.xml'].matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]),
-    ).toEqual(['Report', 'Faults', 'By substation', 'By circuit', 'Node ranking']);
+    ).toEqual(['Reporte', 'Fallas', 'Por subestación', 'Por circuito', 'Ranking de nodos']);
     expect(sheets['xl/worksheets/sheet1.xml']).toContain(
       `<t xml:space="preserve">${NODE1_FULL_NAME}</t>`,
     );
@@ -268,8 +276,8 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       `<c r="A2" t="inlineStr"><is><t xml:space="preserve">${SET_A}:2025-04-01T15:00:00.000Z</t></is></c>`,
     );
     expect(faults).toContain(`<c r="D2"><v>${CIRCUIT_1}</v></c>`);
-    expect(faults).toContain('<c r="N2"><v>1800</v></c>');
-    expect(faults).toContain('<c r="N3"><v>600</v></c>');
+    expect(faults).toContain('<c r="O2"><v>1800</v></c>');
+    expect(faults).toContain('<c r="O3"><v>600</v></c>');
     expect(sheets['xl/worksheets/sheet4.xml']).toContain(`<c r="A2"><v>${CIRCUIT_1}</v></c>`);
     expect(sheets['xl/worksheets/sheet4.xml']).toContain('<c r="E2"><v>2</v></c>');
   });
@@ -307,7 +315,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       .parse(binary)
       .expect(200);
     const lines = csvLines(csv.body as Buffer);
-    expect(lines).toContain('"Period from (America/Bogota)","2024-04-01 00:00:00"');
+    expect(lines).toContain('"Periodo desde (America/Bogota)","2024-04-01 00:00:00"');
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
     await request(server())
       .get(`${XLSX_PATH}?${year}`)

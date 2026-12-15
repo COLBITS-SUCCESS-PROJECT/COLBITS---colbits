@@ -17,8 +17,9 @@ import type {
 } from '../fault-indicators.service';
 import type { FaultsService } from '../faults.service';
 import { COVERAGE_DEVICES_SQL, COVERAGE_RECORDS_SQL } from './coverage-queries';
+import { type CoverageDeviceRow } from './coverage-queries';
 import {
-  DATA_COVERAGE_DEFINITION,
+  dataCoverageDefinition,
   HistoryReportService,
   REPORT_ROW_DEFINITION,
   toBogotaIso,
@@ -62,7 +63,10 @@ interface Setup {
   area?: { nodes: string[]; fuses: string[] | null };
   transformerArea?: { nodes: string[]; transformers: string[] | null };
   resolveError?: Error;
-  devices?: Array<{ kind: 'falcon' | 'smac'; custom_id: string }>;
+  /** Installed, registered in 2020 and reporting before the period unless overridden. */
+  devices?: Array<
+    Pick<CoverageDeviceRow, 'kind' | 'custom_id'> & Partial<CoverageDeviceRow>
+  >;
   records?: unknown[];
   filterName?: string | null;
   config?: Record<string, string>;
@@ -80,7 +84,12 @@ function setup(options: Setup = {}) {
     query: jest.fn(async (sql: string) => {
       if (sql === COVERAGE_DEVICES_SQL) {
         calls.push('devices');
-        return options.devices ?? [];
+        return (options.devices ?? []).map((device) => ({
+          installed: true,
+          created_at: '2020-01-01T00:00:00.000Z',
+          has_earlier_record: true,
+          ...device,
+        }));
       }
       if (sql === COVERAGE_RECORDS_SQL) {
         calls.push('records');
@@ -196,15 +205,18 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
       minimum_duration_filter: { active: false, threshold_minutes: 1 },
       data_coverage: {
         // Last record at from + 20 h, covered until + 29 h: nothing missing up to now (+24 h).
-        percent: 100,
-        devices: 1,
-        window_seconds: 86_400,
-        missing_seconds: 0,
-        definition: DATA_COVERAGE_DEFINITION,
-        provisional: true,
+        falcon: {
+          percent: 100,
+          devices: 1,
+          expected_seconds: 86_400,
+          missing_seconds: 0,
+        },
+        smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+        // Default thresholds: Falcon 9 h, SMAC 3 h.
+        definition: dataCoverageDefinition(9, 3),
       },
-      row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
-      scope_note: expect.stringContaining('scope of the requesting user'),
+      row_definition: { text: REPORT_ROW_DEFINITION },
+      scope_note: expect.stringContaining('alcance del usuario solicitante'),
     });
   });
 
@@ -293,10 +305,13 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
       ['N1'],
       ['N1-A-R'],
       [],
+      query().from.toISOString(),
+      9 * 3600,
+      3 * 3600,
     ]);
     // No record at all for the only authorized device: 0 %.
-    expect(report.metadata.data_coverage.percent).toBe(0);
-    expect(report.metadata.data_coverage.devices).toBe(1);
+    expect(report.metadata.data_coverage.falcon.percent).toBe(0);
+    expect(report.metadata.data_coverage.falcon.devices).toBe(1);
   });
 
   it('maps the compact gaps of the coverage read, with configured thresholds', async () => {
@@ -319,8 +334,52 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
     const report = await service.build(7, RESTRICTED, query(), NOW);
 
     // Gap of 8 h with a 2 h threshold: 6 h missing out of 24 h.
-    expect(report.metadata.data_coverage.missing_seconds).toBe(6 * 3600);
-    expect(report.metadata.data_coverage.percent).toBe(75);
+    expect(report.metadata.data_coverage.smac.missing_seconds).toBe(6 * 3600);
+    expect(report.metadata.data_coverage.smac.percent).toBe(75);
+    // The configured threshold is also the one the definition states.
+    expect(report.metadata.data_coverage.definition).toContain('SMAC 2 h');
+  });
+
+  it('places each device with the fields of the device read (DEC-EXP §1)', async () => {
+    const { service } = setup({
+      devices: [
+        // New Falcon: no earlier record, first one at from + 12 h, reporting until now.
+        { kind: 'falcon', custom_id: 'N1-A-R', has_earlier_record: false },
+        // SMAC registered at from + 18 h that never reported: 6 h missing up to now.
+        {
+          kind: 'smac',
+          custom_id: 'N1-T1-3',
+          has_earlier_record: false,
+          created_at: new Date(FROM.getTime() + 18 * HOUR).toISOString(),
+        },
+        // Removed Falcon without records in the period: not counted.
+        { kind: 'falcon', custom_id: 'N1-B-R', installed: false },
+      ],
+      records: [
+        {
+          kind: 'falcon',
+          custom_id: 'N1-A-R',
+          first_at: new Date(FROM.getTime() + 12 * HOUR).toISOString(),
+          last_at: NOW.toISOString(),
+          gaps: [],
+        },
+      ],
+    });
+
+    const report = await service.build(7, RESTRICTED, query(), NOW);
+
+    expect(report.metadata.data_coverage.falcon).toEqual({
+      percent: 100,
+      devices: 1,
+      expected_seconds: 12 * 3600,
+      missing_seconds: 0,
+    });
+    expect(report.metadata.data_coverage.smac).toEqual({
+      percent: 0,
+      devices: 1,
+      expected_seconds: 6 * 3600,
+      missing_seconds: 6 * 3600,
+    });
   });
 
   it('gives n/a coverage without reading records for an empty scope', async () => {
@@ -329,8 +388,9 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
       transformerArea: { nodes: [], transformers: null },
     });
     const report = await service.build(7, { kind: 'empty' }, query(), NOW);
-    expect(report.metadata.data_coverage.percent).toBeNull();
-    expect(report.metadata.data_coverage.devices).toBe(0);
+    expect(report.metadata.data_coverage.falcon.percent).toBeNull();
+    expect(report.metadata.data_coverage.smac.percent).toBeNull();
+    expect(report.metadata.data_coverage.falcon.devices).toBe(0);
     expect(calls).not.toContain('devices');
     expect(calls).not.toContain('records');
   });
@@ -346,7 +406,7 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
       query({ from: future, to: new Date(future.getTime() + HOUR) }),
       NOW,
     );
-    expect(report.metadata.data_coverage.percent).toBeNull();
+    expect(report.metadata.data_coverage.falcon.percent).toBeNull();
     expect(calls).not.toContain('records');
   });
 });

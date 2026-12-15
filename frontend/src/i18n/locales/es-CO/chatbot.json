@@ -12,5 +12,13 @@
   "thinking": "Consultando…",
   "error": "No pude consultar en este momento. Intenta de nuevo.",
   "download": "Descargar Excel",
-  "downloadError": "No se pudo descargar el archivo. Intenta de nuevo."
+  "downloadError": "No se pudo descargar el archivo. Intenta de nuevo.",
+  "starters": {
+    "falcons": "¿Cuántos Falcons hay en mi red?",
+    "smacs": "¿Cuántos SMAC hay en mi red?",
+    "inactive": "¿Qué dispositivos están inactivos?",
+    "faults": "¿Qué fallas hubo hoy?",
+    "overload": "¿Qué transformadores tuvieron sobrecarga hoy?",
+    "phaseAlarms": "¿Qué alarmas de fase hubo hoy?"
+  }
 }

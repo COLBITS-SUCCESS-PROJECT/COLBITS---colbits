@@ -5,29 +5,64 @@
  */
 
 /**
- * Installed devices of the area (current_hw_id set): fuses (Falcon) and transformers (SMAC).
+ * Every fuse (Falcon) and transformer (SMAC) of the area, installed or not, with what deviceWindow
+ * (data-coverage.ts, DEC-EXP §1) needs to place its start and end without an assignment history:
+ * - installed: a device is assigned now (current_hw_id set);
+ * - created_at: when the element was registered, used only for a device that never reported;
+ * - has_earlier_record: some record before from − threshold. EXISTS stops at the first match, by
+ *   idx_falcon_values_custom_id for a fuse and the left(custom_id, 10) node indexes of the three
+ *   SMAC tables for a transformer.
  * $1 text[] nodes; $2 text[] authorized fuses or NULL (every fuse of the nodes); $3 text[]
- * authorized transformers or NULL. An empty $2 or $3 returns no device of that kind (fail closed).
+ * authorized transformers or NULL; $4 from; $5 Falcon threshold in seconds; $6 SMAC threshold in
+ * seconds. An empty $2 or $3 returns no device of that kind (fail closed).
  */
 export const COVERAGE_DEVICES_SQL = `
-  SELECT 'falcon' AS kind, f.custom_id
+  SELECT 'falcon' AS kind,
+         f.custom_id,
+         f.current_hw_id IS NOT NULL AS installed,
+         f.created_at,
+         EXISTS (
+           SELECT 1 FROM public.falcon_values v
+           WHERE v.custom_id = f.custom_id
+             AND v.recorded_at < $4::timestamptz - make_interval(secs => $5::double precision)
+         ) AS has_earlier_record
   FROM public.fuses f
   JOIN public.fuses_sets fs ON fs.id = f.fuses_set_id
   WHERE fs.node_id = ANY($1::text[])
     AND ($2::text[] IS NULL OR f.custom_id = ANY($2::text[]))
-    AND f.current_hw_id IS NOT NULL
   UNION ALL
-  SELECT 'smac' AS kind, t.custom_id
+  SELECT 'smac' AS kind,
+         t.custom_id,
+         t.current_hw_id IS NOT NULL AS installed,
+         t.created_at,
+         EXISTS (
+           SELECT 1 FROM public.smac_vc_values v
+           WHERE left(v.custom_id, 10) = left(t.custom_id, 10)
+             AND v.custom_id = t.custom_id
+             AND v.recorded_at < $4::timestamptz - make_interval(secs => $6::double precision)
+         ) OR EXISTS (
+           SELECT 1 FROM public.smac_pw_values v
+           WHERE left(v.custom_id, 10) = left(t.custom_id, 10)
+             AND v.custom_id = t.custom_id
+             AND v.recorded_at < $4::timestamptz - make_interval(secs => $6::double precision)
+         ) OR EXISTS (
+           SELECT 1 FROM public.smac_pf_values v
+           WHERE left(v.custom_id, 10) = left(t.custom_id, 10)
+             AND v.custom_id = t.custom_id
+             AND v.recorded_at < $4::timestamptz - make_interval(secs => $6::double precision)
+         ) AS has_earlier_record
   FROM public.trafos t
   WHERE t.node_id = ANY($1::text[])
     AND ($3::text[] IS NULL OR t.custom_id = ANY($3::text[]))
-    AND t.current_hw_id IS NOT NULL
   ORDER BY kind, custom_id
 `;
 
 export interface CoverageDeviceRow {
   kind: 'falcon' | 'smac';
   custom_id: string;
+  installed: boolean;
+  created_at: Date | string;
+  has_earlier_record: boolean;
 }
 
 /**

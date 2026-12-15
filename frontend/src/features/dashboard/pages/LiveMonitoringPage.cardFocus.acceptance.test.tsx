@@ -58,7 +58,7 @@ describe('M13 — clicking a panel card centers the map on its node and opens it
   it('an active alarm card centers the map on its node', async () => {
     const panel = await openPanel()
     const [fuseOpening] = panel.getAllByRole('article', {
-      name: 'Apertura de fusible · ND04821A07',
+      name: /^Apertura de fusible · ND04821A07/,
     })
 
     await userEvent.click(
@@ -115,7 +115,7 @@ describe('M13 — clicking a panel card centers the map on its node and opens it
 
   it('clicking the same card again centers the map again, after the user moved it', async () => {
     const panel = await openPanel()
-    const [card] = panel.getAllByRole('article', { name: 'Apertura de fusible · ND04821A07' })
+    const [card] = panel.getAllByRole('article', { name: /^Apertura de fusible · ND04821A07/ })
     const button = within(card!).getByRole('button', {
       name: 'Ver ND04821A07 en el mapa y su detalle',
     })
@@ -129,7 +129,7 @@ describe('M13 — clicking a panel card centers the map on its node and opens it
   it('clicking a card of another node switches the open detail to that node', async () => {
     const panel = await openPanel()
     const [fuseOpening] = panel.getAllByRole('article', {
-      name: 'Apertura de fusible · ND04821A07',
+      name: /^Apertura de fusible · ND04821A07/,
     })
     await userEvent.click(within(fuseOpening!).getByRole('button', { name: /^Ver ND04821A07/ }))
     expect(await detailOf('ND04821A07')).toBeInTheDocument()

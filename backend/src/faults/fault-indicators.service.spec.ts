@@ -224,7 +224,50 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
     });
   });
 
-  it('computes unresolved OPEN fault duration up to min(to, now)', async () => {
+  it('measures an OPEN fault of a past period up to now, not the period end (DEC-EXP §2)', async () => {
+    // Period Nov 1 00:00 to Nov 10 00:00; the fault opened Nov 9 23:00 and is still open at NOW
+    // (Nov 21 15:00): 12 days 16 h, not the 1 h up to the period end.
+    const rows = faultPair(SET_S1_C1, '2026-11-09T23:00:00.000Z');
+    const { service } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ to: new Date('2026-11-10T00:00:00.000Z') }),
+      NOW,
+    );
+
+    const expected = (NOW.getTime() - Date.parse('2026-11-09T23:00:00.000Z')) / 1000;
+    expect(result.longest_faults[0]).toMatchObject({
+      state: 'OPEN',
+      ended_at: null,
+      duration_seconds: expected,
+    });
+    expect(result.duration).toEqual({
+      average_seconds: expected,
+      max_seconds: expected,
+    });
+  });
+
+  it('applies the minimum-duration filter to an open fault measured up to now (DEC-EXP §2)', async () => {
+    // Opened 30 s before the period end; up to the period end it would be filtered out (≤ 1 min),
+    // measured up to NOW it lasts days and passes.
+    const rows = faultPair(SET_S1_C1, '2026-11-09T23:59:30.000Z');
+    const { service } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({
+        to: new Date('2026-11-10T00:00:00.000Z'),
+        minDurationFilter: true,
+        minDurationMinutes: 1,
+      }),
+      NOW,
+    );
+
+    expect(result.total_faults).toBe(1);
+  });
+
+  it('computes unresolved OPEN fault duration up to now when the period includes now', async () => {
     // Open fault started at 2026-11-21T14:00:00.000Z; NOW is 15:00:00.000Z (3600s), TO is Nov 30
     const rows = faultPair(SET_S1_C1, '2026-11-21T14:00:00.000Z');
     const { service } = serviceWith(rows);
@@ -342,15 +385,72 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
     );
   });
 
-  it('SQL references $1 through $3 and no other parameter', () => {
+  it('SQL references $1 through $4 and no other parameter', () => {
     const placeholders = [
       ...HISTORICAL_FAULT_EVENTS_SQL.matchAll(/\$(\d+)/g),
     ].map((match) => Number(match[1]));
-    expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3]);
+    expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
+  });
+
+  it('SQL reads openings up to the period end ($3) and closings up to the query time ($4)', () => {
+    const sql = HISTORICAL_FAULT_EVENTS_SQL.replaceAll(/\s+/g, ' ');
+    expect(sql).toContain(
+      "a.recorded_at <= CASE WHEN a.event_type IN ('SET', 'set') THEN $3::timestamptz ELSE $4::timestamptz END",
+    );
+  });
+
+  it('gives a fault that closed after the period end its real end and state (DEC-EXP §2)', async () => {
+    // Period ends Nov 10 00:00; the fault opened Nov 9 23:00 and closed Nov 10 01:30, before NOW.
+    // The SQL returns that later CLEAR ($4 = now), so the fault is resolved and lasts 2 h 30 min.
+    const rows = faultPair(
+      SET_S1_C1,
+      '2026-11-09T23:00:00.000Z',
+      '2026-11-10T01:30:00.000Z',
+    );
+    const { service, repository } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ to: new Date('2026-11-10T00:00:00.000Z') }),
+      NOW,
+    );
+
+    expect(repository.query).toHaveBeenCalledWith(HISTORICAL_FAULT_EVENTS_SQL, [
+      expect.any(Array),
+      expect.any(String),
+      '2026-11-10T00:00:00.000Z',
+      NOW.toISOString(),
+    ]);
+    expect(result.longest_faults[0]).toMatchObject({
+      state: 'RESOLVED',
+      ended_at: '2026-11-10T01:30:00.000Z',
+      duration_seconds: 2.5 * 3600,
+    });
+  });
+
+  it('ignores a later closing whose opening is after the period (not read)', async () => {
+    // Closed inside the period, reopened after it (SET not read) and closed again before NOW.
+    const rows = [
+      ...faultPair(SET_S1_C1, '2026-11-09T22:00:00.000Z', '2026-11-09T22:30:00.000Z'),
+      row({ ...SET_S1_C1, event_type: 'CLEAR', recorded_at: '2026-11-15T10:00:00.000Z' }),
+    ];
+    const { service } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ to: new Date('2026-11-10T00:00:00.000Z') }),
+      NOW,
+    );
+
+    expect(result.total_faults).toBe(1);
+    expect(result.longest_faults[0]).toMatchObject({
+      state: 'RESOLVED',
+      duration_seconds: 1800,
+    });
   });
 
   describe('indicatorsForArea (SCRUM-327 · device-level areas, F-08, F-10)', () => {
-    it('getIndicators keeps its read: HISTORICAL_FAULT_EVENTS_SQL with three parameters', async () => {
+    it('getIndicators keeps its read: HISTORICAL_FAULT_EVENTS_SQL with four parameters', async () => {
       const { service, repository } = serviceWith([], { nodes: ['0000100001'] });
 
       await service.getIndicators(UNRESTRICTED, baseQuery(), NOW);
@@ -360,6 +460,7 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
         ['0000100001'],
         expect.any(String),
         TO.toISOString(),
+        NOW.toISOString(),
       ]);
     });
 
@@ -377,6 +478,7 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
         ['0000100001'],
         expect.any(String),
         TO.toISOString(),
+        NOW.toISOString(),
       ]);
     });
 
@@ -395,6 +497,7 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
         ['0000100001'],
         expect.any(String),
         TO.toISOString(),
+        NOW.toISOString(),
         ['0000100001-A-R'],
       ]);
       expect(result.total_faults).toBe(1);
@@ -414,13 +517,13 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
       expect(result.duration).toEqual({ average_seconds: null, max_seconds: null });
     });
 
-    it('AREA_FAULT_EVENTS_SQL references $1 through $4 and restricts fuses.custom_id', () => {
+    it('AREA_FAULT_EVENTS_SQL references $1 through $5 and restricts fuses.custom_id', () => {
       const placeholders = [...AREA_FAULT_EVENTS_SQL.matchAll(/\$(\d+)/g)].map(
         (match) => Number(match[1]),
       );
-      expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
-      expect(AREA_FAULT_EVENTS_SQL).toContain('AND f.custom_id = ANY($4::text[])');
-      expect(AREA_FAULT_EVENTS_SQL.replace('\n    AND f.custom_id = ANY($4::text[])', '')).toBe(
+      expect([...new Set(placeholders)].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+      expect(AREA_FAULT_EVENTS_SQL).toContain('AND f.custom_id = ANY($5::text[])');
+      expect(AREA_FAULT_EVENTS_SQL.replace('\n    AND f.custom_id = ANY($5::text[])', '')).toBe(
         HISTORICAL_FAULT_EVENTS_SQL,
       );
     });

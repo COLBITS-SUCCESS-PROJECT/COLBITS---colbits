@@ -13,17 +13,19 @@ import { ChatAnswer } from './ChatAnswer'
 import { ChatBubble } from './ChatBubble'
 
 /**
- * FE-C07 (SPEC-CHAT §13.4): the starting questions, half Falcon and half SMAC. They are questions for the backend, which understands Spanish only,
- * so they are not translated (the interface around them is).
+ * FE-C07 (SPEC-CHAT §13.4): the starting questions, half Falcon and half SMAC. The backend understands
+ * Spanish only, so the question sent is always the Spanish one; the chip shows it in the user's language.
  */
-export const STARTER_QUESTIONS = [
-  '¿Cuántos Falcons hay en mi red?',
-  '¿Cuántos SMAC hay en mi red?',
-  '¿Qué dispositivos están inactivos?',
-  '¿Qué fallas hubo hoy?',
-  '¿Qué transformadores tuvieron sobrecarga hoy?',
-  '¿Qué alarmas de fase hubo hoy?',
+const STARTERS = [
+  { key: 'falcons', question: '¿Cuántos Falcons hay en mi red?' },
+  { key: 'smacs', question: '¿Cuántos SMAC hay en mi red?' },
+  { key: 'inactive', question: '¿Qué dispositivos están inactivos?' },
+  { key: 'faults', question: '¿Qué fallas hubo hoy?' },
+  { key: 'overload', question: '¿Qué transformadores tuvieron sobrecarga hoy?' },
+  { key: 'phaseAlarms', question: '¿Qué alarmas de fase hubo hoy?' },
 ] as const
+
+export const STARTER_QUESTIONS = STARTERS.map(({ question }) => question)
 
 type ChatMessage =
   | { id: number; kind: 'question'; text: string }
@@ -48,11 +50,14 @@ function SuggestionChips({
   disabled,
   label,
   onPick,
+  textOf = (question) => question,
 }: Readonly<{
   questions: readonly string[]
   disabled: boolean
   label: string
   onPick: (question: string) => void
+  /** Text shown on the chip, when it differs from the question that is sent. */
+  textOf?: (question: string) => string
 }>) {
   if (questions.length === 0) return null
   return (
@@ -65,7 +70,7 @@ function SuggestionChips({
             onClick={() => onPick(question)}
             className="rounded-full border border-border-strong bg-bg-surface px-3 py-1 text-left text-xs text-action-link enabled:hover:bg-bg-surface-alt disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-border-focus"
           >
-            {question}
+            {textOf(question)}
           </button>
         </li>
       ))}
@@ -161,6 +166,9 @@ export function ChatbotWindow({ open, onClose, anchor }: Readonly<ChatbotWindowP
               disabled={pending}
               label={t('suggestions')}
               onPick={send}
+              textOf={(question) =>
+                t(`starters.${STARTERS.find((starter) => starter.question === question)!.key}`)
+              }
             />
           )}
           {messages.map((message) => {

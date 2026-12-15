@@ -6,6 +6,10 @@
     "search": "Buscar usuario por nombre o correo",
     "searchPlaceholder": "Buscar por nombre o correo…",
     "statusFilter": "Estado",
+    "filters": "Filtros",
+    "filtersSelected": "Filtros ({{count}})",
+    "showFilters": "Mostrar filtros de usuarios",
+    "hideFilters": "Ocultar filtros de usuarios",
     "empty": "Todavía no hay usuarios de consulta.",
     "noResults": "Ningún usuario coincide con la búsqueda."
   },

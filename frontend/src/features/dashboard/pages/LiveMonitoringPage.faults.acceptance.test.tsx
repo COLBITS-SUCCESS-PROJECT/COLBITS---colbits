@@ -44,11 +44,11 @@ function openMapAs(token: string) {
   return within(screen.getByRole('complementary', { name: 'Gestión de fallas' }))
 }
 
-/** The fault card of `nodeId` on `branch` (a node can have one fault per fuse set, F-50). */
+/** The fault card of `nodeId` on `branch` (a node can have one fault per fuse set, F-50): the branch is in its name. */
 async function faultCard(panel: ReturnType<typeof openMapAs>, nodeId: string, branch: string) {
-  const cards = await panel.findAllByRole('article', { name: `Apertura de fusible · ${nodeId}` })
-  const card = cards.find((item) => within(item).queryByText(`Ramal ${branch}`))
-  if (!card) throw new Error(`no fault card for ${nodeId}, branch ${branch}`)
+  const card = await panel.findByRole('article', {
+    name: `Apertura de fusible · ${nodeId} · Ramal ${branch}`,
+  })
   return within(card)
 }
 
