@@ -11,13 +11,16 @@ import { DataSource } from 'typeorm';
 //   circuit 2 · node 2: fuse set C (fuse 2R)
 // Faults (FUSE_OPENING 131420): A: R 10:00–10:20 + S 10:02–10:30 (one fault, R+S, 30 min);
 //   B: T 14:00–14:10 (10 min); C: R 08:00–08:45 (45 min).
-// Records, hours after the start (Falcon threshold 9 h, SMAC 3 h) and expected missing time:
-//   A-R  −2 (old hardware), 10, 18     → 3 h  (pre-window record covers to 7 h; next at 10 h)
-//   A-S   4, 12, 20                    → 4 h  (no record before the window)
-//   B-T   0, 2                         → 13 h (silent from 2 + 9 = 11 h to the end)
-//   T1    vc 0, vc 6, pw 8, pf 10, vc 22 → 12 h (gaps 6→3 h and 12→9 h; three SMAC tables)
-//   2R    0, 8, 16, 24, 30 (after the end) → 0 h
-//   B-R   not installed (current_hw_id NULL): never counted
+// Records, hours after the start (Falcon threshold 9 h, SMAC 3 h) and expected missing time
+// (DEC-EXP §1: no device has a record before from − threshold, so each one counts from its first
+// record, or from the start when that record is before it):
+//   A-R  −2 (old hardware), 10, 18     → 3 h of 24 (pre-window record covers to 7 h; next at 10 h)
+//   A-S   4, 12, 20                    → 0 h of 20 (counts from its first record at 4 h)
+//   B-T   0, 2                         → 13 h of 24 (silent from 2 + 9 = 11 h to the end)
+//   T1    vc 0, vc 6, pw 8, pf 10, vc 22 → 12 h of 24 (gaps 6→3 h and 12→9 h; three SMAC tables)
+//   2R    0, 8, 16, 24, 30 (after the end) → 0 h of 24
+//   B-R   removed (current_hw_id NULL) and without records: never counted
+// Node 1, Falcon: 16 h missing of 68 h → 76.5 %; SMAC: 12 h of 24 h → 50 %.
 
 export const PASSWORD = randomBytes(18).toString('base64url');
 const PREFIX = 'HRPE2E';

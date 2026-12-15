@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate';
 import type { LongestFaultDto } from '../dto/fault-indicators.dto';
 import {
-  DATA_COVERAGE_DEFINITION,
+  dataCoverageDefinition,
   type HistoryReport,
   type HistoryReportMetadata,
   REPORT_ROW_DEFINITION,
@@ -40,12 +40,19 @@ const METADATA: HistoryReportMetadata = {
   grouping_window_minutes: 5,
   minimum_duration_filter: { active: false, threshold_minutes: 1 },
   data_coverage: {
-    percent: 66.7,
-    devices: 4,
-    window_seconds: 86_400,
-    missing_seconds: 115_200,
-    definition: DATA_COVERAGE_DEFINITION,
-    provisional: true,
+    falcon: {
+      percent: 66.7,
+      devices: 3,
+      expected_seconds: 3 * 86_400,
+      missing_seconds: 86_400,
+    },
+    smac: {
+      percent: 87.5,
+      devices: 1,
+      expected_seconds: 86_400,
+      missing_seconds: 10_800,
+    },
+    definition: dataCoverageDefinition(9, 3),
   },
   row_definition: { text: REPORT_ROW_DEFINITION },
   scope_note: REPORT_SCOPE_NOTE,
@@ -255,16 +262,19 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
       ['Periodo hasta (America/Bogota)', '2025-04-02 00:00:00'],
       ['Filtro de alcance', 'Circuito: CTO 1 (3)'],
       ['Ventana de agrupación de fallas (minutos)', 5],
-      ['Cobertura de datos (%)', 66.7],
-      ['Dispositivos de la cobertura de datos', 4],
-      ['Definición de cobertura de datos (provisional)', DATA_COVERAGE_DEFINITION],
+      ['Cobertura de datos Falcon (%)', 66.7],
+      ['Dispositivos Falcon de la cobertura', 3],
+      ['Cobertura de datos SMAC (%)', 87.5],
+      ['Dispositivos SMAC de la cobertura', 1],
+      ['Definición de cobertura de datos', dataCoverageDefinition(9, 3)],
       ['Definición de fila', REPORT_ROW_DEFINITION],
       ['Alcance', REPORT_SCOPE_NOTE],
       ['Total de fallas', 2],
       ['Duración promedio (segundos)', 1200],
       ['Duración máxima (segundos)', 1800],
     ]);
-    expect(DATA_COVERAGE_DEFINITION).toMatch(/^Provisional:/);
+    expect(dataCoverageDefinition(9, 3)).not.toMatch(/provisional/i);
+    expect(dataCoverageDefinition(9, 3)).toContain('Falcon 9 h, SMAC 3 h');
     expect(REPORT_ROW_DEFINITION).not.toMatch(/provisional/i);
   });
 
@@ -294,10 +304,15 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
   it('shows N/D for missing coverage and durations', () => {
     const rows = summaryRows(
       report([], {
-        data_coverage: { ...METADATA.data_coverage, percent: null, devices: 0 },
+        data_coverage: {
+          ...METADATA.data_coverage,
+          falcon: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+          smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+        },
       }),
     );
-    expect(rows).toContainEqual(['Cobertura de datos (%)', 'N/D']);
+    expect(rows).toContainEqual(['Cobertura de datos Falcon (%)', 'N/D']);
+    expect(rows).toContainEqual(['Cobertura de datos SMAC (%)', 'N/D']);
     expect(rows).toContainEqual(['Duración promedio (segundos)', 'N/D']);
     expect(rows).toContainEqual(['Duración máxima (segundos)', 'N/D']);
     expect(rows).toContainEqual(['Total de fallas', 0]);
@@ -390,7 +405,8 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
     expect(csv.endsWith('\r\n')).toBe(true);
     expect(csv.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
     expect(csv).toContain('\r\n"Solicitado por","Ana María Pérez"\r\n');
-    expect(csv).toContain('\r\n"Cobertura de datos (%)",66.7\r\n');
+    expect(csv).toContain('\r\n"Cobertura de datos Falcon (%)",66.7\r\n"Dispositivos Falcon de la cobertura",3\r\n' +
+        '"Cobertura de datos SMAC (%)",87.5\r\n');
     expect(csv).toContain('\r\n"Total de fallas",2\r\n');
     expect(csv).toContain(
       '\r\n"5:2025-04-01T15:00:00.000Z",2,"S/E NORTE 2",3,"CTO 1","0000200001",5,,"Bifásica","R+S","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:30:00",1800\r\n',

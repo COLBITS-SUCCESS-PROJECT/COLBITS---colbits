@@ -64,10 +64,11 @@ const EXPORT_DESCRIPTION =
   'node_id is accepted (400 otherwise); an unknown element and one outside the scope give the same 404. ' +
   'The range from to to may not exceed 366 days (the GET /history limit; 400 otherwise): 366 inclusive Bogotá days ' +
   'from 00:00:00 to 23:59:59.999 are accepted. Without from, the period is the 30 days before to. ' +
-  'Data coverage, provisional definition pending Product Owner confirmation: the share of device-time with data in the ' +
-  'period up to the report time, over the authorized installed devices (fuses and transformers with a device ' +
-  'assigned); each record covers its device inactivity threshold after it (FALCON_INACTIVITY_HOURS, ' +
-  'SMAC_INACTIVITY_HOURS); n/a without devices or before the period starts. ' +
+  'Data coverage (confirmed by Colbits, DEC-EXP §1), one value for Falcon and one for SMAC: the share of the ' +
+  'expected device time with data, from the period start up to its end or the report time; each record covers its ' +
+  'device inactivity threshold after it (FALCON_INACTIVITY_HOURS, SMAC_INACTIVITY_HOURS). Each device counts from ' +
+  'its first record when it has none before the period, from its registration when it never reported, and a ' +
+  'removed one up to its last record plus the threshold; n/a without devices or before the period starts. ' +
   'Rows (confirmed by Colbits, DEC-EXP §2): grouped faults overlapping the period, also the ones that started before ' +
   'it, with a "started before the period" column (Sí/No). A fault still open is measured up to the generation time, ' +
   'so two exports of the same period made at different times can differ in the open faults. Responses are not cached ' +
@@ -77,7 +78,7 @@ const PDF_DESCRIPTION =
   'Downloads the historical fault report of the period and scope element as a PDF, generated on the server from the ' +
   'same report data as the CSV and XLSX exports and the same query parameters as GET /faults/indicators (F-77). ' +
   'Contents: the report header of the exports (F-78: requested by, generated at, period, scope filter, fault ' +
-  'grouping window, the minimum-duration threshold only when the filter is active, data coverage and the provisional ' +
+  'grouping window, the minimum-duration threshold only when the filter is active, data coverage (Falcon and SMAC) and the ' +
   'definitions); the fault indicators (total faults, average and maximum duration, faults by substation and by ' +
   'circuit, the 5 nodes with most faults and the 5 longest faults, each with its total count); and the charts of ' +
   'Historical Analysis (fault trend per day, or per week above 62 days, with loss-of-voltage alarms, and the phase ' +
@@ -90,8 +91,8 @@ const PDF_DESCRIPTION =
   'screen. Only data inside the user scope is included (F-10, F-80); a device-level assignment restricts faults, ' +
   'alarms and coverage to the authorized devices. At most one scope filter (400 otherwise); an unknown element and ' +
   'one outside the scope give the same 404; the range may not exceed 366 days (400). Times are America/Bogota. ' +
-  'A past period gives the same content on every export except the generation time (F-79). Text is never cut: long ' +
-  'values wrap. Labels are in English. Names in Latin, Greek and Cyrillic scripts print as stored (an embedded ' +
+  'Open faults are measured up to the generation time, so two exports of the same period can differ. Text is never ' +
+  'cut: long values wrap. Labels are in Spanish. Names in Latin, Greek and Cyrillic scripts print as stored (an embedded ' +
   'DejaVu Sans font covers what Windows-1252 does not); CJK, Indic, Thai, right-to-left scripts and most emoji ' +
   'print as "?". ' +
   'Responses are not cached (Cache-Control: no-store); errors are JSON.';

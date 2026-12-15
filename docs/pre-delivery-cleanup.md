@@ -37,11 +37,11 @@ Nothing here adds a feature: it removes leftovers, records decisions and brings 
 
 | ID | Question | Blocks |
 |---|---|---|
-| W1 | What one exported **row** is, and what **data coverage** (*cobertura*) measures in the reports | Commit of the Spanish export work (11 backend files under `backend/src/faults/report/`, uncommitted on purpose) and task A1 |
+| W1 (answered 2026-12-15) | What one exported **row** is, and what **data coverage** (*cobertura*) measures in the reports | Answered: [DEC-EXP](decisions/definiciones-reporte-exportacion.md). Still open there: P-1, whether `created_at` of `fuses` / `trafos` is the registration date in Colbits and not a migration date |
 
 ## 3. Tasks
 
-### A. When the client answers W1
+### A. When the client answers W1 — done 2026-12-15 (DEC-EXP C-1 to C-6)
 
 | ID | Task | Files |
 |---|---|---|

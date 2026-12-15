@@ -15,7 +15,7 @@ import { ActiveFaultsService } from './active-faults.service';
 import { FaultIndicatorsService } from './fault-indicators.service';
 import { FaultsController } from './faults.controller';
 import {
-  DATA_COVERAGE_DEFINITION,
+  dataCoverageDefinition,
   type HistoryReport,
   HistoryReportService,
   REPORT_ROW_DEFINITION,
@@ -39,12 +39,9 @@ const REPORT: HistoryReport = {
     grouping_window_minutes: 5,
     minimum_duration_filter: { active: false, threshold_minutes: 1 },
     data_coverage: {
-      percent: null,
-      devices: 0,
-      window_seconds: 0,
-      missing_seconds: 0,
-      definition: DATA_COVERAGE_DEFINITION,
-      provisional: true,
+      falcon: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+      smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+      definition: dataCoverageDefinition(9, 3),
     },
     row_definition: { text: REPORT_ROW_DEFINITION },
     scope_note: REPORT_SCOPE_NOTE,

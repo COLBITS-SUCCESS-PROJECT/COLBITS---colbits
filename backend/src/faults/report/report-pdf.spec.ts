@@ -65,12 +65,19 @@ function data(
         threshold_minutes: 2.5,
       },
       data_coverage: {
-        percent: 87.5,
-        devices: 4,
-        window_seconds: 172_800,
-        missing_seconds: 21_600,
-        definition: 'Provisional coverage definition.',
-        provisional: true,
+        falcon: {
+          percent: 87.5,
+          devices: 3,
+          expected_seconds: 172_800,
+          missing_seconds: 21_600,
+        },
+        smac: {
+          percent: 75,
+          devices: 1,
+          expected_seconds: 86_400,
+          missing_seconds: 21_600,
+        },
+        definition: 'Coverage definition.',
       },
       row_definition: { text: 'Row definition.' },
       scope_note:
@@ -157,8 +164,8 @@ function empty(): PdfReportData {
       filter: null,
       data_coverage: {
         ...base.metadata.data_coverage,
-        percent: null,
-        devices: 0,
+        falcon: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
+        smac: { percent: null, devices: 0, expected_seconds: 0, missing_seconds: 0 },
       },
     },
     indicators: {

@@ -157,14 +157,16 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
         '"Periodo hasta (America/Bogota)","2025-04-01 23:59:59"',
         '"Filtro de alcance","Todos los elementos autorizados"',
         `"Ventana de agrupación de fallas (minutos)",${started?.app.get(FaultsService).getGroupingWindowMinutes()}`,
-        '"Cobertura de datos (%)",66.7',
-        '"Dispositivos de la cobertura de datos",4',
+        '"Cobertura de datos Falcon (%)",76.5',
+        '"Dispositivos Falcon de la cobertura",3',
+        '"Cobertura de datos SMAC (%)",50',
+        '"Dispositivos SMAC de la cobertura",1',
         '"Total de fallas",2',
         '"Duración promedio (segundos)",1200',
         '"Duración máxima (segundos)",1800',
       ]),
     );
-    expect(lines.some((line) => line.startsWith('"Definición de cobertura de datos (provisional)","Provisional:'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('"Definición de cobertura de datos","Porcentaje del tiempo con datos'))).toBe(true);
     expect(lines.some((line) => line.startsWith('"Definición de fila","Una fila por falla'))).toBe(true);
     expect(lines.some((line) => line.startsWith('"Filtro de duración mínima'))).toBe(false);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
@@ -197,8 +199,10 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
     expect(lines).toEqual(
       expect.arrayContaining([
         '"Total de fallas",1',
-        '"Cobertura de datos (%)",87.5',
-        '"Dispositivos de la cobertura de datos",1',
+        '"Cobertura de datos Falcon (%)",87.5',
+        '"Dispositivos Falcon de la cobertura",1',
+        '"Cobertura de datos SMAC (%)","N/D"',
+        '"Dispositivos SMAC de la cobertura",0',
       ]),
     );
     expect(faultLines(lines)).toEqual([FAULT_A_R_ONLY]);
@@ -248,7 +252,11 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
   it('gives an empty scope a complete file without faults and N/D coverage', async () => {
     const lines = await csvOf('noScope');
     expect(lines).toEqual(
-      expect.arrayContaining(['"Total de fallas",0', '"Cobertura de datos (%)","N/D"']),
+      expect.arrayContaining([
+        '"Total de fallas",0',
+        '"Cobertura de datos Falcon (%)","N/D"',
+        '"Cobertura de datos SMAC (%)","N/D"',
+      ]),
     );
     expect(faultLines(lines)).toEqual([]);
   });

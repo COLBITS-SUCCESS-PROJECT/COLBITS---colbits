@@ -142,9 +142,11 @@ export function metadataRows(
     ]);
   }
   rows.push(
-    ['Cobertura de datos (%)', coverage.percent ?? NOT_AVAILABLE],
-    ['Dispositivos de la cobertura de datos', coverage.devices],
-    ['Definición de cobertura de datos (provisional)', coverage.definition],
+    ['Cobertura de datos Falcon (%)', coverage.falcon.percent ?? NOT_AVAILABLE],
+    ['Dispositivos Falcon de la cobertura', coverage.falcon.devices],
+    ['Cobertura de datos SMAC (%)', coverage.smac.percent ?? NOT_AVAILABLE],
+    ['Dispositivos SMAC de la cobertura', coverage.smac.devices],
+    ['Definición de cobertura de datos', coverage.definition],
     ['Definición de fila', metadata.row_definition.text],
     ['Alcance', metadata.scope_note],
   );

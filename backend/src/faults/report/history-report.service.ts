@@ -44,13 +44,23 @@ const HOUR_MS = 3_600_000;
 const DEFAULT_FALCON_INACTIVITY_HOURS = 9;
 const DEFAULT_SMAC_INACTIVITY_HOURS = 3;
 
-/** PROVISIONAL (pending PO confirmation): what data_coverage measures. See data-coverage.ts. */
-export const DATA_COVERAGE_DEFINITION =
-  'Provisional: proporción del tiempo-dispositivo con datos en el periodo hasta la hora del ' +
-  'reporte, sobre los dispositivos autorizados instalados actualmente (fusibles y transformadores ' +
-  'con un dispositivo asignado). Cada registro cubre el umbral de inactividad de su dispositivo ' +
-  'a partir de él (Falcon FALCON_INACTIVITY_HOURS, SMAC SMAC_INACTIVITY_HOURS); el resto del ' +
-  'periodo son datos faltantes. N/D cuando no hay dispositivos o el periodo no ha comenzado.';
+/**
+ * What data_coverage measures (DEC-EXP §1, confirmed by Colbits on 2026-12-15), with the configured
+ * inactivity thresholds in hours. See data-coverage.ts.
+ */
+export function dataCoverageDefinition(
+  falconHours: number,
+  smacHours: number,
+): string {
+  return (
+    'Porcentaje del tiempo con datos de los dispositivos del alcance, por separado para Falcon y ' +
+    'SMAC, desde el inicio del periodo hasta su fin o la hora del reporte, lo que ocurra primero. ' +
+    'Un registro cuenta como dato presente hasta que se supera el umbral de inactividad del ' +
+    `dispositivo (Falcon ${falconHours} h, SMAC ${smacHours} h). Cada dispositivo cuenta desde ` +
+    'que empieza a reportar (o desde su alta si nunca ha reportado) y, si fue retirado, hasta su ' +
+    'último registro más el umbral. N/D cuando no hay dispositivos o el periodo no ha comenzado.'
+  );
+}
 
 /** What one exported row is (DEC-EXP §2, confirmed by Colbits on 2026-12-15). */
 export const REPORT_ROW_DEFINITION =
@@ -70,7 +80,6 @@ export interface ReportFilterMetadata extends ReportFilter {
 
 export interface ReportDataCoverage extends DataCoverage {
   definition: string;
-  provisional: true;
 }
 
 export interface HistoryReportMetadata {
@@ -142,7 +151,17 @@ export class HistoryReportService {
     );
 
     const end = query.to.getTime() < now.getTime() ? query.to : now;
-    const coverage = await this.coverage(area, transformerArea, query.from, end);
+    const thresholdHours = {
+      falcon: this.hours('FALCON_INACTIVITY_HOURS', DEFAULT_FALCON_INACTIVITY_HOURS),
+      smac: this.hours('SMAC_INACTIVITY_HOURS', DEFAULT_SMAC_INACTIVITY_HOURS),
+    };
+    const coverage = await this.coverage(
+      area,
+      transformerArea,
+      { falcon: thresholdHours.falcon * HOUR_MS, smac: thresholdHours.smac * HOUR_MS },
+      query.from,
+      end,
+    );
 
     return {
       metadata: {
@@ -158,8 +177,10 @@ export class HistoryReportService {
         },
         data_coverage: {
           ...coverage,
-          definition: DATA_COVERAGE_DEFINITION,
-          provisional: true,
+          definition: dataCoverageDefinition(
+            thresholdHours.falcon,
+            thresholdHours.smac,
+          ),
         },
         row_definition: { text: REPORT_ROW_DEFINITION },
         scope_note: REPORT_SCOPE_NOTE,
@@ -209,24 +230,16 @@ export class HistoryReportService {
   }
 
   /**
-   * Installed devices of the area (coverage assumption: current_hw_id set) and their records.
+   * The fuses and transformers of the area, installed or not, and their records (DEC-EXP §1).
    * The two areas share their nodes (both come from resolveNodes for the same selection).
    */
   private async coverage(
     area: HistoryArea,
     transformerArea: TransformerHistoryArea,
+    thresholds: CoverageThresholdsMs,
     from: Date,
     end: Date,
   ): Promise<DataCoverage> {
-    const thresholds: CoverageThresholdsMs = {
-      falcon:
-        this.hours('FALCON_INACTIVITY_HOURS', DEFAULT_FALCON_INACTIVITY_HOURS) *
-        HOUR_MS,
-      smac:
-        this.hours('SMAC_INACTIVITY_HOURS', DEFAULT_SMAC_INACTIVITY_HOURS) *
-        HOUR_MS,
-    };
-
     const deviceRows: CoverageDeviceRow[] =
       area.nodes.length === 0
         ? []
@@ -236,6 +249,9 @@ export class HistoryReportService {
             transformerArea.transformers === null
               ? null
               : [...transformerArea.transformers],
+            from.toISOString(),
+            thresholds.falcon / 1000,
+            thresholds.smac / 1000,
           ]);
 
     if (deviceRows.length === 0 || end.getTime() <= from.getTime()) {
@@ -293,6 +309,9 @@ function toDevices(
     return {
       kind: device.kind,
       customId: device.custom_id,
+      installed: device.installed,
+      createdAt: new Date(device.created_at),
+      hasEarlierRecord: device.has_earlier_record,
       records:
         row === undefined
           ? undefined
