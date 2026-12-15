@@ -25,6 +25,8 @@
     "preparePreview": "Preparar vista previa del PDF",
     "openPreview": "Abrir vista previa en otra pestaña",
     "previewError": "No se pudo preparar la vista previa. Intenta de nuevo.",
+    "openPreviewDevice": "Abrir vista previa del PDF",
+    "previewDeviceHint": "Este dispositivo no muestra PDF dentro de la página: se abrirá con su visor de PDF.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparando {{format}}…",
     "unavailable": "Algunos formatos de reporte no están disponibles por ahora.",
@@ -57,7 +59,11 @@
     "allCircuits": "Todos los circuitos",
     "allNodes": "Todos los nodos",
     "scopeError": "No se pudo cargar tu alcance de red. Se muestra toda la información a la que tienes acceso.",
-    "minDuration": "Filtro de duración mínima"
+    "minDuration": "Filtro de duración mínima",
+    "summary_one": "{{period}} · {{count}} filtro",
+    "summary_other": "{{period}} · {{count}} filtros",
+    "show": "Mostrar filtros de periodo y alcance",
+    "hide": "Ocultar filtros de periodo y alcance"
   },
   "trend": {
     "title": "Tendencia de fallas en el tiempo",

@@ -6,6 +6,10 @@
     "search": "Search user by name or email",
     "searchPlaceholder": "Search by name or email…",
     "statusFilter": "Status",
+    "filters": "Filters",
+    "filtersSelected": "Filters ({{count}})",
+    "showFilters": "Show user filters",
+    "hideFilters": "Hide user filters",
     "empty": "There are no consultation users yet.",
     "noResults": "No user matches the search."
   },

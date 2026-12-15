@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button, Icon } from '@/design-system/atoms'
+import { cn } from '@/utils/cn'
 import { downloadReport, reportFormats, reportPath, type ReportFormat } from '../api/reports.api'
 import type { DateRange, ScopeFilter } from '../model/history.types'
 import { HistoryPdfPreview } from './HistoryPdfPreview'
@@ -74,6 +75,7 @@ export function HistoryDownloads({
               iconLeft="download"
               isLoading={pending === format}
               disabled={!range || !reportPath(format) || pending !== null}
+              className={cn(cards && 'col-span-2 w-full md:w-auto')}
               onClick={() => void download(format)}
               label={
                 pending === format
@@ -88,19 +90,21 @@ export function HistoryDownloads({
           return (
             <article
               key={format}
-              className="flex min-w-0 flex-col items-start gap-3 rounded-xl border border-border-default bg-bg-surface p-5"
+              // Phones: a compact row (icon beside the name) instead of a tall card.
+              className="grid min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 rounded-xl border border-border-default bg-bg-surface p-4 md:flex md:flex-col md:items-start md:gap-3 md:p-5"
             >
               <span
-                className={
+                className={cn(
+                  'row-span-2 rounded-lg p-2.5 md:p-3',
                   format === 'pdf'
-                    ? 'rounded-lg bg-feedback-danger-bg p-3 text-action-primary'
-                    : 'rounded-lg bg-bg-surface-alt p-3 text-action-link'
-                }
+                    ? 'bg-feedback-danger-bg text-action-primary'
+                    : 'bg-bg-surface-alt text-action-link'
+                )}
               >
                 <Icon name="file" size="xl" />
               </span>
               <h3 className="font-bold text-text-heading">{name}</h3>
-              <p className="mb-auto text-sm text-text-secondary">
+              <p className="text-sm text-text-secondary md:mb-auto">
                 {t('reportView.description.' + format)}
               </p>
               {action}

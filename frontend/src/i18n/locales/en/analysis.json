@@ -24,6 +24,8 @@
     "title": "Download selected history",
     "preparePreview": "Prepare PDF preview",
     "openPreview": "Open preview in a new tab",
+    "openPreviewDevice": "Open PDF preview",
+    "previewDeviceHint": "This device cannot show a PDF inside the page: it opens in its PDF viewer.",
     "previewError": "The preview could not be prepared. Try again.",
     "formats": { "xlsx": "XLSX", "csv": "CSV", "pdf": "PDF" },
     "pending": "Preparing {{format}}…",
@@ -57,7 +59,11 @@
     "allCircuits": "All circuits",
     "allNodes": "All nodes",
     "scopeError": "Your network scope could not be loaded. Showing all the data you have access to.",
-    "minDuration": "Minimum duration filter"
+    "minDuration": "Minimum duration filter",
+    "summary_one": "{{period}} · {{count}} filter",
+    "summary_other": "{{period}} · {{count}} filters",
+    "show": "Show period and scope filters",
+    "hide": "Hide period and scope filters"
   },
   "trend": {
     "title": "Fault trend over time",

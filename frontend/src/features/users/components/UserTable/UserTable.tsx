@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/design-system/atoms'
-import { SearchField, Select } from '@/design-system/molecules'
+import { FilterDisclosure, SearchField, Select } from '@/design-system/molecules'
 import { INITIAL_USER_FILTERS, USER_STATUS_FILTERS } from '../../model/users.constants'
 import { filterUsers } from '../../model/userFilters'
 import type { ManagedUser, UserFilters, UserStatusFilter } from '../../model/users.types'
@@ -40,23 +40,35 @@ export function UserTable({ users, onCreate, onEdit, onToggleStatus }: UserTable
         {onCreate && <Button label={t('table.newUser')} iconLeft="plus" onClick={onCreate} />}
       </header>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end md:self-center">
+      {/* Phones: the search stays in sight and the status filter folds beside it. */}
+      <div className="flex flex-wrap items-end gap-3 md:flex-nowrap md:self-center">
         <SearchField
           label={t('table.search')}
           placeholder={t('table.searchPlaceholder')}
           value={filters.search}
           onChange={(event) => setFilters({ ...filters, search: event.target.value })}
-          className="sm:w-80"
+          className="flex-1 md:w-80 md:flex-none"
         />
-        <Select
-          label={t('table.statusFilter')}
-          options={statusOptions}
-          value={filters.status}
-          onChange={(event) =>
-            setFilters({ ...filters, status: event.target.value as UserStatusFilter })
+        <FilterDisclosure
+          summary={
+            filters.status === INITIAL_USER_FILTERS.status
+              ? t('table.filters')
+              : t('table.filtersSelected', { count: 1 })
           }
-          className="sm:w-50"
-        />
+          showLabel={t('table.showFilters')}
+          hideLabel={t('table.hideFilters')}
+          buttonClassName="shrink-0"
+          className="w-full md:w-50"
+        >
+          <Select
+            label={t('table.statusFilter')}
+            options={statusOptions}
+            value={filters.status}
+            onChange={(event) =>
+              setFilters({ ...filters, status: event.target.value as UserStatusFilter })
+            }
+          />
+        </FilterDisclosure>
       </div>
 
       {visibleUsers.length > 0 ? (

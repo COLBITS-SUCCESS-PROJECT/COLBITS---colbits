@@ -2,6 +2,7 @@
 export { Banner, type BannerKind, type BannerProps } from './Banner'
 export { CounterCard, type CounterCardProps, type CounterCardTone } from './CounterCard'
 export { DataField, type DataFieldProps } from './DataField'
+export { FilterDisclosure, type FilterDisclosureProps } from './FilterDisclosure'
 export { FormField, type FormFieldProps } from './FormField'
 export {
   LanguageSwitch,

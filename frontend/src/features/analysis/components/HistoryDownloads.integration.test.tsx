@@ -131,6 +131,38 @@ describe('HistoryDownloads', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview')
   })
 
+  it('hands the PDF preview to the device viewer when the browser cannot show it inline', async () => {
+    Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
+    // Chrome on Android has no built-in PDF viewer.
+    Object.defineProperty(navigator, 'pdfViewerEnabled', { value: false, configurable: true })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () => new Response('%PDF-1.7', { headers: { 'Content-Type': 'application/pdf' } })
+      )
+    )
+    vi.stubGlobal(
+      'URL',
+      Object.assign(class extends URL {}, {
+        createObjectURL: vi.fn(() => 'blob:preview'),
+        revokeObjectURL: vi.fn(),
+      })
+    )
+    try {
+      const { unmount } = render(
+        <HistoryDownloads cards range={range} scope={scope} minDurationFilter />
+      )
+      await userEvent.click(screen.getByRole('button', { name: 'Preparar vista previa del PDF' }))
+      const open = await screen.findByRole('link', { name: 'Abrir vista previa del PDF' })
+      expect(open).toHaveAttribute('href', 'blob:preview')
+      expect(open).toHaveAttribute('download', 'colbits-2026-12-01-2026-12-03.pdf')
+      expect(document.querySelector('iframe')).toBeNull()
+      unmount()
+    } finally {
+      Reflect.deleteProperty(navigator, 'pdfViewerEnabled')
+    }
+  })
+
   it('rejects content mislabeled as PDF and allows a retry', async () => {
     Object.assign(ENV.HISTORY_REPORT_PATHS, { pdf: '/simulated/export' })
     vi.stubGlobal(
