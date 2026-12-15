@@ -35,12 +35,12 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const FRONTEND_PATH = /^\/[a-zA-Z0-9_/-]+$/;
 
 const CIRCUIT_1_COLUMNS = `1,"S/E NORTE 1",${CIRCUIT_1},"HRPE2E circuit 1","${NODE_1}"`;
-const FAULT_A = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Bifásica","R+S","Resuelta","2025-04-01 10:00:00","2025-04-01 10:30:00",1800`;
-const FAULT_A_R_ONLY = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Monofásica","R","Resuelta","2025-04-01 10:00:00","2025-04-01 10:20:00",1200`;
-const FAULT_B = `"${SET_B}:2025-04-01T19:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_B},"B","Monofásica","T","Resuelta","2025-04-01 14:00:00","2025-04-01 14:10:00",600`;
+const FAULT_A = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Bifásica","R+S","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:30:00",1800`;
+const FAULT_A_R_ONLY = `"${SET_A}:2025-04-01T15:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_A},"A","Monofásica","R","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:20:00",1200`;
+const FAULT_B = `"${SET_B}:2025-04-01T19:00:00.000Z",${CIRCUIT_1_COLUMNS},${SET_B},"B","Monofásica","T","Resuelta","2025-04-01 14:00:00","No","2025-04-01 14:10:00",600`;
 const FAULT_HEADER =
   '"ID de falla","ID de subestación","Subestación","ID de circuito","Circuito","Nodo","ID de juego de fusibles","Ramal",' +
-  '"Clasificación","Fases","Estado","Inicio (America/Bogota)","Fin (America/Bogota)","Duración (segundos)"';
+  '"Clasificación","Fases","Estado","Inicio (America/Bogota)","Inició antes del periodo","Fin (America/Bogota)","Duración (segundos)"';
 
 type UserKey = keyof typeof USERS;
 
@@ -165,7 +165,7 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       ]),
     );
     expect(lines.some((line) => line.startsWith('"Definición de cobertura de datos (provisional)","Provisional:'))).toBe(true);
-    expect(lines.some((line) => line.startsWith('"Definición de fila (provisional)","Provisional:'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('"Definición de fila","Una fila por falla'))).toBe(true);
     expect(lines.some((line) => line.startsWith('"Filtro de duración mínima'))).toBe(false);
     expect(faultLines(lines)).toEqual([FAULT_A, FAULT_B]);
   });
@@ -268,8 +268,8 @@ describe('History exports (SCRUM-327 · GET /faults/indicators/csv|xlsx)', () =>
       `<c r="A2" t="inlineStr"><is><t xml:space="preserve">${SET_A}:2025-04-01T15:00:00.000Z</t></is></c>`,
     );
     expect(faults).toContain(`<c r="D2"><v>${CIRCUIT_1}</v></c>`);
-    expect(faults).toContain('<c r="N2"><v>1800</v></c>');
-    expect(faults).toContain('<c r="N3"><v>600</v></c>');
+    expect(faults).toContain('<c r="O2"><v>1800</v></c>');
+    expect(faults).toContain('<c r="O3"><v>600</v></c>');
     expect(sheets['xl/worksheets/sheet4.xml']).toContain(`<c r="A2"><v>${CIRCUIT_1}</v></c>`);
     expect(sheets['xl/worksheets/sheet4.xml']).toContain('<c r="E2"><v>2</v></c>');
   });

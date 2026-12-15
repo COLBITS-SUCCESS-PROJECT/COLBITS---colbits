@@ -46,7 +46,7 @@ const REPORT: HistoryReport = {
       definition: DATA_COVERAGE_DEFINITION,
       provisional: true,
     },
-    row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
+    row_definition: { text: REPORT_ROW_DEFINITION },
     scope_note: REPORT_SCOPE_NOTE,
   },
   indicators: {

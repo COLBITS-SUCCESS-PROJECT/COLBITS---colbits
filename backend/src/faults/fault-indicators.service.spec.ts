@@ -224,7 +224,50 @@ describe('FaultIndicatorsService (US21 · SCRUM-285 F-68/F-70 & SCRUM-286 F-69)'
     });
   });
 
-  it('computes unresolved OPEN fault duration up to min(to, now)', async () => {
+  it('measures an OPEN fault of a past period up to now, not the period end (DEC-EXP §2)', async () => {
+    // Period Nov 1 00:00 to Nov 10 00:00; the fault opened Nov 9 23:00 and is still open at NOW
+    // (Nov 21 15:00): 12 days 16 h, not the 1 h up to the period end.
+    const rows = faultPair(SET_S1_C1, '2026-11-09T23:00:00.000Z');
+    const { service } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({ to: new Date('2026-11-10T00:00:00.000Z') }),
+      NOW,
+    );
+
+    const expected = (NOW.getTime() - Date.parse('2026-11-09T23:00:00.000Z')) / 1000;
+    expect(result.longest_faults[0]).toMatchObject({
+      state: 'OPEN',
+      ended_at: null,
+      duration_seconds: expected,
+    });
+    expect(result.duration).toEqual({
+      average_seconds: expected,
+      max_seconds: expected,
+    });
+  });
+
+  it('applies the minimum-duration filter to an open fault measured up to now (DEC-EXP §2)', async () => {
+    // Opened 30 s before the period end; up to the period end it would be filtered out (≤ 1 min),
+    // measured up to NOW it lasts days and passes.
+    const rows = faultPair(SET_S1_C1, '2026-11-09T23:59:30.000Z');
+    const { service } = serviceWith(rows);
+
+    const result = await service.getIndicators(
+      UNRESTRICTED,
+      baseQuery({
+        to: new Date('2026-11-10T00:00:00.000Z'),
+        minDurationFilter: true,
+        minDurationMinutes: 1,
+      }),
+      NOW,
+    );
+
+    expect(result.total_faults).toBe(1);
+  });
+
+  it('computes unresolved OPEN fault duration up to now when the period includes now', async () => {
     // Open fault started at 2026-11-21T14:00:00.000Z; NOW is 15:00:00.000Z (3600s), TO is Nov 30
     const rows = faultPair(SET_S1_C1, '2026-11-21T14:00:00.000Z');
     const { service } = serviceWith(rows);

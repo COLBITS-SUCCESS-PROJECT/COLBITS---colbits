@@ -203,7 +203,7 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
         definition: DATA_COVERAGE_DEFINITION,
         provisional: true,
       },
-      row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
+      row_definition: { text: REPORT_ROW_DEFINITION },
       scope_note: expect.stringContaining('alcance del usuario solicitante'),
     });
   });

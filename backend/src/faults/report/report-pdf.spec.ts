@@ -72,10 +72,7 @@ function data(
         definition: 'Provisional coverage definition.',
         provisional: true,
       },
-      row_definition: {
-        text: 'Provisional row definition.',
-        provisional: true,
-      },
+      row_definition: { text: 'Row definition.' },
       scope_note:
         'Only data inside the scope of the requesting user is included.',
     },
@@ -436,7 +433,7 @@ describe('reportPdf (SCRUM-329 · F-77, F-78)', () => {
     expect(text).toContain('R+S Abierta');
     expect(text).toContain('R+S Resuelta');
     expect(text).toContain(
-      '2025-04-01 02:00:00 2025-04-01 03:02:05 1 h 02 min',
+      '2025-04-01 02:00:00 No 2025-04-01 03:02:05 1 h 02 min',
     );
   });
 

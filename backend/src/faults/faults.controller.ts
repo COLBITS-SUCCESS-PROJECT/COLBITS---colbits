@@ -67,9 +67,10 @@ const EXPORT_DESCRIPTION =
   'Data coverage, provisional definition pending Product Owner confirmation: the share of device-time with data in the ' +
   'period up to the report time, over the authorized installed devices (fuses and transformers with a device ' +
   'assigned); each record covers its device inactivity threshold after it (FALCON_INACTIVITY_HOURS, ' +
-  'SMAC_INACTIVITY_HOURS); n/a without devices or before the period starts. The row definition is also provisional. ' +
-  'A past period gives the same content on every export except generated_at (F-79); a period that includes the ' +
-  'current time changes as time passes, because open faults are measured up to now. Responses are not cached ' +
+  'SMAC_INACTIVITY_HOURS); n/a without devices or before the period starts. ' +
+  'Rows (confirmed by Colbits, DEC-EXP §2): grouped faults overlapping the period, also the ones that started before ' +
+  'it, with a "started before the period" column (Sí/No). A fault still open is measured up to the generation time, ' +
+  'so two exports of the same period made at different times can differ in the open faults. Responses are not cached ' +
   '(Cache-Control: no-store); errors are JSON.';
 
 const PDF_DESCRIPTION =

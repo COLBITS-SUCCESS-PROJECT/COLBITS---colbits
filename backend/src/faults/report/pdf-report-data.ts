@@ -40,8 +40,8 @@ export const PDF_RANKING_ROWS = 5;
 
 export const INDICATORS_RULE =
   'Fallas de fusible agrupadas que se superponen con el periodo, ambos extremos incluidos, tras ' +
-  'el filtro de duración mínima cuando está activo. Una falla aún abierta se mide hasta el fin ' +
-  'del periodo o la hora del reporte, lo que ocurra primero.';
+  'el filtro de duración mínima cuando está activo. Una falla aún abierta se mide hasta la hora ' +
+  'de generación del reporte.';
 
 export const CHARTS_RULE =
   'Fallas de fusible agrupadas y alarmas de ausencia de tensión de los fusibles autorizados que ' +

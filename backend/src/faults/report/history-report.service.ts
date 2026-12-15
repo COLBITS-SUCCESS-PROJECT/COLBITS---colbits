@@ -52,11 +52,12 @@ export const DATA_COVERAGE_DEFINITION =
   'a partir de él (Falcon FALCON_INACTIVITY_HOURS, SMAC SMAC_INACTIVITY_HOURS); el resto del ' +
   'periodo son datos faltantes. N/D cuando no hay dispositivos o el periodo no ha comenzado.';
 
-/** PROVISIONAL (pending PO confirmation): what one exported row is. */
+/** What one exported row is (DEC-EXP §2, confirmed by Colbits on 2026-12-15). */
 export const REPORT_ROW_DEFINITION =
-  'Provisional: una fila por falla de fusible agrupada (FAULT_GROUPING_WINDOW_MINUTES) que se ' +
-  'superpone con el periodo, tras el filtro de duración mínima cuando está activo. Una falla aún ' +
-  'abierta se mide hasta el fin del periodo o la hora del reporte, lo que ocurra primero.';
+  'Una fila por falla de fusible agrupada (aperturas de R, S y T del mismo juego de fusibles ' +
+  'dentro de la ventana de agrupación) que se superpone con el periodo, aunque haya iniciado ' +
+  'antes, tras el filtro de duración mínima cuando está activo. Una falla aún abierta se mide ' +
+  'hasta la hora de generación del reporte.';
 
 export const REPORT_SCOPE_NOTE =
   'Solo se incluyen datos dentro del alcance del usuario solicitante, en filas, totales y ' +
@@ -85,7 +86,7 @@ export interface HistoryReportMetadata {
   grouping_window_minutes: number;
   minimum_duration_filter: { active: boolean; threshold_minutes: number };
   data_coverage: ReportDataCoverage;
-  row_definition: { text: string; provisional: true };
+  row_definition: { text: string };
   scope_note: string;
 }
 
@@ -160,7 +161,7 @@ export class HistoryReportService {
           definition: DATA_COVERAGE_DEFINITION,
           provisional: true,
         },
-        row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
+        row_definition: { text: REPORT_ROW_DEFINITION },
         scope_note: REPORT_SCOPE_NOTE,
       },
       indicators,

@@ -10,6 +10,7 @@ import {
   NOT_AVAILABLE,
   REPORT_TITLE,
   STATE_LABELS,
+  startedBeforeLabel,
 } from './report-columns';
 import { cleanText } from './report-text';
 
@@ -645,16 +646,18 @@ export function reportPdf(
   } else {
     pdf.table(
       [
-        { header: 'Inicio (America/Bogota)', width: 0.17 },
-        { header: 'Fin (America/Bogota)', width: 0.17 },
-        { header: 'Duración', width: 0.11 },
-        { header: 'Nodo', width: 0.17 },
-        { header: 'Circuito', width: 0.16 },
+        { header: 'Inicio (America/Bogota)', width: 0.15 },
+        { header: 'Inició antes del periodo', width: 0.09 },
+        { header: 'Fin (America/Bogota)', width: 0.15 },
+        { header: 'Duración', width: 0.1 },
+        { header: 'Nodo', width: 0.15 },
+        { header: 'Circuito', width: 0.14 },
         { header: 'Fases', width: 0.1 },
         { header: 'Estado', width: 0.12 },
       ],
       longest.rows.map((fault) => [
         bogotaDateTime(fault.started_at),
+        startedBeforeLabel(fault, metadata.period.from),
         fault.ended_at === null
           ? 'Sigue abierta'
           : bogotaDateTime(fault.ended_at),

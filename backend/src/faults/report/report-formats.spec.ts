@@ -47,7 +47,7 @@ const METADATA: HistoryReportMetadata = {
     definition: DATA_COVERAGE_DEFINITION,
     provisional: true,
   },
-  row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
+  row_definition: { text: REPORT_ROW_DEFINITION },
   scope_note: REPORT_SCOPE_NOTE,
 };
 
@@ -258,14 +258,14 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
       ['Cobertura de datos (%)', 66.7],
       ['Dispositivos de la cobertura de datos', 4],
       ['Definición de cobertura de datos (provisional)', DATA_COVERAGE_DEFINITION],
-      ['Definición de fila (provisional)', REPORT_ROW_DEFINITION],
+      ['Definición de fila', REPORT_ROW_DEFINITION],
       ['Alcance', REPORT_SCOPE_NOTE],
       ['Total de fallas', 2],
       ['Duración promedio (segundos)', 1200],
       ['Duración máxima (segundos)', 1800],
     ]);
     expect(DATA_COVERAGE_DEFINITION).toMatch(/^Provisional:/);
-    expect(REPORT_ROW_DEFINITION).toMatch(/^Provisional:/);
+    expect(REPORT_ROW_DEFINITION).not.toMatch(/provisional/i);
   });
 
   it('declares the minimum-duration filter active, with its threshold, only when it is active (F-54)', () => {
@@ -318,6 +318,7 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
       'Fases',
       'Estado',
       'Inicio (America/Bogota)',
+      'Inició antes del periodo',
       'Fin (America/Bogota)',
       'Duración (segundos)',
     ]);
@@ -335,6 +336,7 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
         null,
         'Abierta',
         '2025-04-01 08:00:00',
+        'No',
         null,
         600,
       ],
@@ -351,9 +353,25 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
         'R+S',
         'Resuelta',
         '2025-04-01 10:00:00',
+        'No',
         '2025-04-01 10:30:00',
         1800,
       ],
+    ]);
+  });
+
+  it('says whether each fault started before the period (DEC-EXP §2)', () => {
+    // The period starts 2025-04-01 00:00 Bogotá = 05:00 UTC
+    const table = faultTable(
+      report([
+        fault({ id: 'before', started_at: '2025-04-01T04:59:59.999Z' }),
+        fault({ id: 'at-start', started_at: '2025-04-01T05:00:00.000Z' }),
+      ]),
+    );
+    const column = table.headers.indexOf('Inició antes del periodo');
+    expect(table.rows.map((row) => [row[0], row[column]])).toEqual([
+      ['before', 'Sí'],
+      ['at-start', 'No'],
     ]);
   });
 
@@ -375,7 +393,7 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
     expect(csv).toContain('\r\n"Cobertura de datos (%)",66.7\r\n');
     expect(csv).toContain('\r\n"Total de fallas",2\r\n');
     expect(csv).toContain(
-      '\r\n"5:2025-04-01T15:00:00.000Z",2,"S/E NORTE 2",3,"CTO 1","0000200001",5,,"Bifásica","R+S","Resuelta","2025-04-01 10:00:00","2025-04-01 10:30:00",1800\r\n',
+      '\r\n"5:2025-04-01T15:00:00.000Z",2,"S/E NORTE 2",3,"CTO 1","0000200001",5,,"Bifásica","R+S","Resuelta","2025-04-01 10:00:00","No","2025-04-01 10:30:00",1800\r\n',
     );
   });
 
@@ -501,7 +519,7 @@ describe('reportXlsx (SCRUM-327 · F-76, F-78)', () => {
       '<t xml:space="preserve">=HYPERLINK(&quot;http://x&quot;,&quot;click&quot;)</t>',
     );
     expect(sheet).not.toContain('<f>');
-    expect(sheet).toContain('<c r="N3"><v>1800</v></c>');
+    expect(sheet).toContain('<c r="O3"><v>1800</v></c>');
     expect(sheet).toContain('<c r="A1" t="inlineStr" s="1">');
   });
 

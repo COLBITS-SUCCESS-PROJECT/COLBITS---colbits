@@ -18,7 +18,6 @@ import { canonicalPhases, classifyFault } from './fault-classification';
 import {
   faultDurationSeconds,
   filterByMinimumDuration,
-  openFaultReferenceEnd,
   resolveMinimumDurationFilter,
 } from './fault-duration-filter';
 import { FuseEvent, FuseFault, groupFuseFaults } from './fault-grouping';
@@ -202,7 +201,10 @@ export class FaultIndicatorsService {
 
     const fromMs = query.from.getTime();
     const toMs = query.to.getTime();
-    const openReferenceEnd = openFaultReferenceEnd(query.to, now);
+    // DEC-EXP §2 (Scope §3.4): a fault still open is measured up to the query time, not the period
+    // end, in the rows, durations, rankings and minimum-duration filter. Two reports of the same
+    // period generated at different times may differ.
+    const openReferenceEnd = now;
 
     const overlappingFaults: EnrichedFault[] = grouped
       .filter(

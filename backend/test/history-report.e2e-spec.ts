@@ -112,8 +112,8 @@ describe('History report data (SCRUM-327 · F-76, F-78, F-80)', () => {
         active: false,
         threshold_minutes: app().get(FaultsService).getMinDurationMinutes(),
       },
-      row_definition: { provisional: true },
     });
+    expect(report.metadata.row_definition).not.toHaveProperty('provisional');
     // 4 installed devices (B-R is not), missing 3 + 4 + 13 + 12 = 32 h of 96 h.
     expect(report.metadata.data_coverage).toMatchObject({
       percent: 66.7,

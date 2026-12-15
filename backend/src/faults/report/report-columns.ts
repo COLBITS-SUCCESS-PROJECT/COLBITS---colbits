@@ -19,9 +19,14 @@ export interface ReportTable {
   rows: CellValue[][];
 }
 
+/** What a fault row needs besides the fault: the report period start (Bogota ISO, metadata). */
+interface FaultRowContext {
+  periodFrom: string;
+}
+
 interface ReportColumn<T> {
   header: string;
-  value: (row: T) => CellValue;
+  value: (row: T, context: FaultRowContext) => CellValue;
 }
 
 /** Title of every export (CSV, XLSX and PDF). */
@@ -53,6 +58,17 @@ export function localDateTime(bogotaIso: string): string {
   return `${bogotaIso.slice(0, 10)} ${bogotaIso.slice(11, 19)}`;
 }
 
+/**
+ * DEC-EXP §2 (F-76): "Sí" when the fault started before the period and is in the report because it
+ * overlaps it; "No" otherwise. `periodFrom`: the period start, any ISO 8601 instant.
+ */
+export function startedBeforeLabel(
+  fault: Pick<LongestFaultDto, 'started_at'>,
+  periodFrom: string,
+): string {
+  return Date.parse(fault.started_at) < Date.parse(periodFrom) ? 'Sí' : 'No';
+}
+
 /** A UTC instant of the indicators (ISO 8601) in Bogotá local time. */
 function instantInBogota(iso: string): string {
   return localDateTime(toBogotaIso(new Date(iso)));
@@ -79,6 +95,10 @@ const FAULT_COLUMNS: ReadonlyArray<ReportColumn<LongestFaultDto>> = [
   {
     header: 'Inicio (America/Bogota)',
     value: (fault) => instantInBogota(fault.started_at),
+  },
+  {
+    header: 'Inició antes del periodo',
+    value: (fault, { periodFrom }) => startedBeforeLabel(fault, periodFrom),
   },
   {
     header: 'Fin (America/Bogota)',
@@ -125,7 +145,7 @@ export function metadataRows(
     ['Cobertura de datos (%)', coverage.percent ?? NOT_AVAILABLE],
     ['Dispositivos de la cobertura de datos', coverage.devices],
     ['Definición de cobertura de datos (provisional)', coverage.definition],
-    ['Definición de fila (provisional)', metadata.row_definition.text],
+    ['Definición de fila', metadata.row_definition.text],
     ['Alcance', metadata.scope_note],
   );
   return rows;
@@ -156,10 +176,13 @@ export function faultTable(report: HistoryReport): ReportTable {
       Date.parse(a.started_at) - Date.parse(b.started_at) ||
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+  const context: FaultRowContext = { periodFrom: report.metadata.period.from };
   return {
     name: 'Fallas',
     headers: FAULT_COLUMNS.map((column) => column.header),
-    rows: faults.map((fault) => FAULT_COLUMNS.map((column) => column.value(fault))),
+    rows: faults.map((fault) =>
+      FAULT_COLUMNS.map((column) => column.value(fault, context)),
+    ),
   };
 }
 
