@@ -67,27 +67,33 @@ function historicalFaultEventsSql(fuseRestriction: string): string {
   WHERE fs.node_id = ANY($1::text[])
     AND a.event_code ~ $2::text
     AND a.event_type IN ('SET', 'set', 'CLEAR', 'clear')
-    AND a.recorded_at <= $3::timestamptz${fuseRestriction}
+    AND a.recorded_at <= CASE WHEN a.event_type IN ('SET', 'set')
+                              THEN $3::timestamptz
+                              ELSE $4::timestamptz END${fuseRestriction}
   ORDER BY fs.id, a.recorded_at, a.event_type, f.custom_id
 `;
 }
 
 /**
- * Fetches fuse-opening lifecycle events up to the end of the selected period ($3)
- * for all scoped nodes ($1). Capping at $3 prevents post-period events from altering
- * historical episodes while preserving faults that opened before 'from' and remained
- * open or resolved inside [from, to].
+ * Fetches fuse-opening lifecycle events of all scoped nodes ($1): openings (SET) up to the end of
+ * the selected period ($3), closings (CLEAR) up to the query time ($4).
+ * - Capping the openings at $3 keeps post-period openings out, so they never join or start a
+ *   fault of the period (grouping and classification stay those of the period), while faults that
+ *   opened before 'from' are still read.
+ * - Reading the closings up to $4 gives a fault of the period that closed after its end its real
+ *   end and state (DEC-EXP §2): only a fault still open at the query time is measured up to it.
+ *   A later closing whose opening was not read has no open SET and is ignored by groupFuseFaults.
  */
 export const HISTORICAL_FAULT_EVENTS_SQL = historicalFaultEventsSql('');
 
 /**
- * SCRUM-327: HISTORICAL_FAULT_EVENTS_SQL restricted to the authorized fuses ($4 text[],
+ * SCRUM-327: HISTORICAL_FAULT_EVENTS_SQL restricted to the authorized fuses ($5 text[],
  * fuses.custom_id) of a device-level area. The restriction is applied when the events are read,
  * so grouping, classification and every indicator only ever see authorized fuses (F-08, F-10).
- * An empty $4 reads nothing (fail closed).
+ * An empty $5 reads nothing (fail closed).
  */
 export const AREA_FAULT_EVENTS_SQL = historicalFaultEventsSql(
-  '\n    AND f.custom_id = ANY($4::text[])',
+  '\n    AND f.custom_id = ANY($5::text[])',
 );
 
 /**
@@ -177,6 +183,7 @@ export class FaultIndicatorsService {
       [...area.nodes],
       FUSE_OPENING_PATTERN,
       query.to.toISOString(),
+      now.toISOString(),
     ];
     const rows: HistoricalEventRow[] =
       area.fuses === null

@@ -184,6 +184,26 @@ describe('GET /faults/indicators (US21 · SCRUM-285, SCRUM-286 e2e)', () => {
     });
   });
 
+  it('reads the closing after the period end, never a later opening (DEC-EXP §2)', async () => {
+    // The period ends at 10:05 on May 10, inside the fault opened 10:00 and closed 10:10. That
+    // CLEAR is read (closings up to now), so the fault is resolved with its real 600 s. The May 15
+    // fault opened after the period: its SET is not read and its lone CLEAR is ignored.
+    const res = await request(app.getHttpServer())
+      .get('/faults/indicators')
+      .query({ from: PERIOD_FROM, to: '2025-05-10T10:05:00.000Z' })
+      .set('Authorization', `Bearer ${adminToken}`)
+      .expect(200);
+
+    const body = res.body as FaultIndicatorsResponseDto;
+    expect(body.total_faults).toBe(2);
+    expect(body.longest_faults[0]).toMatchObject({
+      state: 'RESOLVED',
+      started_at: '2025-05-10T10:00:00.000Z',
+      ended_at: '2025-05-10T10:10:00.000Z',
+      duration_seconds: 600,
+    });
+  });
+
   it('excludes faults <= 1 minute and reports filter active when min_duration_filter=true (F-69)', async () => {
     const res = await request(app.getHttpServer())
       .get('/faults/indicators')
