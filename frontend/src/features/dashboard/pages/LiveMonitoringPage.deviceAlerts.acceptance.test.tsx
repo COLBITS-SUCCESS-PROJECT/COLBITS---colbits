@@ -108,7 +108,9 @@ describe('SCRUM-246 · US18 — device alerts in the alarm panel', () => {
 
     // When the active alarms load
     const card = within(
-      await panel.findByRole('article', { name: 'Caída libre o movimiento anormal · ND06420A08' })
+      await panel.findByRole('article', {
+        name: 'Caída libre o movimiento anormal · ND06420A08 · Ramal A',
+      })
     )
 
     // Then it shows the device, the branch of its fuse and the open state
@@ -125,7 +127,7 @@ describe('SCRUM-246 · US18 — device alerts in the alarm panel', () => {
     const panel = openMapAs(MOCK_TOKENS.SOUTH)
 
     const card = within(
-      await panel.findByRole('article', { name: 'Falla de panel solar · ND07120D05' })
+      await panel.findByRole('article', { name: 'Falla de panel solar · ND07120D05 · Ramal A' })
     )
 
     expect(card.getByText('FALCON')).toBeInTheDocument()

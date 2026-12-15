@@ -189,6 +189,7 @@
     },
     "location": "{{substation}} › {{circuit}}",
     "cardLabel": "{{type}} · {{nodeId}}",
+    "cardLabelWithBranch": "{{type}} · {{nodeId}} · Ramal {{branch}}",
     "phaseLetter": {
       "R": "R",
       "S": "S",

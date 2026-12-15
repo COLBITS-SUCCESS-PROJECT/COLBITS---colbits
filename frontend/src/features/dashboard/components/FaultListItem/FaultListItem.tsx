@@ -168,9 +168,11 @@ export function FaultListItem({ fault, onSelect }: FaultListItemProps) {
 
   return (
     <article
-      aria-label={t('fault.cardLabel', {
+      // The branch tells apart the cards of one node with several fuse sets open (SCRUM-108 Q2).
+      aria-label={t(fault.branch ? 'fault.cardLabelWithBranch' : 'fault.cardLabel', {
         type: t(`alertType.${fault.type}`),
         nodeId: fault.nodeId,
+        branch: fault.branch,
       })}
       data-severity={fault.severity}
       className={cn(

@@ -49,7 +49,7 @@ function openPanel() {
 
 type Panel = ReturnType<typeof openPanel>
 
-/** Accessible names of the alarm cards, top to bottom ("Apertura de fusible · ND04821A07"). */
+/** Accessible names of the alarm cards, top to bottom ("Apertura de fusible · ND04821A07 · Ramal A"). */
 const cardsOf = (panel: Panel) =>
   panel.queryAllByRole('article').map((card) => card.getAttribute('aria-label'))
 
@@ -144,9 +144,9 @@ describe('SCRUM-114 · US16 — active and resolved alarms', () => {
 
     // Then they appear in the order 10:00, 09:00, 08:00
     expect(cardsOf(panel)).toEqual([
-      'Apertura de fusible · ND01120A02',
-      'Apertura de fusible · ND06102B03',
-      'Apertura de fusible · ND04821A07',
+      'Apertura de fusible · ND01120A02 · Ramal A',
+      'Apertura de fusible · ND06102B03 · Ramal A',
+      'Apertura de fusible · ND04821A07 · Ramal A',
     ])
     expect(panel.getAllByText(/^45 min · cerrada/).map((cell) => cell.textContent)).toEqual([
       '45 min · cerrada 10:00',
@@ -175,13 +175,16 @@ describe('SCRUM-114 · US16 — active and resolved alarms', () => {
     await user.click(panel.getByRole('tab', { name: 'Resueltas' }))
 
     // Fuses layer only (the default): the SMAC phase loss resolved 3 h ago is not listed (F-56)
-    await panel.findByRole('article', { name: 'Apertura de fusible · ND04821A07' })
-    expect(cardsOf(panel)).toEqual(['Apertura de fusible · ND04821A07', 'Sin tensión · ND01120A02'])
+    await panel.findByRole('article', { name: 'Apertura de fusible · ND04821A07 · Ramal A' })
+    expect(cardsOf(panel)).toEqual([
+      'Apertura de fusible · ND04821A07 · Ramal A',
+      'Sin tensión · ND01120A02',
+    ])
 
     // Both layers, last day: it is listed, last
     await user.click(screen.getByRole('button', { name: /Transformadores · SMAC/ }))
     expect(cardsOf(panel)).toEqual([
-      'Apertura de fusible · ND04821A07',
+      'Apertura de fusible · ND04821A07 · Ramal A',
       'Sin tensión · ND01120A02',
       'Pérdida de fase · ND01120A02',
     ])
@@ -261,7 +264,7 @@ describe('SCRUM-114 · US16 — an alarm that resolves moves to Resueltas (AC1)'
   it('AC1 — the closed fault leaves Activas and appears in Resueltas within 20 s (F-60, F-61, NF-01)', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const panel = openPanel()
-    const openFault = 'Apertura de fusible · ND04821A07'
+    const openFault = /^Apertura de fusible · ND04821A07/
     expect(await panel.findAllByRole('article', { name: openFault })).toHaveLength(2)
     await user.click(panel.getByRole('tab', { name: 'Resueltas' }))
     await panel.findByRole('heading', { name: 'Fallas resueltas' })
