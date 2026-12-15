@@ -110,7 +110,7 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
     expect(response.headers['content-type']).toBe('application/pdf');
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['content-disposition']).toBe(
-      'attachment; filename="colbits-history-2025-04-01-2025-04-02.pdf"',
+      'attachment; filename="colbits-historico-2025-04-01-2025-04-02.pdf"',
     );
     const body = response.body as Buffer;
     expect(body.subarray(0, 5).toString('latin1')).toBe('%PDF-');
@@ -121,12 +121,15 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
     const text = printed((await pdf('node1')).body as Buffer);
 
     // Header (F-78).
-    expect(text).toContain(`Requested by ${NODE1_FULL_NAME}`);
-    expect(text).toContain('Period from (America/Bogota) 2025-04-01 00:00:00');
-    expect(text).toContain('Period to (America/Bogota) 2025-04-02 00:00:00');
-    expect(text).toContain('Scope filter All authorized elements');
-    expect(text).toContain('Data coverage (%) 66.7');
-    expect(text).not.toContain('Minimum duration filter');
+    expect(text).toContain(`Solicitado por ${NODE1_FULL_NAME}`);
+    expect(text).toContain('Periodo desde (America/Bogota) 2025-04-01 00:00:00');
+    expect(text).toContain('Periodo hasta (America/Bogota) 2025-04-02 00:00:00');
+    expect(text).toContain('Filtro de alcance Todos los elementos autorizados');
+    // Coverage of node 1 (support/history-report-fixture.ts, DEC-EXP §1).
+    expect(text).toContain('Cobertura de datos Falcon (%) 76.5');
+    expect(text).toContain('Cobertura de datos SMAC (%) 50');
+    // The header line of the filter is absent; the section rules still say "no aplicado".
+    expect(text).not.toContain('Filtro de duración mínima Activo');
 
     // Indicators: faults A (30 min) and B (10 min).
     const indicators = (await get('node1', '/faults/indicators', RANGE))
@@ -134,10 +137,10 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
       total_faults: number;
     };
     expect(indicators.total_faults).toBe(2);
-    expect(text).toContain('Total faults 2');
-    expect(text).toContain('Average duration 20 min');
-    expect(text).toContain('Maximum duration 30 min');
-    expect(text).toContain(`Top 1 of 1 nodes.`);
+    expect(text).toContain('Total de fallas 2');
+    expect(text).toContain('Duración promedio 20 min');
+    expect(text).toContain('Duración máxima 30 min');
+    expect(text).toContain(`Top 1 de 1 nodos.`);
     expect(text).toContain(`${NODE_1} HRPE2E circuit 1`);
 
     // Charts: GET /history over [from, to + 1 ms).
@@ -148,10 +151,10 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
       })
     ).body as { totals: { fuse_faults: number; voltage_alarms: number } };
     expect(history.totals).toEqual({ fuse_faults: 2, voltage_alarms: 0 });
-    expect(text).toContain('Fuse faults (2)');
-    expect(text).toContain('Loss-of-voltage alarms (0)');
-    expect(text).toContain('Single-phase 1 (50 %)');
-    expect(text).toContain('Two-phase 1 (50 %)');
+    expect(text).toContain('Aperturas de fusible (2)');
+    expect(text).toContain('Ausencias de tensión (0)');
+    expect(text).toContain('Monofásica 1 (50 %)');
+    expect(text).toContain('Bifásica 1 (50 %)');
   });
 
   it('declares an active minimum-duration filter in the header and both section rules', async () => {
@@ -165,21 +168,21 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
       ).body as Buffer,
     );
 
-    expect(text).toContain('Minimum duration filter Active (15 minutes)');
-    expect(text.split('Minimum-duration filter: applied.')).toHaveLength(3);
+    expect(text).toContain('Filtro de duración mínima Activo (15 minutos)');
+    expect(text.split('Filtro de duración mínima: aplicado.')).toHaveLength(3);
     // Fault B (10 min, single-phase) is filtered from the indicators and the charts, as on screen (F-54).
-    expect(text).toContain('Total faults 1');
-    expect(text).toContain('Fuse faults (1)');
-    expect(text).toContain('Two-phase 1 (100 %)');
-    expect(text).not.toContain('Single-phase 1');
+    expect(text).toContain('Total de fallas 1');
+    expect(text).toContain('Aperturas de fusible (1)');
+    expect(text).toContain('Bifásica 1 (100 %)');
+    expect(text).not.toContain('Monofásica 1');
   });
 
   it('restricts a single-fuse user to that fuse (F-80, F-10)', async () => {
     const text = printed((await pdf('deviceFuse')).body as Buffer);
 
-    expect(text).toContain('Total faults 1');
-    expect(text).toContain('Fuse faults (1)');
-    expect(text).toContain('Single-phase 1 (100 %)');
+    expect(text).toContain('Total de fallas 1');
+    expect(text).toContain('Aperturas de fusible (1)');
+    expect(text).toContain('Monofásica 1 (100 %)');
     expect(text).not.toContain(NODE_2);
     expect(text).not.toContain('HRPE2E circuit 2');
   });
@@ -190,7 +193,7 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
         .body as Buffer,
     );
 
-    expect(text).toContain('Scope filter Circuit: HRPE2E circuit 1');
+    expect(text).toContain('Filtro de alcance Circuito: HRPE2E circuit 1');
     expect(text).not.toContain(NODE_2);
     expect(text).not.toContain('HRPE2E circuit 2');
   });
@@ -224,10 +227,11 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
     expect(response.headers['content-type']).toMatch(/^application\/json/);
   });
 
-  it('prints the same report for the same past range, apart from the generation time (F-79)', async () => {
+  it('prints the same report for the same past range without open faults, apart from the generation time (F-79)', async () => {
+    // An open fault would be measured up to the generation time (DEC-EXP §2); the fixture has none.
     const lines = async () => {
       const all = pdfTextLines((await pdf('node1')).body as Buffer);
-      const generated = all.indexOf('Generated at (America/Bogota)');
+      const generated = all.indexOf('Generado el (America/Bogota)');
       expect(generated).toBeGreaterThanOrEqual(0);
       return all.filter((_line, index) => index !== generated + 1);
     };
@@ -256,7 +260,7 @@ describe('GET /faults/indicators/pdf (SCRUM-329 · F-77, F-78, F-79, F-80)', () 
 
     // Every character the embedded font has, and "?" for the Chinese one it does not.
     expect(printed(body)).toContain(
-      'Requested by Łukasz Nguyễn Δημήτρης Дмитрий ?',
+      'Solicitado por Łukasz Nguyễn Δημήτρης Дмитрий ?',
     );
   });
 });
