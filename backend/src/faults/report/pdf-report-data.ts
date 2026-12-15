@@ -39,15 +39,15 @@ import type {
 export const PDF_RANKING_ROWS = 5;
 
 export const INDICATORS_RULE =
-  'Grouped fuse faults that overlap the period, both ends included, after the minimum-duration ' +
-  'filter when it is active. A fault still open is measured up to the end of the period or the ' +
-  'report time, whichever is earlier.';
+  'Fallas de fusible agrupadas que se superponen con el periodo, ambos extremos incluidos, tras ' +
+  'el filtro de duración mínima cuando está activo. Una falla aún abierta se mide hasta el fin ' +
+  'del periodo o la hora del reporte, lo que ocurra primero.';
 
 export const CHARTS_RULE =
-  'Grouped fuse faults and loss-of-voltage alarms of the authorized fuses that start in the ' +
-  'period, end excluded, counted on their first opening. When the minimum-duration filter is ' +
-  'active, it applies to the fuse faults and the phase distribution; loss-of-voltage alarms are ' +
-  'never filtered.';
+  'Fallas de fusible agrupadas y alarmas de ausencia de tensión de los fusibles autorizados que ' +
+  'inician en el periodo, fin excluido, contadas en su primera apertura. Cuando el filtro de ' +
+  'duración mínima está activo, se aplica a las fallas de fusible y a la distribución por fases; ' +
+  'las alarmas de ausencia de tensión nunca se filtran.';
 
 export interface ReportSectionRules {
   /** overlapping: any part of the fault is in the period; started: its start is in the period. */

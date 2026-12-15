@@ -46,21 +46,22 @@ const DEFAULT_SMAC_INACTIVITY_HOURS = 3;
 
 /** PROVISIONAL (pending PO confirmation): what data_coverage measures. See data-coverage.ts. */
 export const DATA_COVERAGE_DEFINITION =
-  'Provisional: share of device-time with data in the period up to the report time, over the ' +
-  'authorized devices currently installed (fuses and transformers with a device assigned). ' +
-  'Each record covers the inactivity threshold of its device after it (Falcon ' +
-  'FALCON_INACTIVITY_HOURS, SMAC SMAC_INACTIVITY_HOURS); the rest of the period is missing data. ' +
-  'n/a when there is no device or the period has not started.';
+  'Provisional: proporción del tiempo-dispositivo con datos en el periodo hasta la hora del ' +
+  'reporte, sobre los dispositivos autorizados instalados actualmente (fusibles y transformadores ' +
+  'con un dispositivo asignado). Cada registro cubre el umbral de inactividad de su dispositivo ' +
+  'a partir de él (Falcon FALCON_INACTIVITY_HOURS, SMAC SMAC_INACTIVITY_HOURS); el resto del ' +
+  'periodo son datos faltantes. N/D cuando no hay dispositivos o el periodo no ha comenzado.';
 
 /** PROVISIONAL (pending PO confirmation): what one exported row is. */
 export const REPORT_ROW_DEFINITION =
-  'Provisional: one row per grouped fuse fault (FAULT_GROUPING_WINDOW_MINUTES) that overlaps the ' +
-  'period, after the minimum-duration filter when it is active. A fault still open is measured ' +
-  'up to the end of the period or the report time, whichever is earlier.';
+  'Provisional: una fila por falla de fusible agrupada (FAULT_GROUPING_WINDOW_MINUTES) que se ' +
+  'superpone con el periodo, tras el filtro de duración mínima cuando está activo. Una falla aún ' +
+  'abierta se mide hasta el fin del periodo o la hora del reporte, lo que ocurra primero.';
 
 export const REPORT_SCOPE_NOTE =
-  'Only data inside the scope of the requesting user is included, in rows, totals and ' +
-  'aggregates. Device-level assignments restrict faults and coverage to the authorized devices.';
+  'Solo se incluyen datos dentro del alcance del usuario solicitante, en filas, totales y ' +
+  'agregados. Las asignaciones por dispositivo restringen las fallas y la cobertura a los ' +
+  'dispositivos autorizados.';
 
 export interface ReportFilterMetadata extends ReportFilter {
   name: string;

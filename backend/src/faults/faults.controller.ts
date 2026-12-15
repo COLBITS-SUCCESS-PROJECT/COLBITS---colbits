@@ -362,7 +362,7 @@ export class FaultsController {
   @ApiOperation({
     summary:
       'XLSX export of the historical fault report: header, indicators, every fault and the breakdowns (US25 · SCRUM-327: F-76, F-78, F-79, F-80).',
-    description: `${EXPORT_DESCRIPTION} XLSX sheets: Report (header and indicators), Faults (the same columns and rows as the CSV), By substation, By circuit and Node ranking. Numbers are numeric cells and text is string cells, never formulas, so identifiers keep their leading zeros.`,
+    description: `${EXPORT_DESCRIPTION} XLSX sheets (Spanish names): Reporte (header and indicators), Fallas (the same columns and rows as the CSV), Por subestación, Por circuito and Ranking de nodos. Numbers are numeric cells and text is string cells, never formulas, so identifiers keep their leading zeros.`,
   })
   @ApiExportQueries()
   @ApiExportResponses(

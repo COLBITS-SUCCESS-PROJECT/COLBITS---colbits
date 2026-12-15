@@ -248,21 +248,21 @@ function asXlsx(value: CellValue): SheetCell {
 describe('report columns (SCRUM-327 · F-76, F-78)', () => {
   it('lists the header fields and indicators, in Bogotá time', () => {
     expect(summaryRows(report())).toEqual([
-      ['Report', 'Colbits historical fault report'],
-      ['Requested by', 'Ana María Pérez'],
-      ['Generated at (America/Bogota)', '2026-12-09 10:00:00'],
-      ['Period from (America/Bogota)', '2025-04-01 00:00:00'],
-      ['Period to (America/Bogota)', '2025-04-02 00:00:00'],
-      ['Scope filter', 'Circuit: CTO 1 (3)'],
-      ['Fault grouping window (minutes)', 5],
-      ['Data coverage (%)', 66.7],
-      ['Data coverage devices', 4],
-      ['Data coverage definition (provisional)', DATA_COVERAGE_DEFINITION],
-      ['Row definition (provisional)', REPORT_ROW_DEFINITION],
-      ['Scope', REPORT_SCOPE_NOTE],
-      ['Total faults', 2],
-      ['Average duration (seconds)', 1200],
-      ['Maximum duration (seconds)', 1800],
+      ['Reporte', 'Reporte histórico de fallas Colbits'],
+      ['Solicitado por', 'Ana María Pérez'],
+      ['Generado el (America/Bogota)', '2026-12-09 10:00:00'],
+      ['Periodo desde (America/Bogota)', '2025-04-01 00:00:00'],
+      ['Periodo hasta (America/Bogota)', '2025-04-02 00:00:00'],
+      ['Filtro de alcance', 'Circuito: CTO 1 (3)'],
+      ['Ventana de agrupación de fallas (minutos)', 5],
+      ['Cobertura de datos (%)', 66.7],
+      ['Dispositivos de la cobertura de datos', 4],
+      ['Definición de cobertura de datos (provisional)', DATA_COVERAGE_DEFINITION],
+      ['Definición de fila (provisional)', REPORT_ROW_DEFINITION],
+      ['Alcance', REPORT_SCOPE_NOTE],
+      ['Total de fallas', 2],
+      ['Duración promedio (segundos)', 1200],
+      ['Duración máxima (segundos)', 1800],
     ]);
     expect(DATA_COVERAGE_DEFINITION).toMatch(/^Provisional:/);
     expect(REPORT_ROW_DEFINITION).toMatch(/^Provisional:/);
@@ -274,52 +274,52 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
         minimum_duration_filter: { active: true, threshold_minutes: 2.5 },
       }),
     );
-    expect(active).toContainEqual(['Minimum duration filter', 'Active (2.5 minutes)']);
+    expect(active).toContainEqual(['Filtro de duración mínima', 'Activo (2.5 minutos)']);
     expect(summaryRows(report()).map(([label]) => label)).not.toContain(
-      'Minimum duration filter',
+      'Filtro de duración mínima',
     );
   });
 
   it.each([
-    [null, 'All authorized elements'],
-    [{ type: 'node', id: '0000100001', name: '0000100001' }, 'Node: 0000100001'],
-    [{ type: 'zone', id: '1', name: 'North Ring 01' }, 'Zone: North Ring 01 (1)'],
+    [null, 'Todos los elementos autorizados'],
+    [{ type: 'node', id: '0000100001', name: '0000100001' }, 'Nodo: 0000100001'],
+    [{ type: 'zone', id: '1', name: 'North Ring 01' }, 'Zona: North Ring 01 (1)'],
   ] as const)('describes the filter %j', (filter, expected) => {
     expect(summaryRows(report(undefined, { filter }))).toContainEqual([
-      'Scope filter',
+      'Filtro de alcance',
       expected,
     ]);
   });
 
-  it('shows n/a for missing coverage and durations', () => {
+  it('shows N/D for missing coverage and durations', () => {
     const rows = summaryRows(
       report([], {
         data_coverage: { ...METADATA.data_coverage, percent: null, devices: 0 },
       }),
     );
-    expect(rows).toContainEqual(['Data coverage (%)', 'n/a']);
-    expect(rows).toContainEqual(['Average duration (seconds)', 'n/a']);
-    expect(rows).toContainEqual(['Maximum duration (seconds)', 'n/a']);
-    expect(rows).toContainEqual(['Total faults', 0]);
+    expect(rows).toContainEqual(['Cobertura de datos (%)', 'N/D']);
+    expect(rows).toContainEqual(['Duración promedio (segundos)', 'N/D']);
+    expect(rows).toContainEqual(['Duración máxima (segundos)', 'N/D']);
+    expect(rows).toContainEqual(['Total de fallas', 0]);
   });
 
   it('lists every fault oldest first with typed values and Bogotá times', () => {
     const table = faultTable(report());
     expect(table.headers).toEqual([
-      'Fault ID',
-      'Substation ID',
-      'Substation',
-      'Circuit ID',
-      'Circuit',
-      'Node',
-      'Fuse set ID',
-      'Branch',
-      'Classification',
-      'Phases',
-      'State',
-      'Start (America/Bogota)',
-      'End (America/Bogota)',
-      'Duration (seconds)',
+      'ID de falla',
+      'ID de subestación',
+      'Subestación',
+      'ID de circuito',
+      'Circuito',
+      'Nodo',
+      'ID de juego de fusibles',
+      'Ramal',
+      'Clasificación',
+      'Fases',
+      'Estado',
+      'Inicio (America/Bogota)',
+      'Fin (America/Bogota)',
+      'Duración (segundos)',
     ]);
     expect(table.rows).toEqual([
       [
@@ -333,7 +333,7 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
         'A\nB',
         null,
         null,
-        'OPEN',
+        'Abierta',
         '2025-04-01 08:00:00',
         null,
         600,
@@ -347,9 +347,9 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
         '0000200001',
         5,
         null,
-        'BIPHASIC',
+        'Bifásica',
         'R+S',
-        'RESOLVED',
+        'Resuelta',
         '2025-04-01 10:00:00',
         '2025-04-01 10:30:00',
         1800,
@@ -359,7 +359,7 @@ describe('report columns (SCRUM-327 · F-76, F-78)', () => {
 
   it('names the file after the Bogotá dates of the period', () => {
     expect(reportFileName(report(), 'csv')).toBe(
-      'colbits-history-2025-04-01-2025-04-02.csv',
+      'colbits-historico-2025-04-01-2025-04-02.csv',
     );
   });
 });
@@ -368,21 +368,21 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
   it('writes a UTF-8 BOM, CRLF lines, quoted text and unquoted numbers', () => {
     const csv = reportCsv(report());
     expect(CSV_CONTENT_TYPE).toBe('text/csv; charset=utf-8');
-    expect(csv.startsWith('﻿"Report","Colbits historical fault report"\r\n')).toBe(true);
+    expect(csv.startsWith('﻿"Reporte","Reporte histórico de fallas Colbits"\r\n')).toBe(true);
     expect(csv.endsWith('\r\n')).toBe(true);
     expect(csv.replaceAll('\r\n', '')).not.toMatch(/[\r\n]/);
-    expect(csv).toContain('\r\n"Requested by","Ana María Pérez"\r\n');
-    expect(csv).toContain('\r\n"Data coverage (%)",66.7\r\n');
-    expect(csv).toContain('\r\n"Total faults",2\r\n');
+    expect(csv).toContain('\r\n"Solicitado por","Ana María Pérez"\r\n');
+    expect(csv).toContain('\r\n"Cobertura de datos (%)",66.7\r\n');
+    expect(csv).toContain('\r\n"Total de fallas",2\r\n');
     expect(csv).toContain(
-      '\r\n"5:2025-04-01T15:00:00.000Z",2,"S/E NORTE 2",3,"CTO 1","0000200001",5,,"BIPHASIC","R+S","RESOLVED","2025-04-01 10:00:00","2025-04-01 10:30:00",1800\r\n',
+      '\r\n"5:2025-04-01T15:00:00.000Z",2,"S/E NORTE 2",3,"CTO 1","0000200001",5,,"Bifásica","R+S","Resuelta","2025-04-01 10:00:00","2025-04-01 10:30:00",1800\r\n',
     );
   });
 
   it('escapes quotes, neutralises formulas and line breaks of hostile text', () => {
     const csv = reportCsv(report());
     expect(csv).toContain(
-      `"S/E Ñuñoa ""Centro"", <norte> & sur",2,"'=HYPERLINK(""http://x"",""click"")","0000100002",6,"A B",,,"OPEN"`,
+      `"S/E Ñuñoa ""Centro"", <norte> & sur",2,"'=HYPERLINK(""http://x"",""click"")","0000100002",6,"A B",,,"Abierta"`,
     );
   });
 
@@ -403,14 +403,14 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
   });
 
   it('writes the minimum-duration line only when the filter is active', () => {
-    expect(reportCsv(report())).not.toContain('Minimum duration filter');
+    expect(reportCsv(report())).not.toContain('Filtro de duración mínima');
     expect(
       reportCsv(
         report(undefined, {
           minimum_duration_filter: { active: true, threshold_minutes: 1 },
         }),
       ),
-    ).toContain('\r\n"Minimum duration filter","Active (1 minutes)"\r\n');
+    ).toContain('\r\n"Filtro de duración mínima","Activo (1 minutos)"\r\n');
   });
 
   it('writes every fault, without limit', () => {
@@ -425,7 +425,7 @@ describe('reportCsv (SCRUM-327 · F-76, F-78)', () => {
 });
 
 describe('reportXlsx (SCRUM-327 · F-76, F-78)', () => {
-  const SHEETS = ['Report', 'Faults', 'By substation', 'By circuit', 'Node ranking'];
+  const SHEETS = ['Reporte', 'Fallas', 'Por subestación', 'Por circuito', 'Ranking de nodos'];
 
   it('is a workbook with the five sheets, every part well-formed XML', () => {
     const files = unzip(reportXlsx(report()));
@@ -472,7 +472,7 @@ describe('reportXlsx (SCRUM-327 · F-76, F-78)', () => {
     const table = faultTable(data);
 
     expect(readSheet(files['xl/worksheets/sheet1.xml'], 2)).toEqual([
-      ['Field', 'Value'].map(asXlsx),
+      ['Campo', 'Valor'].map(asXlsx),
       ...summary.map((row) => row.map(asXlsx)),
     ]);
     expect(readSheet(files['xl/worksheets/sheet2.xml'], table.headers.length)).toEqual([

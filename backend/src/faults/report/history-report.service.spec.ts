@@ -204,7 +204,7 @@ describe('HistoryReportService (SCRUM-327 · F-76, F-78, F-80)', () => {
         provisional: true,
       },
       row_definition: { text: REPORT_ROW_DEFINITION, provisional: true },
-      scope_note: expect.stringContaining('scope of the requesting user'),
+      scope_note: expect.stringContaining('alcance del usuario solicitante'),
     });
   });
 

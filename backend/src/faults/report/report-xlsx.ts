@@ -11,8 +11,8 @@ import { cleanText } from './report-text';
 
 /**
  * SCRUM-327 · F-76, F-78: XLSX export of a history report, a minimal SpreadsheetML (Office Open
- * XML) workbook zipped with fflate. Sheets: Report (header and indicators), Faults (every fault,
- * same columns and rows as the CSV), By substation, By circuit, Node ranking.
+ * XML) workbook zipped with fflate. Sheets: Reporte (header and indicators), Fallas (every fault,
+ * same columns and rows as the CSV), Por subestación, Por circuito, Ranking de nodos.
  *
  * Cells are typed: numbers as numeric cells, text as inline strings (never formulas, so identifiers
  * such as 0000100001 keep their leading zeros and nothing is evaluated). Text is cleaned
@@ -40,7 +40,7 @@ const HEADER_STYLE = 1;
 
 export function reportXlsx(report: HistoryReport): Uint8Array {
   return xlsxWorkbook([
-    { name: 'Report', headers: ['Field', 'Value'], rows: summaryRows(report) },
+    { name: 'Reporte', headers: ['Campo', 'Valor'], rows: summaryRows(report) },
     faultTable(report),
     ...breakdownTables(report),
   ]);

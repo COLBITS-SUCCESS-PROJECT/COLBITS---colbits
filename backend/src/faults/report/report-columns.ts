@@ -1,4 +1,6 @@
 import { LongestFaultDto } from '../dto/fault-indicators.dto';
+import type { FaultClassification } from '../fault-classification';
+import type { FaultState } from '../fault-grouping';
 import { type HistoryReport, toBogotaIso } from './history-report.service';
 
 /**
@@ -22,14 +24,29 @@ interface ReportColumn<T> {
   value: (row: T) => CellValue;
 }
 
-const NOT_AVAILABLE = 'n/a';
+/** Title of every export (CSV, XLSX and PDF). */
+export const REPORT_TITLE = 'Reporte histórico de fallas Colbits';
+
+/** Shown for a value that does not exist ("no disponible"). */
+export const NOT_AVAILABLE = 'N/D';
 
 const FILTER_LABELS = {
-  zone: 'Zone',
-  substation: 'Substation',
-  circuit: 'Circuit',
-  node: 'Node',
+  zone: 'Zona',
+  substation: 'Subestación',
+  circuit: 'Circuito',
+  node: 'Nodo',
 } as const;
+
+/** Spanish labels of the classification and state codes, as on the Historical Analysis screen. */
+export const CLASSIFICATION_LABELS: Record<FaultClassification, string> = {
+  MONOPHASIC: 'Monofásica',
+  BIPHASIC: 'Bifásica',
+  TRIPHASIC: 'Trifásica',
+};
+export const STATE_LABELS: Record<FaultState, string> = {
+  OPEN: 'Abierta',
+  RESOLVED: 'Resuelta',
+};
 
 /** "2025-04-01T10:00:00.000-05:00" (Bogotá ISO from the report metadata) → "2025-04-01 10:00:00". */
 export function localDateTime(bogotaIso: string): string {
@@ -42,32 +59,38 @@ function instantInBogota(iso: string): string {
 }
 
 const FAULT_COLUMNS: ReadonlyArray<ReportColumn<LongestFaultDto>> = [
-  { header: 'Fault ID', value: (fault) => fault.id },
-  { header: 'Substation ID', value: (fault) => fault.substation_id },
-  { header: 'Substation', value: (fault) => fault.substation_name },
-  { header: 'Circuit ID', value: (fault) => fault.circuit_id },
-  { header: 'Circuit', value: (fault) => fault.circuit_name },
-  { header: 'Node', value: (fault) => fault.node },
-  { header: 'Fuse set ID', value: (fault) => fault.fuses_set_id },
-  { header: 'Branch', value: (fault) => fault.branch },
-  { header: 'Classification', value: (fault) => fault.classification },
-  { header: 'Phases', value: (fault) => fault.phases?.join('+') ?? null },
-  { header: 'State', value: (fault) => fault.state },
+  { header: 'ID de falla', value: (fault) => fault.id },
+  { header: 'ID de subestación', value: (fault) => fault.substation_id },
+  { header: 'Subestación', value: (fault) => fault.substation_name },
+  { header: 'ID de circuito', value: (fault) => fault.circuit_id },
+  { header: 'Circuito', value: (fault) => fault.circuit_name },
+  { header: 'Nodo', value: (fault) => fault.node },
+  { header: 'ID de juego de fusibles', value: (fault) => fault.fuses_set_id },
+  { header: 'Ramal', value: (fault) => fault.branch },
   {
-    header: 'Start (America/Bogota)',
+    header: 'Clasificación',
+    value: (fault) =>
+      fault.classification === null
+        ? null
+        : CLASSIFICATION_LABELS[fault.classification],
+  },
+  { header: 'Fases', value: (fault) => fault.phases?.join('+') ?? null },
+  { header: 'Estado', value: (fault) => STATE_LABELS[fault.state] },
+  {
+    header: 'Inicio (America/Bogota)',
     value: (fault) => instantInBogota(fault.started_at),
   },
   {
-    header: 'End (America/Bogota)',
+    header: 'Fin (America/Bogota)',
     value: (fault) =>
       fault.ended_at === null ? null : instantInBogota(fault.ended_at),
   },
-  { header: 'Duration (seconds)', value: (fault) => fault.duration_seconds },
+  { header: 'Duración (segundos)', value: (fault) => fault.duration_seconds },
 ];
 
-/** "Circuit: CTO 1 (3)"; a node is its own name. */
+/** "Circuito: CTO 1 (3)"; a node is its own name. */
 function filterText(filter: HistoryReport['metadata']['filter']): string {
-  if (filter === null) return 'All authorized elements';
+  if (filter === null) return 'Todos los elementos autorizados';
   const label = FILTER_LABELS[filter.type];
   return filter.type === 'node'
     ? `${label}: ${filter.name}`
@@ -84,26 +107,26 @@ export function metadataRows(
   const coverage = metadata.data_coverage;
 
   const rows: Array<[string, CellValue]> = [
-    ['Report', 'Colbits historical fault report'],
-    ['Requested by', metadata.requested_by],
-    ['Generated at (America/Bogota)', localDateTime(metadata.generated_at)],
-    ['Period from (America/Bogota)', localDateTime(metadata.period.from)],
-    ['Period to (America/Bogota)', localDateTime(metadata.period.to)],
-    ['Scope filter', filterText(metadata.filter)],
-    ['Fault grouping window (minutes)', metadata.grouping_window_minutes],
+    ['Reporte', REPORT_TITLE],
+    ['Solicitado por', metadata.requested_by],
+    ['Generado el (America/Bogota)', localDateTime(metadata.generated_at)],
+    ['Periodo desde (America/Bogota)', localDateTime(metadata.period.from)],
+    ['Periodo hasta (America/Bogota)', localDateTime(metadata.period.to)],
+    ['Filtro de alcance', filterText(metadata.filter)],
+    ['Ventana de agrupación de fallas (minutos)', metadata.grouping_window_minutes],
   ];
   if (metadata.minimum_duration_filter.active) {
     rows.push([
-      'Minimum duration filter',
-      `Active (${metadata.minimum_duration_filter.threshold_minutes} minutes)`,
+      'Filtro de duración mínima',
+      `Activo (${metadata.minimum_duration_filter.threshold_minutes} minutos)`,
     ]);
   }
   rows.push(
-    ['Data coverage (%)', coverage.percent ?? NOT_AVAILABLE],
-    ['Data coverage devices', coverage.devices],
-    ['Data coverage definition (provisional)', coverage.definition],
-    ['Row definition (provisional)', metadata.row_definition.text],
-    ['Scope', metadata.scope_note],
+    ['Cobertura de datos (%)', coverage.percent ?? NOT_AVAILABLE],
+    ['Dispositivos de la cobertura de datos', coverage.devices],
+    ['Definición de cobertura de datos (provisional)', coverage.definition],
+    ['Definición de fila (provisional)', metadata.row_definition.text],
+    ['Alcance', metadata.scope_note],
   );
   return rows;
 }
@@ -113,13 +136,13 @@ export function summaryRows(report: HistoryReport): Array<[string, CellValue]> {
   const { indicators } = report;
   const rows = metadataRows(report.metadata);
   rows.push(
-    ['Total faults', indicators.total_faults],
+    ['Total de fallas', indicators.total_faults],
     [
-      'Average duration (seconds)',
+      'Duración promedio (segundos)',
       indicators.duration.average_seconds ?? NOT_AVAILABLE,
     ],
     [
-      'Maximum duration (seconds)',
+      'Duración máxima (segundos)',
       indicators.duration.max_seconds ?? NOT_AVAILABLE,
     ],
   );
@@ -134,7 +157,7 @@ export function faultTable(report: HistoryReport): ReportTable {
       (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
   return {
-    name: 'Faults',
+    name: 'Fallas',
     headers: FAULT_COLUMNS.map((column) => column.header),
     rows: faults.map((fault) => FAULT_COLUMNS.map((column) => column.value(fault))),
   };
@@ -145,8 +168,13 @@ export function breakdownTables(report: HistoryReport): ReportTable[] {
   const { indicators } = report;
   return [
     {
-      name: 'By substation',
-      headers: ['Substation ID', 'Substation code', 'Substation', 'Faults'],
+      name: 'Por subestación',
+      headers: [
+        'ID de subestación',
+        'Código de subestación',
+        'Subestación',
+        'Fallas',
+      ],
       rows: indicators.by_substation.map((item) => [
         item.substation_id,
         item.substation_code,
@@ -155,8 +183,14 @@ export function breakdownTables(report: HistoryReport): ReportTable[] {
       ]),
     },
     {
-      name: 'By circuit',
-      headers: ['Circuit ID', 'Circuit', 'Substation ID', 'Substation', 'Faults'],
+      name: 'Por circuito',
+      headers: [
+        'ID de circuito',
+        'Circuito',
+        'ID de subestación',
+        'Subestación',
+        'Fallas',
+      ],
       rows: indicators.by_circuit.map((item) => [
         item.circuit_id,
         item.circuit_name,
@@ -166,8 +200,15 @@ export function breakdownTables(report: HistoryReport): ReportTable[] {
       ]),
     },
     {
-      name: 'Node ranking',
-      headers: ['Rank', 'Node', 'Circuit ID', 'Circuit', 'Substation', 'Faults'],
+      name: 'Ranking de nodos',
+      headers: [
+        'Posición',
+        'Nodo',
+        'ID de circuito',
+        'Circuito',
+        'Subestación',
+        'Fallas',
+      ],
       rows: indicators.node_ranking.map((item, index) => [
         index + 1,
         item.node,
@@ -180,11 +221,11 @@ export function breakdownTables(report: HistoryReport): ReportTable[] {
   ];
 }
 
-/** Download name: colbits-history-<from>-<to>.<extension>, Bogotá dates (ASCII only). */
+/** Download name: colbits-historico-<from>-<to>.<extension>, Bogotá dates (ASCII only). */
 export function reportFileName(
   report: Pick<HistoryReport, 'metadata'>,
   extension: string,
 ): string {
   const { from, to } = report.metadata.period;
-  return `colbits-history-${from.slice(0, 10)}-${to.slice(0, 10)}.${extension}`;
+  return `colbits-historico-${from.slice(0, 10)}-${to.slice(0, 10)}.${extension}`;
 }
